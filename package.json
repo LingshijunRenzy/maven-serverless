@@ -1,0 +1,48 @@
+{
+  "name": "maven-serverless",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.32.1+sha512.a706938f0e89ac1456b6563eab4edf1d1faf3368d1191fc5c59790e96dc918e4456ab2e67d613de1043d2e8c81f87303e6b40d4ffeca9df15ef1ad567348f2be",
+  "engines": {
+    "node": "26.13.0",
+    "pnpm": "10.32.1"
+  },
+  "scripts": {
+    "build:web": "vite build --config vite.config.ts",
+    "build:worker": "wrangler deploy --dry-run --outdir dist/worker --config wrangler.local.jsonc --metafile",
+    "build": "pnpm build:web && pnpm build:worker",
+    "dev": "pnpm build:web && wrangler dev --config wrangler.local.jsonc --local --ip 127.0.0.1 --port 8787 --persist-to .state/dev --test-scheduled",
+    "types:generate": "wrangler types src/worker-configuration.d.ts --config wrangler.local.jsonc",
+    "typecheck": "pnpm types:generate && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p web/tsconfig.json",
+    "lint": "biome lint --error-on-warnings .",
+    "format:check": "biome format --error-on-warnings .",
+    "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test:workers": "pnpm build:web && vitest run --config vitest.workers.config.ts",
+    "test:clients:maven": "node scripts/test-clients-maven.mjs",
+    "test:clients:gradle": "node scripts/test-clients-gradle.mjs",
+    "test:clients": "node scripts/test-clients.mjs",
+    "test:recovery": "node scripts/test-recovery.mjs",
+    "db:migrate:local": "wrangler d1 migrations apply maven-local --local --config wrangler.local.jsonc --persist-to .state/dev",
+    "local:prepare": "node scripts/local-prepare.mjs",
+    "local:seed": "node scripts/local-seed.mjs",
+    "check": "pnpm build && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:unit && pnpm test:workers",
+    "doctor": "node scripts/doctor.mjs"
+  },
+  "dependencies": {
+    "fast-xml-parser": "5.12.1",
+    "hono": "4.13.23",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@cloudflare/vitest-plugin": "1.10.2",
+    "@playwright/test": "1.65.1",
+    "@types/node": "26.6.11",
+    "openpgp": "6.3.3",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2",
+    "wrangler": "4.170.0"
+  }
+}

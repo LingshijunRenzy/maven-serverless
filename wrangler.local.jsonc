@@ -1,0 +1,39 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "maven-serverless-local",
+  "main": "src/index.tsx",
+  "compatibility_date": "2026-12-01",
+  "secrets": {
+    "required": ["BOOTSTRAP_SECRET"]
+  },
+  "r2_buckets": [
+    {
+      "binding": "R2_ARTIFACTS",
+      "bucket_name": "maven-local"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "maven-local",
+      "database_id": "00000000-0000-0000-0000-000000000001",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "assets": {
+    "directory": "dist/client",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "none"
+  },
+  "triggers": {
+    "crons": ["0 * * * *"]
+  },
+  "vars": {
+    "ENVIRONMENT": "local",
+    "APP_ORIGIN": "http://127.0.0.1:8787",
+    "MAX_ARTIFACT_BYTES": "67108864",
+    "MAX_METADATA_BYTES": "1048576",
+    "SESSION_TTL_SECONDS": "28800"
+  }
+}

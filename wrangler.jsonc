@@ -1,0 +1,75 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "maven-serverless",
+  "main": "src/index.tsx",
+  "compatibility_date": "2026-12-01",
+  "secrets": {
+    "required": ["BOOTSTRAP_SECRET"]
+  },
+  "assets": {
+    "directory": "dist/client",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "none"
+  },
+  "env": {
+    "staging": {
+      "name": "maven-serverless-staging",
+      "secrets": {
+        "required": ["BOOTSTRAP_SECRET"]
+      },
+      "triggers": {
+        "crons": ["0 * * * *"]
+      },
+      "r2_buckets": [
+        {
+          "binding": "R2_ARTIFACTS",
+          "bucket_name": "REPLACE_WITH_STAGING_BUCKET"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "REPLACE_WITH_STAGING_DATABASE",
+          "database_id": "REPLACE_WITH_STAGING_DATABASE_ID"
+        }
+      ],
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "APP_ORIGIN": "https://REPLACE_WITH_STAGING_HOST",
+        "MAX_ARTIFACT_BYTES": "67108864",
+        "MAX_METADATA_BYTES": "1048576",
+        "SESSION_TTL_SECONDS": "28800"
+      }
+    },
+    "production": {
+      "name": "maven-serverless-production",
+      "secrets": {
+        "required": ["BOOTSTRAP_SECRET"]
+      },
+      "triggers": {
+        "crons": ["0 * * * *"]
+      },
+      "r2_buckets": [
+        {
+          "binding": "R2_ARTIFACTS",
+          "bucket_name": "REPLACE_WITH_PRODUCTION_BUCKET"
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "REPLACE_WITH_PRODUCTION_DATABASE",
+          "database_id": "REPLACE_WITH_PRODUCTION_DATABASE_ID"
+        }
+      ],
+      "vars": {
+        "ENVIRONMENT": "production",
+        "APP_ORIGIN": "https://REPLACE_WITH_PRODUCTION_HOST",
+        "MAX_ARTIFACT_BYTES": "67108864",
+        "MAX_METADATA_BYTES": "1048576",
+        "SESSION_TTL_SECONDS": "28800"
+      }
+    }
+  }
+}
