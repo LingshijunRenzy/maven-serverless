@@ -2,6 +2,7 @@ import { type Context, Hono } from "hono";
 
 import { D1Delete } from "../../adapters/d1/delete";
 import { DeleteService, DeleteServiceError, isDeleteServiceError } from "../../application/delete";
+import { emitApplicationDiagnostic } from "../../application/diagnostics";
 import type { ApplicationBindings, Principal } from "../../application/tokens";
 import { DomainError } from "../../domain/errors";
 import { parseDecodedLogicalPath } from "../../domain/path";
@@ -23,6 +24,28 @@ export type DeleteApiPrincipalResolver = (context: ApiContext) => Principal | Pr
 export interface DeleteApiOptions {
   readonly resolvePrincipal: DeleteApiPrincipalResolver;
   readonly service?: (bindings: ApplicationBindings) => DeleteService;
+}
+
+interface DeleteApiDiagnosticContext {
+  readonly repositoryId: string | null;
+  readonly path: CanonicalPath | null;
+}
+
+function emitDeleteApiDiagnostic(
+  event: "delete.storage.failure" | "http.unknown.failure",
+  errorCode: string,
+  id: string,
+  diagnosticContext: DeleteApiDiagnosticContext,
+): void {
+  emitApplicationDiagnostic({
+    event,
+    errorCode,
+    requestId: id,
+    repositoryId: diagnosticContext.repositoryId,
+    repositorySlug: null,
+    canonicalPath: diagnosticContext.path,
+    operationId: null,
+  });
 }
 
 function failure(
@@ -57,8 +80,14 @@ function parseExactFilePath(url: string): CanonicalPath {
   }
 }
 
-function mapFailure(context: ApiContext, id: string, error: unknown): Response {
+function mapFailure(
+  context: ApiContext,
+  id: string,
+  error: unknown,
+  diagnosticContext: DeleteApiDiagnosticContext,
+): Response {
   if (!isDeleteServiceError(error)) {
+    emitDeleteApiDiagnostic("delete.storage.failure", "DELETE_UNAVAILABLE", id, diagnosticContext);
     return failure(context, id, 503, "DELETE_UNAVAILABLE", "Delete storage is unavailable");
   }
   switch (error.code) {
@@ -77,6 +106,7 @@ function mapFailure(context: ApiContext, id: string, error: unknown): Response {
     case "PRECONDITION_REQUIRED":
       return failure(context, id, 428, error.code, error.message);
     case "DATABASE_ERROR":
+      emitDeleteApiDiagnostic("delete.storage.failure", error.code, id, diagnosticContext);
       return failure(context, id, 503, error.code, error.message);
   }
 }
@@ -90,8 +120,11 @@ export function createFileDeleteApi(options: DeleteApiOptions): Hono<ApiEnv> {
 
   router.delete("/repositories/:id/files", async (context) => {
     const id = requestId();
+    let repositoryId: string | null = null;
+    let path: CanonicalPath | null = null;
+    const diagnosticContext = (): DeleteApiDiagnosticContext => ({ repositoryId, path });
     try {
-      const repositoryId = context.req.param("id");
+      repositoryId = context.req.param("id");
       if (!REPOSITORY_ID_PATTERN.test(repositoryId)) {
         throw new DeleteServiceError("INVALID_INPUT");
       }
@@ -99,12 +132,13 @@ export function createFileDeleteApi(options: DeleteApiOptions): Hono<ApiEnv> {
       if (principal.kind === "anonymous") {
         throw new DeleteServiceError("AUTHENTICATION_REQUIRED");
       }
-      const path = parseExactFilePath(context.req.url);
+      const parsedPath = parseExactFilePath(context.req.url);
+      path = parsedPath;
       const result = await (options.service?.(context.env) ?? defaultService(context.env)).delete({
         actorTokenId: principal.tokenId,
         actorRole: principal.role,
         repositoryId,
-        path,
+        path: parsedPath,
         ifMatch: context.req.header("If-Match") ?? null,
         requiredCapabilities: ["read", "delete"],
         requirePrecondition: true,
@@ -124,7 +158,7 @@ export function createFileDeleteApi(options: DeleteApiOptions): Hono<ApiEnv> {
       if (error instanceof DomainError) {
         return failure(context, id, 400, "INVALID_INPUT", "Delete request is invalid");
       }
-      return mapFailure(context, id, error);
+      return mapFailure(context, id, error, diagnosticContext());
     }
   });
 

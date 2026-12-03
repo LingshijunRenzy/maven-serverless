@@ -1,6 +1,7 @@
 import type { Handler } from "hono";
 import { z } from "zod";
 import { D1TokenRepository } from "../../adapters/d1/tokens";
+import { getIsolateAdmission } from "../../application/admission";
 import {
   BootstrapAlreadyInitializedError,
   BootstrapAuthenticationError,
@@ -10,62 +11,17 @@ import {
 } from "../../application/bootstrap";
 import type { AuthFailureDecision } from "../../application/session";
 import type { ApplicationBindings } from "../../application/tokens";
+import { parseRuntimeConfig } from "../../env";
+import { BoundedBodyError, boundedBodySource, readBoundedBody } from "../bounded-body";
 import { type AuthFailureGuard, createAuthFailureGuard } from "../middleware/api-auth";
 import { apiErrorBody, requestId } from "../middleware/authenticate";
+import { emitApiFailureDiagnostic, type ApiFailureDiagnosticEvent } from "./diagnostics";
 
 const MAX_BOOTSTRAP_BODY_BYTES = 2_048;
 const bootstrapBodySchema = z.strictObject({
   secret: z.string().min(1).max(512),
 });
 const textDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
-
-type BoundedBody =
-  | { readonly kind: "ok"; readonly bytes: Uint8Array }
-  | { readonly kind: "too_large" }
-  | { readonly kind: "invalid" };
-
-async function readBoundedBody(request: Request, maximum: number): Promise<BoundedBody> {
-  const declaredLength = request.headers.get("Content-Length");
-  if (declaredLength !== null) {
-    if (!/^[0-9]+$/.test(declaredLength)) {
-      return { kind: "invalid" };
-    }
-    if (Number(declaredLength) > maximum) {
-      return { kind: "too_large" };
-    }
-  }
-  if (request.body === null) {
-    return { kind: "invalid" };
-  }
-
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      total += value.byteLength;
-      if (total > maximum) {
-        await reader.cancel();
-        return { kind: "too_large" };
-      }
-      chunks.push(value);
-    }
-  } catch {
-    return { kind: "invalid" };
-  }
-
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return { kind: "ok", bytes };
-}
 
 function acceptsJson(contentType: string | undefined): boolean {
   if (contentType === undefined) {
@@ -86,16 +42,30 @@ function fail(
       Bindings: ApplicationBindings;
     }>
   >[0],
-  status: 400 | 401 | 409 | 413 | 429 | 503,
+  status: 400 | 401 | 409 | 408 | 413 | 429 | 503,
   code: string,
   message: string,
   retryAfterSeconds?: number,
+  diagnosticEvent?: ApiFailureDiagnosticEvent,
 ): Response {
   const id = requestId();
   context.header("Cache-Control", "no-store");
   context.header("X-Request-ID", id);
   if (retryAfterSeconds !== undefined) {
     context.header("Retry-After", String(retryAfterSeconds));
+  }
+  if (status === 503) {
+    emitApiFailureDiagnostic(
+      diagnosticEvent ??
+        (code === "AUTHENTICATION_UNAVAILABLE"
+          ? "authentication.storage.failure"
+          : "http.unknown.failure"),
+      code,
+      id,
+    );
+  }
+  if (status === 408 || status === 429) {
+    emitApiFailureDiagnostic("resource_budget.rejection", code, id);
   }
   return context.json(apiErrorBody(code, message, id), status);
 }
@@ -123,6 +93,8 @@ async function recordBootstrapAuthenticationFailure(
       503,
       "BOOTSTRAP_UNAVAILABLE",
       "Authentication rate limiting is unavailable",
+      undefined,
+      "authentication.storage.failure",
     );
   }
   let decision: AuthFailureDecision;
@@ -134,6 +106,8 @@ async function recordBootstrapAuthenticationFailure(
       503,
       "BOOTSTRAP_UNAVAILABLE",
       "Authentication rate limiting is unavailable",
+      undefined,
+      "authentication.storage.failure",
     );
   }
   if (decision.kind === "limited") {
@@ -151,6 +125,8 @@ async function recordBootstrapAuthenticationFailure(
       503,
       "BOOTSTRAP_UNAVAILABLE",
       "Authentication rate limiting is unavailable",
+      undefined,
+      "authentication.storage.failure",
     );
   }
   return fail(context, 401, "INVALID_BOOTSTRAP_SECRET", "Bootstrap secret is invalid");
@@ -162,13 +138,21 @@ export function createBootstrapHandler(options: BootstrapHandlerOptions = {}): H
   return async (context) => {
     const store = new D1TokenRepository(context.env.DB);
     const service = new BootstrapService(store, context.env.BOOTSTRAP_SECRET);
+    const config = parseRuntimeConfig(context.env);
 
     try {
       if (await service.isInitialized()) {
         return fail(context, 409, "ALREADY_INITIALIZED", "Installation is already initialized");
       }
     } catch {
-      return fail(context, 503, "BOOTSTRAP_UNAVAILABLE", "Bootstrap storage is unavailable");
+      return fail(
+        context,
+        503,
+        "BOOTSTRAP_UNAVAILABLE",
+        "Bootstrap storage is unavailable",
+        undefined,
+        "http.unknown.failure",
+      );
     }
 
     if (!acceptsJson(context.req.header("Content-Type"))) {
@@ -184,17 +168,47 @@ export function createBootstrapHandler(options: BootstrapHandlerOptions = {}): H
       );
     }
 
-    const bounded = await readBoundedBody(context.req.raw, MAX_BOOTSTRAP_BODY_BYTES);
-    if (bounded.kind === "too_large") {
-      return fail(context, 413, "BODY_TOO_LARGE", "Bootstrap request body is too large");
-    }
-    if (bounded.kind === "invalid") {
-      return fail(context, 400, "INVALID_BODY", "Bootstrap request body is invalid");
+    let body: Uint8Array;
+    try {
+      body = await readBoundedBody(boundedBodySource(context.req.raw), {
+        maxBytes: MAX_BOOTSTRAP_BODY_BYTES,
+        deadlineMs: config.requestBodyReadDeadlineMs,
+        admission: getIsolateAdmission("bounded-request-body", config.maxRequestBodiesPerIsolate),
+      });
+    } catch (error) {
+      if (!(error instanceof BoundedBodyError)) {
+        throw error;
+      }
+      const status =
+        error.code === "BODY_TOO_LARGE"
+          ? 413
+          : error.code === "BODY_READ_TIMEOUT"
+            ? 408
+            : error.code === "BODY_ADMISSION_EXCEEDED"
+              ? 429
+              : 400;
+      const code =
+        error.code === "BODY_INVALID" || error.code === "BODY_ABORTED"
+          ? "INVALID_BODY"
+          : error.code;
+      return fail(
+        context,
+        status,
+        code,
+        error.code === "BODY_TOO_LARGE"
+          ? "Bootstrap request body is too large"
+          : error.code === "BODY_READ_TIMEOUT"
+            ? "Bootstrap request body read deadline exceeded"
+            : error.code === "BODY_ADMISSION_EXCEEDED"
+              ? "Too many request bodies are being read"
+              : "Bootstrap request body is invalid",
+        status === 429 ? 1 : undefined,
+      );
     }
 
     let input: unknown;
     try {
-      input = JSON.parse(textDecoder.decode(bounded.bytes));
+      input = JSON.parse(textDecoder.decode(body));
     } catch {
       return fail(context, 400, "INVALID_JSON", "Bootstrap request body must be valid JSON");
     }
@@ -231,10 +245,34 @@ export function createBootstrapHandler(options: BootstrapHandlerOptions = {}): H
       if (error instanceof BootstrapAuthenticationError) {
         return recordBootstrapAuthenticationFailure(context, options);
       }
-      if (error instanceof BootstrapConfigurationError || error instanceof BootstrapStorageError) {
-        return fail(context, 503, "BOOTSTRAP_UNAVAILABLE", "Bootstrap is unavailable");
+      if (error instanceof BootstrapConfigurationError) {
+        return fail(
+          context,
+          503,
+          "BOOTSTRAP_UNAVAILABLE",
+          "Bootstrap is unavailable",
+          undefined,
+          "http.configuration.failure",
+        );
       }
-      return fail(context, 503, "BOOTSTRAP_UNAVAILABLE", "Bootstrap storage is unavailable");
+      if (error instanceof BootstrapStorageError) {
+        return fail(
+          context,
+          503,
+          "BOOTSTRAP_UNAVAILABLE",
+          "Bootstrap is unavailable",
+          undefined,
+          "http.unknown.failure",
+        );
+      }
+      return fail(
+        context,
+        503,
+        "BOOTSTRAP_UNAVAILABLE",
+        "Bootstrap storage is unavailable",
+        undefined,
+        "http.unknown.failure",
+      );
     }
   };
 }

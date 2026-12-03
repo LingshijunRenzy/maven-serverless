@@ -2,6 +2,9 @@ import { CatalogError } from "./errors";
 
 const MAX_STATEMENTS_PER_BATCH = 100;
 
+// SQLite resolves `now` when the guard statement executes; `subsec` exposes milliseconds.
+export const TRANSACTION_NOW_MS_SQL = "CAST(ROUND(unixepoch('subsec') * 1000) AS INTEGER)";
+
 export class TransactionGuardBatch {
   readonly #db: D1Database;
   readonly #statements: D1PreparedStatement[] = [];

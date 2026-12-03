@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metadata>
+  <plugins>
+    <plugin>
+      <name>Demo Plugin</name>
+      <prefix>demo</prefix>
+      <artifactId>demo-plugin</artifactId>
+    </plugin>
+  </plugins>
+</metadata>

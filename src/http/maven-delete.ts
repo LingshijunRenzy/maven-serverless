@@ -1,9 +1,22 @@
 import { type Context, Hono } from "hono";
 
 import { D1Delete } from "../adapters/d1/delete";
+import { D1SessionRepository } from "../adapters/d1/sessions";
 import { D1TokenRepository } from "../adapters/d1/tokens";
 import { DeleteService, DeleteServiceError, isDeleteServiceError } from "../application/delete";
-import type { AuthFailureDecision } from "../application/session";
+import {
+  type ApplicationDiagnosticEvent,
+  emitApplicationDiagnostic,
+} from "../application/diagnostics";
+import {
+  type AuthFailureDecision,
+  constantTimeStringEqual,
+  readSessionCookie,
+  SESSION_MAX_TTL_SECONDS,
+  type SessionEnvironment,
+  SessionService,
+  serializeSessionCookie,
+} from "../application/session";
 import {
   type ApplicationBindings,
   AuthorizationService,
@@ -35,6 +48,12 @@ interface MavenDeleteTarget {
   readonly classification: MavenPathClassification;
   readonly authorizationPath: CanonicalPath;
   readonly directoryRequest: boolean;
+}
+
+interface MavenDeleteDiagnosticContext {
+  readonly repositoryId: string | null;
+  readonly repositorySlug: string;
+  readonly path: CanonicalPath;
 }
 
 export interface MavenDeleteRouterOptions {
@@ -84,12 +103,13 @@ function parseTarget(url: string): MavenDeleteTarget {
 }
 
 function mavenError(
-  status: 400 | 401 | 403 | 404 | 405 | 412 | 428 | 429 | 500 | 503,
+  status: 400 | 401 | 403 | 404 | 405 | 412 | 422 | 428 | 429 | 500 | 503,
   code: string,
   message: string,
   id: string,
   allow?: string,
   retryAfterSeconds?: number,
+  setCookie?: string,
 ): Response {
   const headers = new Headers({
     "Cache-Control": "no-store",
@@ -106,7 +126,35 @@ function mavenError(
   if (status === 429) {
     headers.set("Retry-After", String(retryAfterSeconds ?? 1));
   }
+  if (setCookie !== undefined) {
+    headers.set("Set-Cookie", setCookie);
+  }
   return new Response(`${code}: ${message} request=${id}\n`, { status, headers });
+}
+
+function expiredSessionCookie(environment: SessionEnvironment): string {
+  return serializeSessionCookie({
+    environment,
+    value: "",
+    maxAgeSeconds: 0,
+  });
+}
+
+function emitDeleteDiagnostic(
+  event: ApplicationDiagnosticEvent,
+  errorCode: string,
+  id: string,
+  diagnosticContext?: MavenDeleteDiagnosticContext,
+): void {
+  emitApplicationDiagnostic({
+    event,
+    errorCode,
+    requestId: id,
+    repositoryId: diagnosticContext?.repositoryId ?? null,
+    repositorySlug: diagnosticContext?.repositorySlug ?? null,
+    canonicalPath: diagnosticContext?.path ?? null,
+    operationId: null,
+  });
 }
 
 async function recordAuthenticationFailure(
@@ -115,21 +163,32 @@ async function recordAuthenticationFailure(
   id: string,
   code: string,
   message: string,
+  setCookie?: string,
+  diagnosticContext?: MavenDeleteDiagnosticContext,
 ): Promise<Response> {
   let decision: AuthFailureDecision;
   try {
     decision = await failureGuard.record(context.req.raw);
   } catch {
+    emitDeleteDiagnostic(
+      "authentication.storage.failure",
+      "AUTHENTICATION_UNAVAILABLE",
+      id,
+      diagnosticContext,
+    );
     return mavenError(
       503,
       "AUTHENTICATION_UNAVAILABLE",
       "Authentication rate limiting is unavailable",
       id,
+      undefined,
+      undefined,
+      setCookie,
     );
   }
   switch (decision.kind) {
     case "allowed":
-      return mavenError(401, code, message, id);
+      return mavenError(401, code, message, id, undefined, undefined, setCookie);
     case "limited":
       return mavenError(
         429,
@@ -138,13 +197,23 @@ async function recordAuthenticationFailure(
         id,
         undefined,
         decision.retryAfterSeconds,
+        setCookie,
       );
     case "unavailable":
+      emitDeleteDiagnostic(
+        "authentication.storage.failure",
+        "AUTHENTICATION_UNAVAILABLE",
+        id,
+        diagnosticContext,
+      );
       return mavenError(
         503,
         "AUTHENTICATION_UNAVAILABLE",
         "Authentication rate limiting is unavailable",
         id,
+        undefined,
+        undefined,
+        setCookie,
       );
   }
 }
@@ -155,17 +224,8 @@ async function authenticateDelete(
   failureGuard: AuthFailureGuard,
   target: MavenDeleteTarget,
   id: string,
+  diagnosticContext: MavenDeleteDiagnosticContext,
 ): Promise<MavenIdentity | Response> {
-  const originFailure = validateRequestOrigin(
-    context.req.method,
-    "authorization",
-    context.req.raw.headers,
-    failureGuard.config.appOrigin,
-  );
-  if (originFailure !== null) {
-    return mavenError(403, "FORBIDDEN", "The request Origin is not allowed", id);
-  }
-
   const parsed = parseAuthorization(context.req.header("Authorization") ?? null);
   if (parsed.kind === "invalid") {
     return recordAuthenticationFailure(
@@ -174,13 +234,179 @@ async function authenticateDelete(
       id,
       "INVALID_AUTHENTICATION",
       "Invalid Authorization header",
+      undefined,
+      diagnosticContext,
     );
   }
-  const decision = await service.authorize(parsed.kind === "valid" ? parsed.credential : null, {
+  const authorizationTarget = {
     repositorySlug: target.repositorySlug,
     path: target.authorizationPath,
     capability: "delete",
-  });
+  } as const;
+  let decision: Awaited<ReturnType<AuthorizationService["authorize"]>>;
+  if (parsed.kind === "valid") {
+    try {
+      decision = await service.authorize(parsed.credential, authorizationTarget);
+    } catch {
+      emitDeleteDiagnostic(
+        "authentication.storage.failure",
+        "AUTHORIZATION_UNAVAILABLE",
+        id,
+        diagnosticContext,
+      );
+      return mavenError(
+        503,
+        "AUTHORIZATION_UNAVAILABLE",
+        "Authorization storage is unavailable",
+        id,
+      );
+    }
+    if (decision.kind === "unauthenticated") {
+      return recordAuthenticationFailure(
+        context,
+        failureGuard,
+        id,
+        "AUTHENTICATION_REQUIRED",
+        "Valid credentials are required",
+        undefined,
+        diagnosticContext,
+      );
+    }
+    const originFailure = validateRequestOrigin(
+      context.req.method,
+      "authorization",
+      context.req.raw.headers,
+      failureGuard.config.appOrigin,
+    );
+    if (originFailure !== null) {
+      return mavenError(403, "FORBIDDEN", "The request Origin is not allowed", id);
+    }
+  } else {
+    const environment = failureGuard.config.environment as SessionEnvironment;
+    const cookie = readSessionCookie(context.req.header("Cookie") ?? null, environment);
+    const usesSession = cookie.kind !== "absent";
+    const originFailure = validateRequestOrigin(
+      context.req.method,
+      usesSession ? "session" : "authorization",
+      context.req.raw.headers,
+      failureGuard.config.appOrigin,
+    );
+    if (originFailure !== null) {
+      return mavenError(403, "FORBIDDEN", "The request Origin is not allowed", id);
+    }
+    if (cookie.kind === "invalid") {
+      return recordAuthenticationFailure(
+        context,
+        failureGuard,
+        id,
+        "INVALID_AUTHENTICATION",
+        "Session cookie is invalid",
+        expiredSessionCookie(environment),
+        diagnosticContext,
+      );
+    }
+    if (cookie.kind === "present") {
+      const sessions = new SessionService(new D1SessionRepository(context.env.DB), {
+        sessionTtlSeconds: Math.min(failureGuard.config.sessionTtlSeconds, SESSION_MAX_TTL_SECONDS),
+        maxActiveSessionsPerToken: failureGuard.config.maxActiveSessionsPerToken,
+        maxNewSessionsPerTokenWindow: failureGuard.config.maxNewSessionsPerTokenWindow,
+        sessionCreateWindowSeconds: failureGuard.config.sessionCreateWindowSeconds,
+      });
+      let verification: Awaited<ReturnType<SessionService["verify"]>>;
+      try {
+        verification = await sessions.verify(cookie.value);
+      } catch {
+        emitDeleteDiagnostic(
+          "authentication.storage.failure",
+          "SESSION_UNAVAILABLE",
+          id,
+          diagnosticContext,
+        );
+        return mavenError(
+          503,
+          "SESSION_UNAVAILABLE",
+          "Browser session authentication is unavailable",
+          id,
+        );
+      }
+      if (verification.kind === "invalid") {
+        return recordAuthenticationFailure(
+          context,
+          failureGuard,
+          id,
+          "INVALID_AUTHENTICATION",
+          "Browser session is invalid",
+          expiredSessionCookie(environment),
+          diagnosticContext,
+        );
+      }
+      if (verification.kind !== "authenticated") {
+        emitDeleteDiagnostic(
+          verification.kind === "integrity_error"
+            ? "http.unknown.failure"
+            : "authentication.storage.failure",
+          verification.kind === "integrity_error"
+            ? "SESSION_INTEGRITY_ERROR"
+            : "SESSION_UNAVAILABLE",
+          id,
+          diagnosticContext,
+        );
+        return mavenError(
+          verification.kind === "integrity_error" ? 500 : 503,
+          verification.kind === "integrity_error"
+            ? "SESSION_INTEGRITY_ERROR"
+            : "SESSION_UNAVAILABLE",
+          "Browser session authentication is unavailable",
+          id,
+        );
+      }
+      if (
+        !constantTimeStringEqual(context.req.header("X-CSRF-Token") ?? "", verification.csrfToken)
+      ) {
+        return mavenError(403, "FORBIDDEN", "CSRF validation failed", id);
+      }
+      try {
+        decision = await service.authorizePrincipal(
+          {
+            kind: verification.identity.role,
+            role: verification.identity.role,
+            tokenId: verification.identity.tokenId,
+          },
+          authorizationTarget,
+        );
+      } catch {
+        emitDeleteDiagnostic(
+          "authentication.storage.failure",
+          "AUTHORIZATION_UNAVAILABLE",
+          id,
+          diagnosticContext,
+        );
+        return mavenError(
+          503,
+          "AUTHORIZATION_UNAVAILABLE",
+          "Authorization storage is unavailable",
+          id,
+        );
+      }
+    } else {
+      try {
+        decision = await service.authorize(null, authorizationTarget);
+      } catch {
+        emitDeleteDiagnostic(
+          "authentication.storage.failure",
+          "AUTHORIZATION_UNAVAILABLE",
+          id,
+          diagnosticContext,
+        );
+        return mavenError(
+          503,
+          "AUTHORIZATION_UNAVAILABLE",
+          "Authorization storage is unavailable",
+          id,
+        );
+      }
+    }
+  }
   switch (decision.kind) {
     case "authorized":
       return decision.identity;
@@ -191,14 +417,28 @@ async function authenticateDelete(
         id,
         "AUTHENTICATION_REQUIRED",
         "Valid credentials are required",
+        undefined,
+        diagnosticContext,
       );
     case "forbidden":
       return mavenError(403, "FORBIDDEN", "The token does not grant deletion", id);
     case "not_found":
       return mavenError(404, "NOT_FOUND", "Repository is unavailable", id);
     case "integrity_error":
+      emitDeleteDiagnostic(
+        "http.unknown.failure",
+        "AUTHORIZATION_INTEGRITY_ERROR",
+        id,
+        diagnosticContext,
+      );
       return mavenError(500, "AUTHORIZATION_INTEGRITY_ERROR", "Authorization is invalid", id);
     case "unavailable":
+      emitDeleteDiagnostic(
+        "authentication.storage.failure",
+        "AUTHORIZATION_UNAVAILABLE",
+        id,
+        diagnosticContext,
+      );
       return mavenError(
         503,
         "AUTHORIZATION_UNAVAILABLE",
@@ -208,11 +448,16 @@ async function authenticateDelete(
   }
 }
 
-function mapDeleteError(error: unknown, id: string): Response {
+function mapDeleteError(
+  error: unknown,
+  id: string,
+  diagnosticContext?: MavenDeleteDiagnosticContext,
+): Response {
   if (error instanceof DomainError) {
     return mavenError(400, "INVALID_PATH", "Maven path is invalid", id);
   }
   if (!isDeleteServiceError(error)) {
+    emitDeleteDiagnostic("http.unknown.failure", "INTERNAL_ERROR", id, diagnosticContext);
     return mavenError(500, "INTERNAL_ERROR", "Internal server error", id);
   }
   switch (error.code) {
@@ -231,6 +476,7 @@ function mapDeleteError(error: unknown, id: string): Response {
     case "PRECONDITION_REQUIRED":
       return mavenError(428, error.code, error.message, id);
     case "DATABASE_ERROR":
+      emitDeleteDiagnostic("delete.storage.failure", error.code, id, diagnosticContext);
       return mavenError(503, error.code, error.message, id);
   }
 }
@@ -256,11 +502,36 @@ export function createMavenDeleteRouter(options: MavenDeleteRouterOptions = {}):
     } catch (error) {
       return mapDeleteError(error, id);
     }
+    let repositoryId: string | null = null;
+    const diagnosticContext = (): MavenDeleteDiagnosticContext => ({
+      repositoryId,
+      repositorySlug: target.repositorySlug,
+      path: target.authorizationPath,
+    });
+    if (
+      !target.directoryRequest &&
+      target.classification.kind === "invalid" &&
+      (target.classification.reason === "invalid-artifact-layout" ||
+        target.classification.reason === "invalid-checksum-parent")
+    ) {
+      return mavenError(
+        422,
+        "INVALID_MAVEN_LAYOUT",
+        "Maven artifacts require group/artifact/version/file",
+        id,
+      );
+    }
 
     let failureGuard: AuthFailureGuard;
     try {
       failureGuard = options.authFailure?.(context.env) ?? createAuthFailureGuard(context.env);
     } catch {
+      emitDeleteDiagnostic(
+        "http.configuration.failure",
+        "CONFIGURATION_UNAVAILABLE",
+        id,
+        diagnosticContext(),
+      );
       return mavenError(
         503,
         "CONFIGURATION_UNAVAILABLE",
@@ -273,10 +544,18 @@ export function createMavenDeleteRouter(options: MavenDeleteRouterOptions = {}):
       new AuthorizationService(new D1TokenRepository(context.env.DB));
 
     try {
-      const identity = await authenticateDelete(context, authorization, failureGuard, target, id);
+      const identity = await authenticateDelete(
+        context,
+        authorization,
+        failureGuard,
+        target,
+        id,
+        diagnosticContext(),
+      );
       if (identity instanceof Response) {
         return identity;
       }
+      repositoryId = identity.repository.id;
       if (target.directoryRequest) {
         return mavenError(404, "NOT_FOUND", "Maven directories use /browse", id);
       }
@@ -327,7 +606,7 @@ export function createMavenDeleteRouter(options: MavenDeleteRouterOptions = {}):
         },
       });
     } catch (error) {
-      return mapDeleteError(error, id);
+      return mapDeleteError(error, id, diagnosticContext());
     }
   };
 

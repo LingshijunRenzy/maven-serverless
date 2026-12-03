@@ -16,6 +16,7 @@ import type {
 import { DomainError } from "../../domain/errors";
 import { parseDecodedLogicalPath, rootCanonicalPath } from "../../domain/path";
 import type { CanonicalPath } from "../../domain/types";
+import { emitApiFailureDiagnostic } from "./diagnostics";
 import { apiErrorBody, requestId } from "../middleware/authenticate";
 
 type ApiContext = Context<{ Bindings: ApplicationBindings }>;
@@ -45,16 +46,31 @@ function fail(
   status: 400 | 401 | 403 | 404 | 500 | 503,
   code: string,
   message: string,
+  diagnosticContext: {
+    readonly repositoryId?: string | null;
+    readonly canonicalPath?: CanonicalPath | null;
+  } = {},
 ): Response {
   const id = requestId();
   context.header("Cache-Control", "no-store");
   context.header("X-Request-ID", id);
+  if (status === 500 || status === 503) {
+    emitApiFailureDiagnostic(
+      status === 503 && code === "AUTHORIZATION_UNAVAILABLE"
+        ? "authentication.storage.failure"
+        : "http.unknown.failure",
+      code,
+      id,
+      diagnosticContext,
+    );
+  }
   return context.json(apiErrorBody(code, message, id), status);
 }
 
 function authorizationFailure(
   context: ApiContext,
   decision: Exclude<AuthorizationDecision, { readonly kind: "authorized" }>,
+  repositoryId: string,
 ): Response {
   switch (decision.kind) {
     case "unauthenticated":
@@ -69,9 +85,12 @@ function authorizationFailure(
         500,
         "AUTHORIZATION_INTEGRITY_ERROR",
         "Authorization configuration is invalid",
+        { repositoryId },
       );
     case "unavailable":
-      return fail(context, 503, "AUTHORIZATION_UNAVAILABLE", "Authorization is unavailable");
+      return fail(context, 503, "AUTHORIZATION_UNAVAILABLE", "Authorization is unavailable", {
+        repositoryId,
+      });
   }
 }
 
@@ -84,10 +103,12 @@ async function resolveAuthorizedIdentity(
   try {
     decision = await resolver(context, repositoryId);
   } catch {
-    return fail(context, 503, "AUTHORIZATION_UNAVAILABLE", "Authorization is unavailable");
+    return fail(context, 503, "AUTHORIZATION_UNAVAILABLE", "Authorization is unavailable", {
+      repositoryId,
+    });
   }
   if (decision.kind !== "authorized") {
-    return authorizationFailure(context, decision);
+    return authorizationFailure(context, decision, repositoryId);
   }
   if (decision.identity.repository.id !== repositoryId) {
     return fail(
@@ -95,6 +116,7 @@ async function resolveAuthorizedIdentity(
       500,
       "AUTHORIZATION_INTEGRITY_ERROR",
       "Authorization target does not match the repository",
+      { repositoryId },
     );
   }
   if (decision.identity.repository.status !== "active") {
@@ -166,7 +188,14 @@ function parseFilePath(parameters: URLSearchParams): CanonicalPath {
   }
 }
 
-function mapBrowseFailure(context: ApiContext, error: unknown): Response {
+function mapBrowseFailure(
+  context: ApiContext,
+  error: unknown,
+  diagnosticContext: {
+    readonly repositoryId?: string | null;
+    readonly canonicalPath?: CanonicalPath | null;
+  },
+): Response {
   if (error instanceof InvalidQueryError || error instanceof DomainError) {
     return fail(context, 400, "INVALID_REQUEST", "Browse request is invalid");
   }
@@ -180,9 +209,21 @@ function mapBrowseFailure(context: ApiContext, error: unknown): Response {
     if (error.code === "INVALID_ARGUMENT") {
       return fail(context, 400, "INVALID_REQUEST", "Browse request is invalid");
     }
-    return fail(context, 503, "BROWSE_UNAVAILABLE", "Browse storage is unavailable");
+    return fail(
+      context,
+      503,
+      "BROWSE_UNAVAILABLE",
+      "Browse storage is unavailable",
+      diagnosticContext,
+    );
   }
-  return fail(context, 503, "BROWSE_UNAVAILABLE", "Browse storage is unavailable");
+  return fail(
+    context,
+    503,
+    "BROWSE_UNAVAILABLE",
+    "Browse storage is unavailable",
+    diagnosticContext,
+  );
 }
 
 function defaultService(bindings: ApplicationBindings): BrowseService {
@@ -212,20 +253,21 @@ export function createBrowseApi(
 
     try {
       const parameters = parseParameters(context.req.url, ["prefix", "cursor", "limit"]);
+      const prefix = parsePrefix(parameters);
       const limit = parseLimit(parameters);
       const principal = identity.principal;
       const page = await serviceFactory(context.env).listEntries({
         actorTokenId: principal.tokenId,
         actorRole: principal.role,
         repositoryId: identity.repository.id,
-        prefix: parsePrefix(parameters),
+        prefix,
         cursor: parseCursor(parameters),
         ...(limit === undefined ? {} : { limit }),
       });
       context.header("Cache-Control", "no-store");
       return context.json(page);
     } catch (error) {
-      return mapBrowseFailure(context, error);
+      return mapBrowseFailure(context, error, { repositoryId });
     }
   });
 
@@ -243,14 +285,16 @@ export function createBrowseApi(
       return identity;
     }
 
+    let path: CanonicalPath | null = null;
     try {
       const parameters = parseParameters(context.req.url, ["path"]);
+      path = parseFilePath(parameters);
       const principal = identity.principal;
       const file = await serviceFactory(context.env).getFileInfo({
         actorTokenId: principal.tokenId,
         actorRole: principal.role,
         repositoryId: identity.repository.id,
-        path: parseFilePath(parameters),
+        path,
       });
       if (file === null) {
         return fail(context, 404, "NOT_FOUND", "File is unavailable");
@@ -258,7 +302,7 @@ export function createBrowseApi(
       context.header("Cache-Control", "no-store");
       return context.json(file);
     } catch (error) {
-      return mapBrowseFailure(context, error);
+      return mapBrowseFailure(context, error, { repositoryId, canonicalPath: path });
     }
   });
 

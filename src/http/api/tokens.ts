@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { D1TokenManagementStore } from "../../adapters/d1/token-management";
+import { getIsolateAdmission } from "../../application/admission";
 import {
   type ManagedToken,
   type ManagedTokenGrant,
@@ -10,6 +11,9 @@ import {
 } from "../../application/token-management";
 import type { ApplicationBindings, Principal } from "../../application/tokens";
 import { CAPABILITIES } from "../../domain/types";
+import { parseRuntimeConfig } from "../../env";
+import { BoundedBodyError, boundedBodySource, readBoundedBody } from "../bounded-body";
+import { emitApiFailureDiagnostic } from "./diagnostics";
 import { apiErrorBody, requestId } from "../middleware/authenticate";
 
 const MAX_ISSUE_BODY_BYTES = 32 * 1_024;
@@ -58,57 +62,9 @@ export interface TokensRouterOptions extends TokenManagementServiceOptions {
   readonly adminGuard: TokenAdminGuard;
 }
 
-type BoundedBody =
-  | { readonly kind: "ok"; readonly bytes: Uint8Array }
-  | { readonly kind: "too_large" }
-  | { readonly kind: "invalid" };
-
 type AdminCheck =
   | { readonly kind: "authorized"; readonly actorTokenId: string }
   | { readonly kind: "response"; readonly response: Response };
-
-async function readBoundedBody(request: Request, maximum: number): Promise<BoundedBody> {
-  const declaredLength = request.headers.get("Content-Length");
-  if (declaredLength !== null) {
-    if (!/^[0-9]+$/.test(declaredLength)) {
-      return { kind: "invalid" };
-    }
-    if (Number(declaredLength) > maximum) {
-      return { kind: "too_large" };
-    }
-  }
-  if (request.body === null) {
-    return { kind: "invalid" };
-  }
-
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      total += value.byteLength;
-      if (total > maximum) {
-        await reader.cancel();
-        return { kind: "too_large" };
-      }
-      chunks.push(value);
-    }
-  } catch {
-    return { kind: "invalid" };
-  }
-
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return { kind: "ok", bytes };
-}
 
 function acceptsJson(contentType: string | undefined): boolean {
   if (contentType === undefined) {
@@ -135,13 +91,23 @@ function withNoStore(response: Response): Response {
 
 function fail(
   context: AppContext,
-  status: 400 | 403 | 404 | 409 | 413 | 503,
+  status: 400 | 403 | 404 | 408 | 409 | 413 | 429 | 503,
   code: string,
   message: string,
+  retryAfterSeconds?: number,
 ): Response {
   const id = requestId();
   context.header("Cache-Control", "no-store");
   context.header("X-Request-ID", id);
+  if (retryAfterSeconds !== undefined) {
+    context.header("Retry-After", String(retryAfterSeconds));
+  }
+  if (status === 503) {
+    emitApiFailureDiagnostic("authentication.storage.failure", code, id);
+  }
+  if (status === 408 || status === 429) {
+    emitApiFailureDiagnostic("resource_budget.rejection", code, id);
+  }
   return context.json(apiErrorBody(code, message, id), status);
 }
 
@@ -263,17 +229,48 @@ export function createTokensRouter(options: TokensRouterOptions): Hono<AppEnv> {
       );
     }
 
-    const bounded = await readBoundedBody(context.req.raw, MAX_ISSUE_BODY_BYTES);
-    if (bounded.kind === "too_large") {
-      return fail(context, 413, "BODY_TOO_LARGE", "Token request body is too large");
-    }
-    if (bounded.kind === "invalid") {
-      return fail(context, 400, "INVALID_BODY", "Token request body is invalid");
+    const config = parseRuntimeConfig(context.env);
+    let body: Uint8Array;
+    try {
+      body = await readBoundedBody(boundedBodySource(context.req.raw), {
+        maxBytes: MAX_ISSUE_BODY_BYTES,
+        deadlineMs: config.requestBodyReadDeadlineMs,
+        admission: getIsolateAdmission("bounded-request-body", config.maxRequestBodiesPerIsolate),
+      });
+    } catch (error) {
+      if (!(error instanceof BoundedBodyError)) {
+        throw error;
+      }
+      const status =
+        error.code === "BODY_TOO_LARGE"
+          ? 413
+          : error.code === "BODY_READ_TIMEOUT"
+            ? 408
+            : error.code === "BODY_ADMISSION_EXCEEDED"
+              ? 429
+              : 400;
+      const code =
+        error.code === "BODY_INVALID" || error.code === "BODY_ABORTED"
+          ? "INVALID_BODY"
+          : error.code;
+      return fail(
+        context,
+        status,
+        code,
+        error.code === "BODY_TOO_LARGE"
+          ? "Token request body is too large"
+          : error.code === "BODY_READ_TIMEOUT"
+            ? "Token request body read deadline exceeded"
+            : error.code === "BODY_ADMISSION_EXCEEDED"
+              ? "Too many request bodies are being read"
+              : "Token request body is invalid",
+        status === 429 ? 1 : undefined,
+      );
     }
 
     let input: unknown;
     try {
-      input = JSON.parse(textDecoder.decode(bounded.bytes));
+      input = JSON.parse(textDecoder.decode(body));
     } catch {
       return fail(context, 400, "INVALID_JSON", "Token request body must be valid JSON");
     }

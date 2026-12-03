@@ -72,6 +72,8 @@ export interface MavenChecksumClassification extends Omit<MavenPathClassificatio
 
 export type MavenInvalidReason =
   | "checksum-of-checksum"
+  | "invalid-artifact-layout"
+  | "invalid-checksum-parent"
   | "not-a-file"
   | "missing-checksum-parent"
   | "metadata-signature-without-metadata";
@@ -98,7 +100,6 @@ export type MavenVersionPolicyReason =
   | "release-policy-rejects-snapshot"
   | "snapshot-policy-rejects-release"
   | "metadata-is-snapshot-agnostic"
-  | "layout-is-unreliable"
   | "invalid-classification";
 
 export interface MavenVersionPolicyDecision {
@@ -203,8 +204,8 @@ export function checkMavenVersionPolicy(
     return Object.freeze({
       policy,
       applies: false,
-      allowed: true,
-      reason: "layout-is-unreliable",
+      allowed: false,
+      reason: "invalid-classification",
       baseVersion: null,
       isSnapshot: null,
     });
@@ -302,7 +303,10 @@ export function classifyMavenPath(path: CanonicalPath): MavenPathClassification 
 
     return Object.freeze({
       kind: "invalid",
-      reason: "checksum-of-checksum",
+      reason:
+        parent.kind === "invalid" && parent.reason === "invalid-artifact-layout"
+          ? "invalid-checksum-parent"
+          : "checksum-of-checksum",
       path,
       name,
       parentPath: checksumParent,
@@ -351,6 +355,17 @@ export function classifyMavenPath(path: CanonicalPath): MavenPathClassification 
   }
 
   const coordinates = coordinatesFromArtifactPath(segments);
+  if (coordinates === null) {
+    return Object.freeze({
+      kind: "invalid",
+      reason: "invalid-artifact-layout",
+      path,
+      name,
+      parentPath,
+      extension: extensionOf(name),
+      coordinates: null,
+    });
+  }
   return Object.freeze({
     kind: "artifact",
     path,

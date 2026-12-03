@@ -6,15 +6,26 @@ import type {
   AuthorizedUpload,
   PublishOutcome,
   StoredObject,
+  UploadAdmission,
   UploadOperation,
   WriteConditions,
 } from "../domain/publication";
 import { UPLOAD_SOURCE_LEASE_RENEWAL_MS, UPLOAD_SOURCE_LEASE_TTL_MS } from "../domain/publication";
+import { BoundedBodyError, readBoundedBody } from "../http/bounded-body";
+import { type AdmissionLease, getIsolateAdmission, type IsolateAdmission } from "./admission";
 import type { RepositoryAccessRecord, TokenRole } from "./tokens";
+import {
+  type UploadBudgetClaim,
+  type UploadBudgetPort,
+  UploadBudgetRejectedError,
+} from "./upload-budget";
 
 export const UPLOAD_SERVICE_ERROR_CODES = [
   "INVALID_ARGUMENT",
   "BODY_TOO_LARGE",
+  "BODY_TIMEOUT",
+  "BODY_READ_ABORTED",
+  "METADATA_ADMISSION_EXCEEDED",
   "LENGTH_MISMATCH",
   "READER_ERROR",
   "STORAGE_UNAVAILABLE",
@@ -44,6 +55,7 @@ export interface UploadRequest {
   readonly signal: AbortSignal;
   readonly ifMatch: string | null;
   readonly createOnly: boolean;
+  readonly gcBacklogLimit: number;
 }
 
 export interface UploadResult {
@@ -54,12 +66,19 @@ export interface UploadResult {
 export interface UploadServiceDependencies {
   readonly catalog: UploadCatalogPort;
   readonly store: ArtifactStore;
+  readonly budget?: UploadBudgetPort;
+  readonly metadataAdmission?: IsolateAdmission;
+  readonly requestBodyReadDeadlineMs?: number;
   readonly leaseScheduler?: UploadLeaseScheduler;
   readonly leaseRenewalMs?: number;
 }
 
 export interface UploadCatalogPort {
-  reserve(input: AuthorizedUpload): Promise<UploadOperation>;
+  reserve(
+    input: AuthorizedUpload,
+    signal?: AbortSignal,
+    admission?: UploadAdmission,
+  ): Promise<UploadOperation>;
   markUploading(id: string, multipartId: string | null): Promise<void>;
   renewUploadLease(id: string): Promise<void>;
   recordMultipartId(id: string, multipartId: string): Promise<void>;
@@ -72,6 +91,7 @@ export interface UploadCatalogPort {
 interface PreparedBody {
   readonly body: ReadableStream<Uint8Array> | null;
   readonly contentLength: number | null;
+  readonly release: () => void;
 }
 
 export interface UploadLeaseScheduler {
@@ -222,8 +242,11 @@ async function prepareMetadataBody(
   body: ReadableStream<Uint8Array> | null,
   contentLength: number | null,
   maxBytes: number,
+  signal: AbortSignal,
+  deadlineMs: number,
+  admission: IsolateAdmission,
 ): Promise<PreparedBody> {
-  if (contentLength !== null && contentLength > maxBytes) {
+  if (body === null && contentLength !== null && contentLength > maxBytes) {
     throw uploadError("BODY_TOO_LARGE", "Maven metadata exceeds the byte limit");
   }
   if (body === null) {
@@ -238,70 +261,112 @@ async function prepareMetadataBody(
     throw uploadError("LENGTH_MISMATCH", "Maven metadata body is missing");
   }
 
-  const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      if (contentLength !== null && total > contentLength) {
-        throw uploadError("LENGTH_MISMATCH", "Maven metadata exceeded Content-Length");
-      }
-      const result = await reader.read();
-      if (result.done) {
-        break;
-      }
-      if (result.value.byteLength === 0) {
-        continue;
-      }
-      total += result.value.byteLength;
-      if (total > maxBytes) {
-        throw uploadError("BODY_TOO_LARGE", "Maven metadata exceeds the byte limit");
-      }
-      chunks.push(result.value.slice());
-    }
-  } catch (error) {
-    await reader.cancel(error).catch(() => undefined);
-    if (error instanceof UploadServiceError) {
-      throw error;
-    }
-    throw uploadError("READER_ERROR", "Maven metadata reader failed", error);
-  } finally {
+  const admissionLease: AdmissionLease | null = admission.tryAcquire();
+  if (admissionLease === null) {
     try {
-      reader.releaseLock();
+      void body.cancel("metadata admission exceeded").catch(() => undefined);
     } catch {
-      // The stream may already have released the reader lock after failure.
+      // Cancellation is advisory; the admission rejection is deterministic.
     }
+    throw uploadError(
+      "METADATA_ADMISSION_EXCEEDED",
+      "Too many metadata bodies are being preprocessed",
+    );
   }
 
-  if (contentLength !== null && total !== contentLength) {
-    throw uploadError("LENGTH_MISMATCH", "Maven metadata did not match Content-Length");
+  const headers = new Headers();
+  if (contentLength !== null) {
+    headers.set("Content-Length", String(contentLength));
   }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
+  let exactBytes: Uint8Array;
   try {
-    parseMavenMetadata(bytes);
+    exactBytes = await readBoundedBody(
+      { body, headers, signal },
+      { maxBytes, deadlineMs, admissionLease },
+    );
   } catch (error) {
+    admissionLease.release();
+    if (error instanceof BoundedBodyError) {
+      switch (error.code) {
+        case "BODY_TOO_LARGE":
+          throw uploadError("BODY_TOO_LARGE", "Maven metadata exceeds the byte limit", error);
+        case "BODY_READ_TIMEOUT":
+          throw uploadError("BODY_TIMEOUT", "Maven metadata read deadline exceeded", error);
+        case "BODY_ABORTED":
+          throw uploadError("READER_ERROR", "Maven metadata reader failed", error);
+        case "BODY_ADMISSION_EXCEEDED":
+          throw uploadError(
+            "METADATA_ADMISSION_EXCEEDED",
+            "Too many metadata bodies are being preprocessed",
+            error,
+          );
+        case "BODY_INVALID":
+          if (contentLength !== null) {
+            throw uploadError(
+              "LENGTH_MISMATCH",
+              "Maven metadata did not match Content-Length",
+              error,
+            );
+          }
+          throw uploadError("READER_ERROR", "Maven metadata reader failed", error);
+      }
+    }
+    throw uploadError("READER_ERROR", "Maven metadata reader failed", error);
+  }
+
+  try {
+    parseMavenMetadata(exactBytes);
+  } catch (error) {
+    admissionLease.release();
     if (error instanceof DomainError) {
       throw error;
     }
     throw uploadError("INVALID_ARGUMENT", "Maven metadata body is invalid", error);
   }
-  return { body: bytesStream(bytes), contentLength: bytes.byteLength };
+  let stream: ReadableStream<Uint8Array> | null = bytesStream(exactBytes);
+  let released = false;
+  return {
+    get body() {
+      return stream;
+    },
+    contentLength: exactBytes.byteLength,
+    release: () => {
+      if (released) {
+        return;
+      }
+      released = true;
+      const pending = stream;
+      stream = null;
+      if (pending !== null) {
+        try {
+          void pending
+            .cancel("metadata request no longer owns the buffered body")
+            .catch(() => undefined);
+        } catch {
+          // Cancellation is advisory; dropping the stream still releases its buffer reference.
+        }
+      }
+      admissionLease.release();
+    },
+  };
 }
 
 export class UploadService {
   readonly #catalog: UploadCatalogPort;
   readonly #store: ArtifactStore;
+  readonly #budget: UploadBudgetPort | null;
+  readonly #metadataAdmission: IsolateAdmission;
+  readonly #requestBodyReadDeadlineMs: number;
   readonly #leaseScheduler: UploadLeaseScheduler;
   readonly #leaseRenewalMs: number;
 
   constructor(dependencies: UploadServiceDependencies) {
     this.#catalog = dependencies.catalog;
     this.#store = dependencies.store;
+    this.#budget = dependencies.budget ?? null;
+    this.#metadataAdmission =
+      dependencies.metadataAdmission ?? getIsolateAdmission("metadata-preprocessing", 2);
+    this.#requestBodyReadDeadlineMs = dependencies.requestBodyReadDeadlineMs ?? 15_000;
     this.#leaseScheduler = dependencies.leaseScheduler ?? defaultLeaseScheduler;
     this.#leaseRenewalMs = dependencies.leaseRenewalMs ?? UPLOAD_SOURCE_LEASE_RENEWAL_MS;
     if (
@@ -311,16 +376,47 @@ export class UploadService {
     ) {
       throw uploadError("INVALID_ARGUMENT", "Upload source lease renewal interval is invalid");
     }
+    if (
+      !Number.isSafeInteger(this.#requestBodyReadDeadlineMs) ||
+      this.#requestBodyReadDeadlineMs < 1
+    ) {
+      throw uploadError("INVALID_ARGUMENT", "Request body read deadline is invalid");
+    }
   }
 
   async upload(input: UploadRequest): Promise<UploadResult> {
     if (!Number.isSafeInteger(input.maxBytes) || input.maxBytes < 0) {
       throw uploadError("INVALID_ARGUMENT", "Upload byte limit is invalid");
     }
+    if (!Number.isSafeInteger(input.gcBacklogLimit) || input.gcBacklogLimit < 1) {
+      throw uploadError("INVALID_ARGUMENT", "Upload GC backlog limit is invalid");
+    }
     const prepared =
       input.classification.kind === "metadata"
-        ? await prepareMetadataBody(input.body, input.contentLength, input.maxBytes)
-        : { body: input.body, contentLength: input.contentLength };
+        ? await prepareMetadataBody(
+            input.body,
+            input.contentLength,
+            input.maxBytes,
+            input.signal,
+            this.#requestBodyReadDeadlineMs,
+            this.#metadataAdmission,
+          )
+        : {
+            body: input.body,
+            contentLength: input.contentLength,
+            release: () => undefined,
+          };
+    try {
+      if (input.signal.aborted) {
+        throw uploadError("BODY_READ_ABORTED", "Upload body was aborted before reserve");
+      }
+      return await this.#uploadPrepared(input, prepared);
+    } finally {
+      prepared.release();
+    }
+  }
+
+  async #uploadPrepared(input: UploadRequest, prepared: PreparedBody): Promise<UploadResult> {
     const authorized: AuthorizedUpload = {
       actorTokenId: input.actorTokenId,
       actorRole: input.actorRole,
@@ -340,7 +436,21 @@ export class UploadService {
       },
     };
 
-    const operation = await this.#catalog.reserve(authorized);
+    let operation: UploadOperation;
+    try {
+      operation = await this.#catalog.reserve(authorized, input.signal, {
+        gcBacklogLimit: input.gcBacklogLimit,
+      });
+    } catch (error) {
+      if (input.signal.aborted) {
+        throw uploadError("BODY_READ_ABORTED", "Upload body was aborted during reserve", error);
+      }
+      throw error;
+    }
+    if (input.signal.aborted) {
+      await this.#markFailedBestEffort(operation.id);
+      throw uploadError("BODY_READ_ABORTED", "Upload body was aborted during reserve");
+    }
     try {
       await this.#catalog.markUploading(operation.id, null);
     } catch (error) {
@@ -354,6 +464,45 @@ export class UploadService {
       } else {
         throw error;
       }
+    }
+
+    if (input.signal.aborted) {
+      await this.#markFailedBestEffort(operation.id);
+      throw uploadError("BODY_READ_ABORTED", "Upload body was aborted before storage");
+    }
+
+    let budgetClaim: UploadBudgetClaim | null = null;
+    if (this.#budget !== null) {
+      try {
+        budgetClaim = await this.#budget.claim({
+          operationId: operation.id,
+          repositoryId: authorized.repository.id,
+          tokenId: authorized.actorTokenId,
+          reservedBytes: prepared.contentLength ?? input.maxBytes,
+        });
+      } catch (error) {
+        await this.#markFailedBestEffort(operation.id);
+        if (error instanceof UploadBudgetRejectedError) {
+          throw error;
+        }
+        throw uploadError("STORAGE_UNAVAILABLE", "Upload resource budget is unavailable", error);
+      }
+    }
+    if (input.signal.aborted) {
+      if (budgetClaim !== null && this.#budget !== null) {
+        try {
+          await this.#budget.settle(budgetClaim, prepared.contentLength ?? input.maxBytes);
+        } catch (error) {
+          await this.#markFailedBestEffort(operation.id);
+          throw uploadError(
+            "STORAGE_UNAVAILABLE",
+            "Upload resource budget settlement is uncertain",
+            error,
+          );
+        }
+      }
+      await this.#markFailedBestEffort(operation.id);
+      throw uploadError("BODY_READ_ABORTED", "Upload body was aborted before storage");
     }
 
     const sourceLease = new UploadSourceLease(
@@ -380,14 +529,40 @@ export class UploadService {
       }
     } catch (error) {
       writeError = error;
+    } finally {
+      prepared.release();
     }
     const leaseFailure = await sourceLease.stop();
+    if (budgetClaim !== null && this.#budget !== null) {
+      const actualBytes =
+        stored?.size ?? prepared.contentLength ?? input.contentLength ?? input.maxBytes;
+      try {
+        await this.#budget.settle(budgetClaim, actualBytes);
+      } catch (error) {
+        if (stored !== undefined) {
+          await this.#store.delete(stored.key).catch(() => undefined);
+        }
+        await this.#markFailedBestEffort(operation.id);
+        throw uploadError(
+          "STORAGE_UNAVAILABLE",
+          "Upload resource budget settlement is uncertain",
+          error,
+        );
+      }
+    }
     if (leaseFailure !== null) {
       if (stored !== undefined) {
         await this.#store.delete(stored.key).catch(() => undefined);
       }
       await this.#markFailedBestEffort(operation.id);
       throw leaseFailure;
+    }
+    if (input.signal.aborted) {
+      if (stored !== undefined) {
+        await this.#store.delete(stored.key).catch(() => undefined);
+      }
+      await this.#markFailedBestEffort(operation.id);
+      throw uploadError("BODY_READ_ABORTED", "Upload body was aborted during storage");
     }
     if (writeError !== null) {
       const error = writeError;
@@ -444,9 +619,21 @@ export class UploadService {
       }
     }
 
+    if (input.signal.aborted) {
+      await this.#store.delete(stored.key).catch(() => undefined);
+      await this.#markFailedBestEffort(operation.id);
+      throw uploadError("BODY_READ_ABORTED", "Upload body was aborted before publication");
+    }
     const current = await this.#readOperation(operation.id);
     if (current === null) {
       throw uploadError("STORAGE_UNAVAILABLE", "Upload operation disappeared");
+    }
+    if (input.signal.aborted) {
+      if (current.state === "object_ready") {
+        await this.#store.delete(stored.key).catch(() => undefined);
+        await this.#markFailedBestEffort(operation.id);
+      }
+      throw uploadError("BODY_READ_ABORTED", "Upload body was aborted before publication");
     }
     return this.#publishCurrent(operation.id, current, authorized.conditions);
   }

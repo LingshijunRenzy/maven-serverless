@@ -14,6 +14,7 @@ export const CATALOG_ERROR_CODES = [
   "PATH_KIND_CONFLICT",
   "VERSION_POLICY_VIOLATION",
   "CHECKSUM_IS_VIRTUAL",
+  "GC_BACKLOG_LIMIT_EXCEEDED",
   "DATABASE_ERROR",
 ] as const;
 
@@ -35,6 +36,7 @@ const SAFE_MESSAGES = {
   PATH_KIND_CONFLICT: "A file or directory already occupies the requested path",
   VERSION_POLICY_VIOLATION: "Maven version policy rejects this path",
   CHECKSUM_IS_VIRTUAL: "Checksums are virtual resources and cannot be published",
+  GC_BACKLOG_LIMIT_EXCEEDED: "Upload admission is temporarily closed by the GC backlog limit",
   DATABASE_ERROR: "Catalog database operation failed",
 } as const satisfies Record<CatalogErrorCode, string>;
 

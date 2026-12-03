@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { D1AuthFailureStore } from "../../adapters/d1/auth-rate-limits";
 import { D1SessionRepository } from "../../adapters/d1/sessions";
+import { emitApplicationDiagnostic } from "../../application/diagnostics";
 import {
   type AuthFailureDecision,
   AuthFailureLimiter,
@@ -10,6 +11,7 @@ import {
   SESSION_MAX_TTL_SECONDS,
   type SessionEnvironment,
   SessionService,
+  serializeSessionCookie,
 } from "../../application/session";
 import type { ApplicationBindings, Principal, RandomBytes } from "../../application/tokens";
 import { parseAuthorization } from "../../application/tokens";
@@ -79,6 +81,9 @@ export function createSessionRuntime(
   const repository = new D1SessionRepository(bindings.DB);
   const service = new SessionService(repository, {
     sessionTtlSeconds: Math.min(failureGuard.config.sessionTtlSeconds, SESSION_MAX_TTL_SECONDS),
+    maxActiveSessionsPerToken: failureGuard.config.maxActiveSessionsPerToken,
+    maxNewSessionsPerTokenWindow: failureGuard.config.maxNewSessionsPerTokenWindow,
+    sessionCreateWindowSeconds: failureGuard.config.sessionCreateWindowSeconds,
     now,
     ...(options.randomBytes === undefined ? {} : { randomBytes: options.randomBytes }),
   });
@@ -190,10 +195,37 @@ function errorResponse(
   const id = requestId();
   context.header("Cache-Control", "no-store");
   context.header("X-Request-ID", id);
+  if (status === 500 || status === 503) {
+    emitApplicationDiagnostic({
+      event:
+        status === 500
+          ? "http.unknown.failure"
+          : code === "CONFIGURATION_UNAVAILABLE"
+            ? "http.configuration.failure"
+            : "authentication.storage.failure",
+      errorCode: code,
+      requestId: id,
+      repositoryId: null,
+      repositorySlug: null,
+      canonicalPath: null,
+      operationId: null,
+    });
+  }
   if (retryAfterSeconds !== undefined) {
     context.header("Retry-After", String(retryAfterSeconds));
   }
   return context.json(apiErrorBody(code, message, id), status);
+}
+
+function expireSessionCookie(context: ApiContext, environment: SessionEnvironment): void {
+  context.header(
+    "Set-Cookie",
+    serializeSessionCookie({
+      environment,
+      value: "",
+      maxAgeSeconds: 0,
+    }),
+  );
 }
 
 async function rateLimitFailure(context: ApiContext, runtime: SessionRuntime): Promise<Response> {
@@ -206,7 +238,17 @@ async function rateLimitFailure(context: ApiContext, runtime: SessionRuntime): P
       "Authentication rate limiting is unavailable",
     );
   }
-  const decision = await runtime.limiter.recordFailure(source);
+  let decision: AuthFailureDecision;
+  try {
+    decision = await runtime.limiter.recordFailure(source);
+  } catch {
+    return errorResponse(
+      context,
+      503,
+      "AUTHENTICATION_UNAVAILABLE",
+      "Authentication rate limiting is unavailable",
+    );
+  }
   if (decision.kind === "limited") {
     return errorResponse(
       context,
@@ -269,10 +311,20 @@ export function createApiAuthMiddleware(options: ApiAuthOptions = {}): Middlewar
       return authenticationFailureResponse(context, runtime);
     }
     if (parsed.kind === "valid") {
-      const authentication = await runtime.service.authenticateToken(
-        parsed.credential.tokenId,
-        parsed.credential.secret,
-      );
+      let authentication: Awaited<ReturnType<SessionService["authenticateToken"]>>;
+      try {
+        authentication = await runtime.service.authenticateToken(
+          parsed.credential.tokenId,
+          parsed.credential.secret,
+        );
+      } catch {
+        return errorResponse(
+          context,
+          503,
+          "AUTHENTICATION_UNAVAILABLE",
+          "Authentication is unavailable",
+        );
+      }
       if (authentication.kind === "invalid") {
         return authenticationFailureResponse(context, runtime);
       }
@@ -319,6 +371,7 @@ export function createApiAuthMiddleware(options: ApiAuthOptions = {}): Middlewar
       runtime.config.environment as SessionEnvironment,
     );
     if (cookie.kind === "invalid") {
+      expireSessionCookie(context, runtime.config.environment as SessionEnvironment);
       return authenticationFailureResponse(context, runtime);
     }
     if (cookie.kind === "absent") {
@@ -353,8 +406,19 @@ export function createApiAuthMiddleware(options: ApiAuthOptions = {}): Middlewar
       return originFailure(context, originFailureReason);
     }
 
-    const authentication = await runtime.service.verify(cookie.value);
+    let authentication: Awaited<ReturnType<SessionService["verify"]>>;
+    try {
+      authentication = await runtime.service.verify(cookie.value);
+    } catch {
+      return errorResponse(
+        context,
+        503,
+        "AUTHENTICATION_UNAVAILABLE",
+        "Session authentication is unavailable",
+      );
+    }
     if (authentication.kind === "invalid") {
+      expireSessionCookie(context, runtime.config.environment as SessionEnvironment);
       return authenticationFailureResponse(context, runtime);
     }
     if (authentication.kind !== "authenticated") {

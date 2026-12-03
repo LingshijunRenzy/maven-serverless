@@ -1,5 +1,6 @@
 import { type Context, Hono } from "hono";
 
+import { getIsolateAdmission } from "../../application/admission";
 import {
   isRepositoryServiceError,
   REPOSITORY_DEFAULT_PAGE_LIMIT,
@@ -11,6 +12,9 @@ import {
   repositoryEtag,
 } from "../../application/repositories";
 import type { ApplicationBindings, Principal } from "../../application/tokens";
+import { parseRuntimeConfig } from "../../env";
+import { BoundedBodyError, boundedBodySource, readBoundedBody } from "../bounded-body";
+import { emitApiFailureDiagnostic } from "./diagnostics";
 import { apiErrorBody, requestId } from "../middleware/authenticate";
 
 const MAX_REPOSITORY_BODY_BYTES = 16_384;
@@ -52,6 +56,7 @@ export function createRepositoryApi(options: RepositoryApiOptions): Hono<Applica
     const id = requestId();
     try {
       const principal = await options.resolvePrincipal(context);
+      requireAdminBeforeBody(context, principal);
       const input = await readJsonBody(context);
       const repository = await repositoryService(context.env, options.service).create(
         principal,
@@ -75,7 +80,7 @@ export function createRepositoryApi(options: RepositoryApiOptions): Hono<Applica
       );
       return success(context, id, toRepositoryDocument(repository), 200, repository);
     } catch (error) {
-      return failure(context, id, error);
+      return failure(context, id, error, { repositoryId: context.req.param("id") });
     }
   });
 
@@ -83,6 +88,7 @@ export function createRepositoryApi(options: RepositoryApiOptions): Hono<Applica
     const id = requestId();
     try {
       const principal = await options.resolvePrincipal(context);
+      requireAdminBeforeBody(context, principal);
       const input = await readJsonBody(context);
       const repository = await repositoryService(context.env, options.service).patch(
         principal,
@@ -93,7 +99,7 @@ export function createRepositoryApi(options: RepositoryApiOptions): Hono<Applica
       );
       return success(context, id, toRepositoryDocument(repository), 200, repository);
     } catch (error) {
-      return failure(context, id, error);
+      return failure(context, id, error, { repositoryId: context.req.param("id") });
     }
   });
 
@@ -149,6 +155,24 @@ function parseListQuery(url: string): {
   };
 }
 
+function requireAdminBeforeBody(context: RepositoryContext, principal: Principal): void {
+  if (principal.kind === "admin" && principal.role === "admin") {
+    return;
+  }
+  if (context.req.raw.body !== null) {
+    cancelBestEffort(context.req.raw.body);
+  }
+  throw new RepositoryServiceError("FORBIDDEN");
+}
+
+function cancelBestEffort(source: { readonly cancel: () => Promise<void> }): void {
+  try {
+    void source.cancel().catch(() => undefined);
+  } catch {
+    // Cancellation is advisory; the caller's stable error response is authoritative.
+  }
+}
+
 async function readJsonBody(context: RepositoryContext): Promise<unknown> {
   if (!acceptsJson(context.req.header("Content-Type"))) {
     throw new RepositoryServiceError("INVALID_INPUT");
@@ -163,47 +187,27 @@ async function readJsonBody(context: RepositoryContext): Promise<unknown> {
       throw new RepositoryServiceError("INVALID_INPUT");
     }
     if (Number(declaredLength) > MAX_REPOSITORY_BODY_BYTES) {
-      throw new RepositoryBodyTooLargeError();
+      throw new BoundedBodyError("BODY_TOO_LARGE", "Repository request body is too large");
     }
   }
   if (context.req.raw.body === null) {
     throw new RepositoryServiceError("INVALID_INPUT");
   }
-
-  const reader = context.req.raw.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
+  const config = parseRuntimeConfig(context.env);
+  let bytes: Uint8Array;
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      total += value.byteLength;
-      if (total > MAX_REPOSITORY_BODY_BYTES) {
-        await reader.cancel();
-        throw new RepositoryBodyTooLargeError();
-      }
-      chunks.push(value);
-    }
+    bytes = await readBoundedBody(boundedBodySource(context.req.raw), {
+      maxBytes: MAX_REPOSITORY_BODY_BYTES,
+      deadlineMs: config.requestBodyReadDeadlineMs,
+      admission: getIsolateAdmission("bounded-request-body", config.maxRequestBodiesPerIsolate),
+    });
   } catch (error) {
-    if (error instanceof RepositoryBodyTooLargeError) {
+    if (error instanceof BoundedBodyError) {
       throw error;
     }
     throw new RepositoryServiceError("INVALID_INPUT");
   }
-
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  try {
-    return JSON.parse(textDecoder.decode(bytes)) as unknown;
-  } catch {
-    throw new RepositoryServiceError("INVALID_INPUT");
-  }
+  return JSON.parse(textDecoder.decode(bytes)) as unknown;
 }
 
 function acceptsJson(contentType: string | undefined): boolean {
@@ -243,30 +247,47 @@ function success(
   return context.json(body, status);
 }
 
-class RepositoryBodyTooLargeError extends Error {}
-
-function failure(context: RepositoryContext, requestIdValue: string, error: unknown): Response {
-  const repositoryError =
-    error instanceof RepositoryBodyTooLargeError
-      ? null
-      : isRepositoryServiceError(error)
-        ? error
-        : null;
+function failure(
+  context: RepositoryContext,
+  requestIdValue: string,
+  error: unknown,
+  diagnosticContext: { readonly repositoryId?: string | null } = {},
+): Response {
+  const repositoryError = isRepositoryServiceError(error) ? error : null;
   const status =
-    error instanceof RepositoryBodyTooLargeError
-      ? 413
+    error instanceof BoundedBodyError
+      ? error.code === "BODY_TOO_LARGE"
+        ? 413
+        : error.code === "BODY_READ_TIMEOUT"
+          ? 408
+          : error.code === "BODY_ADMISSION_EXCEEDED"
+            ? 429
+            : 400
       : repositoryError === null
         ? 503
         : statusForRepositoryError(repositoryError.code);
   const code =
-    error instanceof RepositoryBodyTooLargeError
-      ? "BODY_TOO_LARGE"
+    error instanceof BoundedBodyError
+      ? error.code === "BODY_INVALID"
+        ? "INVALID_INPUT"
+        : error.code
       : (repositoryError?.code ?? "REPOSITORY_UNAVAILABLE");
   const message =
-    error instanceof RepositoryBodyTooLargeError
-      ? "Repository request body is too large"
+    error instanceof BoundedBodyError
+      ? error.code === "BODY_INVALID"
+        ? "Repository request body is invalid"
+        : error.message
       : (repositoryError?.message ?? "Repository service is unavailable");
 
+  if (status === 429) {
+    context.header("Retry-After", "1");
+  }
+  if (status === 503) {
+    emitApiFailureDiagnostic("http.unknown.failure", code, requestIdValue, diagnosticContext);
+  }
+  if (status === 408 || status === 429) {
+    emitApiFailureDiagnostic("resource_budget.rejection", code, requestIdValue, diagnosticContext);
+  }
   context.header("Cache-Control", "no-store");
   context.header("X-Request-ID", requestIdValue);
   return context.json(apiErrorBody(code, message, requestIdValue), status);

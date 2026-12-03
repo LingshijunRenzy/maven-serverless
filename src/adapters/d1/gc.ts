@@ -203,6 +203,85 @@ export class D1GcCatalog implements GarbageCatalogPort {
     }
   }
 
+  async countGarbageBacklog(input: {
+    readonly now: number;
+    readonly maximum: number;
+  }): Promise<number> {
+    validNonNegativeInteger(input.now);
+    if (!Number.isSafeInteger(input.maximum) || input.maximum < 1 || input.maximum > 50_000) {
+      invalidArgument();
+    }
+    const retiredCutoff = input.now - this.#retiredGraceMs;
+    try {
+      const row = await this.#db
+        .prepare(`
+          SELECT COUNT(*) AS count
+          FROM (
+            SELECT 1
+            FROM upload_operations AS c
+            WHERE c.gc_due_at <= ?
+              AND (c.gc_lease_until IS NULL OR c.gc_lease_until <= ?)
+              AND (c.gc_retry_at IS NULL OR c.gc_retry_at <= ?)
+              AND c.gc_exhausted_at IS NULL
+              AND c.source_lease_until <= ?
+              AND (
+                (
+                  c.state IN ('reserved', 'uploading', 'object_ready', 'failed')
+                  AND c.gc_attempts < ?
+                )
+                OR (
+                  c.state = 'retired'
+                  AND c.gc_attempts < ?
+                  AND c.retired_at <= ?
+                )
+                OR (
+                  c.state = 'gc_claimed'
+                  AND c.gc_storage_cleaned_at IS NULL
+                  AND c.gc_attempts < ?
+                )
+                OR (
+                  c.state = 'gc_claimed'
+                  AND c.gc_storage_cleaned_at IS NOT NULL
+                  AND c.gc_attempts < ?
+                  AND c.gc_quarantine_until <= ?
+                )
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM files AS f
+                WHERE f.repository_id = c.repository_id
+                  AND (f.upload_id = c.id OR f.object_key = c.object_key)
+              )
+            ORDER BY c.gc_due_at, c.id
+            LIMIT ?
+          )
+        `)
+        .bind(
+          input.now,
+          input.now,
+          input.now,
+          input.now,
+          this.#maxAttempts,
+          this.#maxAttempts,
+          retiredCutoff,
+          this.#maxAttempts,
+          this.#maxAttempts,
+          input.now,
+          input.maximum,
+        )
+        .first<{ count: number }>();
+      if (row === null || !Number.isSafeInteger(row.count) || row.count < 0) {
+        invalidArgument();
+      }
+      return row.count;
+    } catch (error) {
+      if (isCatalogError(error)) {
+        throw error;
+      }
+      throw databaseError();
+    }
+  }
+
   async claimGarbage(input: {
     readonly now: number;
     readonly limit: number;

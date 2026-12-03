@@ -184,43 +184,55 @@ function browseViewerKey(actorTokenId: string | null, actorRole: TokenRole | nul
   return actorRole === null ? "anonymous" : `${actorRole}:${actorTokenId}`;
 }
 
-function viewerPredicate(alias: "d" | "f"): string {
-  return `AND (
-    (v.kind = 'anonymous' AND r.visibility = 'public')
-    OR (
-      v.kind IN ('admin', 'service')
-      AND EXISTS (
-        SELECT 1
-        FROM tokens t
-        WHERE t.id = v.token_id
-          AND t.role = v.kind
-          AND t.revoked_at IS NULL
-          AND t.expires_at > v.checked_at
-      )
-      AND (
-        v.kind = 'admin'
-        OR EXISTS (
-          SELECT 1
-          FROM grants g
-          WHERE g.token_id = v.token_id
-            AND g.repository_id = r.id
-            AND g.capability = 'read'
-            AND (
-              g.prefix = ''
-              OR ${alias}.path COLLATE BINARY = g.prefix COLLATE BINARY
-              OR substr(${alias}.path, 1, length(g.prefix) + 1) =
-                g.prefix COLLATE BINARY || '/'
-              ${
-                alias === "d"
-                  ? `OR substr(g.prefix, 1, length(${alias}.path) + 1) =
-                ${alias}.path COLLATE BINARY || '/'`
-                  : ""
-              }
-            )
-        )
-      )
-    )
-  )`;
+type ViewerProjection =
+  | { readonly kind: "anonymous" }
+  | { readonly kind: "admin" }
+  | { readonly kind: "service"; readonly grants: readonly string[] };
+
+interface ViewerPredicate {
+  readonly sql: string;
+  readonly bindings: readonly string[];
+}
+
+function covers(prefix: string, path: string): boolean {
+  return prefix === "" || path === prefix || path.startsWith(`${prefix}/`);
+}
+
+function viewerPredicate(
+  alias: "d" | "f",
+  listingPrefix: string,
+  projection: ViewerProjection,
+): ViewerPredicate {
+  if (projection.kind === "anonymous") {
+    return { sql: "r.visibility = 'public'", bindings: [] };
+  }
+  if (projection.kind === "admin") {
+    return { sql: "1 = 1", bindings: [] };
+  }
+
+  const branches: string[] = [];
+  const bindings: string[] = [];
+  for (const grant of projection.grants) {
+    if (covers(grant, listingPrefix)) {
+      return { sql: "1 = 1", bindings: [] };
+    }
+    if (!covers(listingPrefix, grant)) {
+      continue;
+    }
+    const remainder = listingPrefix === "" ? grant : grant.slice(listingPrefix.length + 1);
+    const child = remainder.split("/", 1)[0];
+    if (child === undefined || child === "") {
+      continue;
+    }
+    branches.push(`${alias}.path = ? COLLATE BINARY`);
+    bindings.push(
+      alias === "d" ? (listingPrefix === "" ? child : `${listingPrefix}/${child}`) : grant,
+    );
+  }
+  return {
+    sql: branches.length === 0 ? "0 = 1" : `(${branches.join(" OR ")})`,
+    bindings,
+  };
 }
 
 function validateProjectionIdentity(
@@ -250,6 +262,50 @@ export class D1Browse implements BrowseRepositoryPort {
     this.#now = now;
   }
 
+  async #viewerProjection(input: {
+    readonly actorTokenId: string | null;
+    readonly actorRole: TokenRole | null;
+    readonly repositoryId: string;
+    readonly now: number;
+  }): Promise<ViewerProjection | null> {
+    if (input.actorRole === null) {
+      return { kind: "anonymous" };
+    }
+    const token = await this.#db
+      .prepare(`
+        SELECT role
+        FROM tokens
+        WHERE id = ?
+          AND role = ?
+          AND revoked_at IS NULL
+          AND expires_at > ?
+        LIMIT 1
+      `)
+      .bind(input.actorTokenId, input.actorRole, input.now)
+      .first<{ role: TokenRole }>();
+    if (token === null || token.role !== input.actorRole) {
+      return null;
+    }
+    if (input.actorRole === "admin") {
+      return { kind: "admin" };
+    }
+    const grants = await this.#db
+      .prepare(`
+        SELECT prefix
+        FROM grants
+        WHERE token_id = ?
+          AND repository_id = ?
+          AND capability = 'read'
+        ORDER BY prefix COLLATE BINARY
+      `)
+      .bind(input.actorTokenId, input.repositoryId)
+      .all<{ prefix: string }>();
+    return {
+      kind: "service",
+      grants: grants.results.map(({ prefix }) => prefix),
+    };
+  }
+
   async listVisibleEntries(input: {
     readonly actorTokenId: string | null;
     readonly actorRole: TokenRole | null;
@@ -266,6 +322,15 @@ export class D1Browse implements BrowseRepositoryPort {
     if (!Number.isSafeInteger(now) || now < 0) {
       throw new CatalogError("DATABASE_ERROR");
     }
+    const projection = await this.#viewerProjection({
+      actorTokenId: input.actorTokenId,
+      actorRole: input.actorRole,
+      repositoryId: input.repositoryId,
+      now,
+    });
+    if (projection === null || (projection.kind === "service" && projection.grants.length === 0)) {
+      return { items: [], nextCursor: null };
+    }
     const viewer = browseViewerKey(input.actorTokenId, input.actorRole);
     const cursor = input.cursor === null ? null : await this.#cursorCodec.decode(input.cursor);
     if (
@@ -279,35 +344,14 @@ export class D1Browse implements BrowseRepositoryPort {
 
     const directoryParameters: unknown[] = [input.repositoryId, input.prefix];
     const fileParameters: unknown[] = [input.repositoryId, input.prefix];
-    const cursorClause =
-      cursor === null
-        ? ""
-        : `WHERE (
-            name COLLATE BINARY > ? COLLATE BINARY
-            OR (
-              name COLLATE BINARY = ? COLLATE BINARY
-              AND kind COLLATE BINARY > ? COLLATE BINARY
-            )
-            OR (
-              name COLLATE BINARY = ? COLLATE BINARY
-              AND kind COLLATE BINARY = ? COLLATE BINARY
-              AND path COLLATE BINARY > ? COLLATE BINARY
-            )
-          )`;
-    const cursorParameters =
-      cursor === null
-        ? []
-        : [cursor.name, cursor.name, cursor.kind, cursor.name, cursor.kind, cursor.path];
+    const directoryCursorParameters = [cursor?.name ?? "", cursor?.path ?? ""];
+    const fileCursorParameters = [cursor?.name ?? "", cursor?.kind === "file" ? cursor.path : ""];
+    const directoryViewer = viewerPredicate("d", input.prefix, projection);
+    const fileViewer = viewerPredicate("f", input.prefix, projection);
 
     const result = await this.#db
       .prepare(`
-        WITH viewer(kind, token_id, checked_at) AS (
-          SELECT ?, ?, ?
-        )
-        SELECT
-          kind, name, path, size, etag,
-          md5, sha1, sha256, sha512, content_type, committed_at, revision
-        FROM (
+        WITH directories_page AS (
           SELECT
             'directory' AS kind,
             d.name,
@@ -323,13 +367,17 @@ export class D1Browse implements BrowseRepositoryPort {
             NULL AS revision
           FROM directories d
           JOIN repositories r ON r.id = d.repository_id
-          CROSS JOIN viewer v
           WHERE d.repository_id = ?
             AND d.parent_path = ?
             AND d.path <> ''
             AND r.status = 'active'
-            ${viewerPredicate("d")}
-          UNION ALL
+            AND ${directoryViewer.sql}
+            AND d.name COLLATE BINARY > ? COLLATE BINARY
+            AND d.path COLLATE BINARY <> ? COLLATE BINARY
+          ORDER BY d.name COLLATE BINARY, 'directory' COLLATE BINARY, d.path COLLATE BINARY
+          LIMIT ?
+        ),
+        files_page AS (
           SELECT
             'file' AS kind,
             f.name,
@@ -345,23 +393,35 @@ export class D1Browse implements BrowseRepositoryPort {
             f.revision
           FROM files f
           JOIN repositories r ON r.id = f.repository_id
-          CROSS JOIN viewer v
           WHERE f.repository_id = ?
             AND f.parent_path = ?
             AND r.status = 'active'
-            ${viewerPredicate("f")}
+            AND ${fileViewer.sql}
+            AND f.name COLLATE BINARY >= ? COLLATE BINARY
+            AND f.path COLLATE BINARY <> ? COLLATE BINARY
+          ORDER BY f.name COLLATE BINARY, 'file' COLLATE BINARY, f.path COLLATE BINARY
+          LIMIT ?
+        )
+        SELECT
+          kind, name, path, size, etag,
+          md5, sha1, sha256, sha512, content_type, committed_at, revision
+        FROM (
+          SELECT * FROM directories_page
+          UNION ALL
+          SELECT * FROM files_page
         ) AS entries
-        ${cursorClause}
         ORDER BY name COLLATE BINARY, kind COLLATE BINARY, path COLLATE BINARY
         LIMIT ?
       `)
       .bind(
-        input.actorRole ?? "anonymous",
-        input.actorTokenId,
-        now,
         ...directoryParameters,
+        ...directoryViewer.bindings,
+        ...directoryCursorParameters,
+        input.limit + 1,
         ...fileParameters,
-        ...cursorParameters,
+        ...fileViewer.bindings,
+        ...fileCursorParameters,
+        input.limit + 1,
         input.limit + 1,
       )
       .all<BrowseRow>();
@@ -413,11 +473,18 @@ export class D1Browse implements BrowseRepositoryPort {
     if (!Number.isSafeInteger(now) || now < 0) {
       throw new CatalogError("DATABASE_ERROR");
     }
+    const projection = await this.#viewerProjection({
+      actorTokenId: input.actorTokenId,
+      actorRole: input.actorRole,
+      repositoryId: input.repositoryId,
+      now,
+    });
+    if (projection === null || (projection.kind === "service" && projection.grants.length === 0)) {
+      return null;
+    }
+    const viewer = viewerPredicate("f", input.path, projection);
     const row = await this.#db
       .prepare(`
-        WITH viewer(kind, token_id, checked_at) AS (
-          SELECT ?, ?, ?
-        )
         SELECT
           'file' AS kind,
           f.name,
@@ -433,14 +500,13 @@ export class D1Browse implements BrowseRepositoryPort {
           f.revision
         FROM files f
         JOIN repositories r ON r.id = f.repository_id
-        CROSS JOIN viewer v
         WHERE f.repository_id = ?
           AND f.path = ?
           AND r.status = 'active'
-          ${viewerPredicate("f")}
+          AND ${viewer.sql}
         LIMIT 1
       `)
-      .bind(input.actorRole ?? "anonymous", input.actorTokenId, now, input.repositoryId, input.path)
+      .bind(input.repositoryId, input.path, ...viewer.bindings)
       .first<BrowseRow>();
     if (row === null) {
       return null;

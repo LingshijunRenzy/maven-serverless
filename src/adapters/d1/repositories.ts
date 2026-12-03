@@ -3,11 +3,13 @@ import {
   type FindVisibleRepositoryInput,
   isRepositoryServiceError,
   type ListRepositoriesInput,
+  type ListUploadRepositoriesInput,
   type RepositoryChanges,
   type RepositoryPage,
   type RepositoryRecord,
   RepositoryServiceError,
   type RepositoryStore,
+  type UploadRepositoryStore,
   type UpdateRepositoryStoreInput,
 } from "../../application/repositories";
 import type { Principal } from "../../application/tokens";
@@ -50,7 +52,7 @@ const REPOSITORY_COLUMNS = `
   status, revision, created_at, updated_at
 `;
 
-export class D1Repositories implements RepositoryStore {
+export class D1Repositories implements RepositoryStore, UploadRepositoryStore {
   readonly #db: D1Database;
   readonly #cursorKeys: D1CursorSigningKeyStore;
 
@@ -60,40 +62,64 @@ export class D1Repositories implements RepositoryStore {
   }
 
   async listVisible(input: ListRepositoriesInput): Promise<RepositoryPage> {
+    return this.#list(input, false);
+  }
+
+  async listUploadable(input: ListUploadRepositoriesInput): Promise<RepositoryPage> {
+    return this.#list({ ...input, includeInactive: false }, true);
+  }
+
+  async #list(input: ListRepositoriesInput, requireUploadGrants: boolean): Promise<RepositoryPage> {
     try {
       const cursor =
         input.cursor === null ? null : await decodeRepositoryCursor(input.cursor, this.#cursorKeys);
+      const cursorViewer = requireUploadGrants
+        ? `${viewerKey(input.principal)}:upload`
+        : viewerKey(input.principal);
       if (
         cursor !== null &&
-        (cursor.viewer !== viewerKey(input.principal) ||
-          cursor.includeInactive !== input.includeInactive)
+        (cursor.viewer !== cursorViewer || cursor.includeInactive !== input.includeInactive)
       ) {
         throw new RepositoryServiceError("INVALID_CURSOR");
       }
 
       const role = viewerRole(input.principal);
       const tokenId = input.principal.tokenId ?? "";
-      const cursorClause =
-        cursor === null
-          ? ""
-          : `AND (
-              slug COLLATE BINARY > ? COLLATE BINARY
-              OR (
-                slug COLLATE BINARY = ? COLLATE BINARY
-                AND id COLLATE BINARY > ? COLLATE BINARY
+      const visibilityPredicate = requireUploadGrants
+        ? `status = 'active'
+          AND (
+            ? = 'admin'
+            OR (
+              ? = 'service'
+              AND EXISTS (
+                SELECT 1
+                FROM grants read_grant
+                JOIN grants deploy_grant
+                  ON deploy_grant.token_id = read_grant.token_id
+                  AND deploy_grant.repository_id = read_grant.repository_id
+                WHERE read_grant.token_id = ?
+                  AND read_grant.repository_id = repositories.id
+                  AND read_grant.capability = 'read'
+                  AND deploy_grant.capability = 'deploy'
+                  AND (
+                    read_grant.prefix = ''
+                    OR deploy_grant.prefix = ''
+                    OR read_grant.prefix = deploy_grant.prefix
+                    OR substr(
+                      read_grant.prefix,
+                      1,
+                      length(deploy_grant.prefix) + 1
+                    ) = deploy_grant.prefix || '/'
+                    OR substr(
+                      deploy_grant.prefix,
+                      1,
+                      length(read_grant.prefix) + 1
+                    ) = read_grant.prefix || '/'
+                  )
               )
-            )`;
-      const parameters: unknown[] = [role, input.includeInactive ? 1 : 0, role, tokenId, role];
-      if (cursor !== null) {
-        parameters.push(cursor.slug, cursor.slug, cursor.id);
-      }
-      parameters.push(input.limit + 1);
-
-      const result = await this.#db
-        .prepare(`
-          SELECT ${REPOSITORY_COLUMNS}
-          FROM repositories
-          WHERE (
+            )
+          )`
+        : `(
             (? = 'admin' AND (? = 1 OR status = 'active'))
             OR (
               ? = 'service'
@@ -114,7 +140,30 @@ export class D1Repositories implements RepositoryStore {
               AND status = 'active'
               AND visibility = 'public'
             )
-          )
+          )`;
+      const cursorClause =
+        cursor === null
+          ? ""
+          : `AND (
+              slug COLLATE BINARY > ? COLLATE BINARY
+              OR (
+                slug COLLATE BINARY = ? COLLATE BINARY
+                AND id COLLATE BINARY > ? COLLATE BINARY
+              )
+            )`;
+      const parameters: unknown[] = requireUploadGrants
+        ? [role, role, tokenId]
+        : [role, input.includeInactive ? 1 : 0, role, tokenId, role];
+      if (cursor !== null) {
+        parameters.push(cursor.slug, cursor.slug, cursor.id);
+      }
+      parameters.push(input.limit + 1);
+
+      const result = await this.#db
+        .prepare(`
+          SELECT ${REPOSITORY_COLUMNS}
+          FROM repositories
+          WHERE ${visibilityPredicate}
           ${cursorClause}
           ORDER BY slug COLLATE BINARY, id COLLATE BINARY
           LIMIT ?
@@ -130,7 +179,7 @@ export class D1Repositories implements RepositoryStore {
           ? await encodeRepositoryCursor(
               {
                 version: CURSOR_VERSION,
-                viewer: viewerKey(input.principal),
+                viewer: cursorViewer,
                 includeInactive: input.includeInactive,
                 slug: last.slug,
                 id: last.id,

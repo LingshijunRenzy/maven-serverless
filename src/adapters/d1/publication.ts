@@ -1,12 +1,12 @@
+import { checkMavenVersionPolicy } from "../../domain/maven-path";
 import { ancestorCanonicalPaths, parentCanonicalPath } from "../../domain/path";
 import type { PublishOutcome, WriteConditions } from "../../domain/publication";
-import { checkMavenVersionPolicy } from "../../domain/maven-path";
 import type { CanonicalPath } from "../../domain/types";
-import { contentTypeForPath } from "./content-type";
 import { readClock } from "./clock";
+import { contentTypeForPath } from "./content-type";
 import type { D1CatalogDiagnostics, OperationDiagnosticRow } from "./diagnostics";
 import { CatalogError } from "./errors";
-import { TransactionGuardBatch } from "./guards";
+import { TRANSACTION_NOW_MS_SQL, TransactionGuardBatch } from "./guards";
 import { type PublishSnapshotRow, toPublishOutcome } from "./model";
 import { storableClassification } from "./validators";
 import {
@@ -47,7 +47,6 @@ export class D1Publication {
     const metadataReplace =
       classification.policy.writeMode === "metadata-replace" ||
       classification.policy.writeMode === "metadata-signature-replace";
-    const conditionalReplacement = !conditions.createOnly && parsedIfMatch.kind !== "none";
     const contentType = contentTypeForPath(operationPath);
     const parentPath = parentCanonicalPath(operationPath);
     const name = operationPath.slice(operationPath.lastIndexOf("/") + 1);
@@ -55,10 +54,8 @@ export class D1Publication {
       operation,
       parsedIfMatch,
       conditions,
-      now,
       versionDecision.allowed,
       metadataReplace,
-      conditionalReplacement,
     );
 
     guards
@@ -229,18 +226,45 @@ export class D1Publication {
             WHERE id = ? AND outcome IS NOT NULL
           `)
           .bind(`operation:${id}`, now, id),
+      )
+      .addGuard(
+        "operation-unexpired-before-commit",
+        `EXISTS (
+          SELECT 1 FROM upload_operations
+          WHERE id = ? AND expires_at > ${TRANSACTION_NOW_MS_SQL}
+        )`,
+        [id],
+      )
+      .addGuard(
+        "operation-source-lease-closed-before-commit",
+        `EXISTS (
+          SELECT 1 FROM upload_operations
+          WHERE id = ?
+            AND source_lease_until = 0
+            AND source_lease_closed_at IS NOT NULL
+            AND source_lease_handoff_until IS NOT NULL
+            AND source_lease_closed_at < source_lease_handoff_until
+            AND source_lease_closed_at < expires_at
+        )`,
+        [id],
+      )
+      .addGuard(
+        "actor-token-current-before-commit",
+        `EXISTS (
+          SELECT 1
+          FROM upload_operations o
+          JOIN tokens t ON t.id = o.actor_token_id
+          WHERE o.id = ?
+            AND t.revoked_at IS NULL
+            AND t.expires_at > ${TRANSACTION_NOW_MS_SQL}
+        )`,
+        [id],
       );
 
     try {
       await this.#db.batch([...guards.finish()]);
     } catch (error) {
-      throw await this.#diagnostics.diagnosePublish(
-        error,
-        operation,
-        parsedIfMatch,
-        conditions,
-        now,
-      );
+      throw await this.#diagnostics.diagnosePublish(error, operation, parsedIfMatch, conditions);
     }
 
     const snapshot = await this.#db
@@ -263,10 +287,8 @@ export class D1Publication {
     operation: OperationDiagnosticRow,
     ifMatch: ReturnType<typeof parseIfMatch>,
     conditions: WriteConditions,
-    now: number,
     versionAllowed: boolean,
     metadataReplace: boolean,
-    conditionalReplacement: boolean,
   ): TransactionGuardBatch {
     const id = operation.id;
     const guards = new TransactionGuardBatch(this.#db)
@@ -279,14 +301,6 @@ export class D1Publication {
         [id],
       )
       .addGuard(
-        "operation-unexpired",
-        `EXISTS (
-          SELECT 1 FROM upload_operations
-          WHERE id = ? AND expires_at > ?
-        )`,
-        [id, now],
-      )
-      .addGuard(
         "repository-current",
         `EXISTS (
           SELECT 1
@@ -297,16 +311,6 @@ export class D1Publication {
             AND r.revision = o.repository_revision
         )`,
         [id],
-      )
-      .addGuard(
-        "actor-token-current",
-        `EXISTS (
-          SELECT 1
-          FROM upload_operations o
-          JOIN tokens t ON t.id = o.actor_token_id
-          WHERE o.id = ? AND t.revoked_at IS NULL AND t.expires_at > ?
-        )`,
-        [id, now],
       )
       .addGuard(
         "actor-deploy-grant",
@@ -352,14 +356,13 @@ export class D1Publication {
                   AND f.sha256 = o.stored_sha256
               )
               OR ? = 1
-              OR ? = 1
               OR EXISTS (
                 SELECT 1 FROM repositories r
                 WHERE r.id = o.repository_id AND r.allow_redeploy = 1
               )
             )
         )`,
-        [id, metadataReplace ? 1 : 0, conditionalReplacement ? 1 : 0],
+        [id, metadataReplace ? 1 : 0],
       )
       .addGuard(
         "create-only-condition",

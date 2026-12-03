@@ -1,7 +1,12 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 
-import { type SessionEnvironment, serializeSessionCookie } from "../../application/session";
+import { getIsolateAdmission } from "../../application/admission";
+import {
+  type SessionEnvironment,
+  type SessionService,
+  serializeSessionCookie,
+} from "../../application/session";
 import type { ApplicationBindings } from "../../application/tokens";
 import {
   type ApiAuthOptions,
@@ -14,6 +19,8 @@ import {
   validateRequestOrigin,
 } from "../middleware/api-auth";
 import { apiErrorBody, requestId } from "../middleware/authenticate";
+import { BoundedBodyError, boundedBodySource, readBoundedBody } from "../bounded-body";
+import { emitApiFailureDiagnostic } from "./diagnostics";
 
 const MAX_LOGIN_BODY_BYTES = 2_048;
 const loginSchema = z.strictObject({
@@ -26,53 +33,6 @@ type SessionContext = Context<{
   Bindings: ApplicationBindings;
   Variables: ApiAuthVariables;
 }>;
-
-type BoundedBody =
-  | { readonly kind: "ok"; readonly bytes: Uint8Array }
-  | { readonly kind: "too_large" }
-  | { readonly kind: "invalid" };
-
-async function readBoundedBody(request: Request, maximum: number): Promise<BoundedBody> {
-  const declaration = request.headers.get("Content-Length");
-  if (declaration !== null) {
-    if (!/^(0|[1-9][0-9]*)$/u.test(declaration) || !Number.isSafeInteger(Number(declaration))) {
-      return { kind: "invalid" };
-    }
-    if (Number(declaration) > maximum) {
-      return { kind: "too_large" };
-    }
-  }
-  if (request.body === null) {
-    return { kind: "invalid" };
-  }
-
-  const chunks: Uint8Array[] = [];
-  const reader = request.body.getReader();
-  let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      total += value.byteLength;
-      if (total > maximum) {
-        await reader.cancel();
-        return { kind: "too_large" };
-      }
-      chunks.push(value);
-    }
-  } catch {
-    return { kind: "invalid" };
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return { kind: "ok", bytes };
-}
 
 function acceptsJson(contentType: string | undefined): boolean {
   if (contentType === undefined) {
@@ -89,7 +49,7 @@ function acceptsJson(contentType: string | undefined): boolean {
 
 function fail(
   context: SessionContext,
-  status: 400 | 401 | 403 | 413 | 429 | 500 | 503,
+  status: 400 | 401 | 403 | 408 | 413 | 429 | 500 | 503,
   code: string,
   message: string,
   retryAfterSeconds?: number,
@@ -99,6 +59,20 @@ function fail(
   context.header("X-Request-ID", id);
   if (retryAfterSeconds !== undefined) {
     context.header("Retry-After", String(retryAfterSeconds));
+  }
+  if (status === 500 || status === 503) {
+    emitApiFailureDiagnostic(
+      status === 500
+        ? "http.unknown.failure"
+        : code === "CONFIGURATION_UNAVAILABLE"
+          ? "http.configuration.failure"
+          : "authentication.storage.failure",
+      code,
+      id,
+    );
+  }
+  if (status === 408 || status === 429) {
+    emitApiFailureDiagnostic("resource_budget.rejection", code, id);
   }
   return context.json(apiErrorBody(code, message, id), status);
 }
@@ -167,16 +141,49 @@ export function createSessionApiRouter(options: ApiAuthOptions = {}): Hono<{
       );
     }
 
-    const bounded = await readBoundedBody(context.req.raw, MAX_LOGIN_BODY_BYTES);
-    if (bounded.kind === "too_large") {
-      return fail(context, 413, "BODY_TOO_LARGE", "Login request body is too large");
-    }
-    if (bounded.kind === "invalid") {
-      return fail(context, 400, "INVALID_BODY", "Login request body is invalid");
+    let body: Uint8Array;
+    try {
+      body = await readBoundedBody(boundedBodySource(context.req.raw), {
+        maxBytes: MAX_LOGIN_BODY_BYTES,
+        deadlineMs: runtime.config.requestBodyReadDeadlineMs,
+        admission: getIsolateAdmission(
+          "bounded-request-body",
+          runtime.config.maxRequestBodiesPerIsolate,
+        ),
+      });
+    } catch (error) {
+      if (!(error instanceof BoundedBodyError)) {
+        throw error;
+      }
+      const status =
+        error.code === "BODY_TOO_LARGE"
+          ? 413
+          : error.code === "BODY_READ_TIMEOUT"
+            ? 408
+            : error.code === "BODY_ADMISSION_EXCEEDED"
+              ? 429
+              : 400;
+      const code =
+        error.code === "BODY_INVALID" || error.code === "BODY_ABORTED"
+          ? "INVALID_BODY"
+          : error.code;
+      return fail(
+        context,
+        status,
+        code,
+        error.code === "BODY_TOO_LARGE"
+          ? "Login request body is too large"
+          : error.code === "BODY_READ_TIMEOUT"
+            ? "Login request body read deadline exceeded"
+            : error.code === "BODY_ADMISSION_EXCEEDED"
+              ? "Too many request bodies are being read"
+              : "Login request body is invalid",
+        status === 429 ? 1 : undefined,
+      );
     }
     let input: unknown;
     try {
-      input = JSON.parse(textDecoder.decode(bounded.bytes));
+      input = JSON.parse(textDecoder.decode(body));
     } catch {
       return fail(context, 400, "INVALID_JSON", "Login request body must be valid JSON");
     }
@@ -190,9 +197,31 @@ export function createSessionApiRouter(options: ApiAuthOptions = {}): Hono<{
       );
     }
 
-    const result = await runtime.service.login(parsed.data.tokenId, parsed.data.secret);
+    let result: Awaited<ReturnType<SessionService["login"]>>;
+    try {
+      result = await runtime.service.login(parsed.data.tokenId, parsed.data.secret);
+    } catch {
+      return fail(context, 500, "INTERNAL_ERROR", "Internal server error");
+    }
     if (result.kind === "invalid") {
       return authenticationFailureResponse(context, runtime);
+    }
+    if (result.kind === "active_limit") {
+      return fail(
+        context,
+        429,
+        "ACTIVE_SESSION_LIMIT",
+        "The token has reached its active session limit",
+      );
+    }
+    if (result.kind === "rate_limited") {
+      return fail(
+        context,
+        429,
+        "SESSION_CREATE_RATE_LIMITED",
+        "Too many sessions were created for this token",
+        result.retryAfterSeconds,
+      );
     }
     if (result.kind !== "authenticated") {
       return fail(
@@ -246,7 +275,13 @@ export function createSessionApiRouter(options: ApiAuthOptions = {}): Hono<{
         "Logout requires an authenticated browser session",
       );
     }
-    if ((await runtime.service.logout(authentication.sessionHash)) === "unavailable") {
+    let logout: Awaited<ReturnType<SessionService["logout"]>>;
+    try {
+      logout = await runtime.service.logout(authentication.sessionHash);
+    } catch {
+      return fail(context, 500, "INTERNAL_ERROR", "Internal server error");
+    }
+    if (logout === "unavailable") {
       return fail(context, 503, "AUTHENTICATION_UNAVAILABLE", "Session storage is unavailable");
     }
 

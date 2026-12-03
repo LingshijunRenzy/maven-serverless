@@ -117,6 +117,10 @@ export interface UploadOperation {
   readonly storedObject: StoredObject | null;
 }
 
+export interface UploadAdmission {
+  readonly gcBacklogLimit: number;
+}
+
 export type PublishOutcome =
   | {
       readonly kind: Extract<PublishOutcomeKind, "created">;

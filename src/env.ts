@@ -1,12 +1,40 @@
 export type RuntimeEnvironment = "local" | "staging" | "production";
 
-export interface RuntimeConfig {
-  environment: RuntimeEnvironment;
+interface RuntimeConfigBase {
+  runtimeConfigVersion: 1;
   appOrigin: string;
   maxArtifactBytes: number;
   maxMetadataBytes: number;
   sessionTtlSeconds: number;
+  maxActiveSessionsPerToken: number;
+  maxNewSessionsPerTokenWindow: number;
+  sessionCreateWindowSeconds: number;
+  maxRequestBodiesPerIsolate: number;
+  maxMetadataPreprocessingPerIsolate: number;
+  requestBodyReadDeadlineMs: number;
+  uploadBytesPerRepositoryWindow: number;
+  uploadBytesPerTokenWindow: number;
+  uploadWritesPerRepositoryWindow: number;
+  uploadWritesPerTokenWindow: number;
+  uploadBudgetWindowSeconds: number;
+  gcScheduleSeconds: number;
+  gcBatchLimit: number;
+  gcConcurrency: number;
+  gcBacklogLimit: number;
+  cleanupBatchLimit: number;
 }
+
+export interface LocalRuntimeConfig extends RuntimeConfigBase {
+  environment: "local";
+  hstsMaxAgeSeconds: null;
+}
+
+export interface DeploymentRuntimeConfig extends RuntimeConfigBase {
+  environment: "staging" | "production";
+  hstsMaxAgeSeconds: number;
+}
+
+export type RuntimeConfig = LocalRuntimeConfig | DeploymentRuntimeConfig;
 
 export class RuntimeConfigError extends Error {
   readonly code = "INVALID_RUNTIME_CONFIG";
@@ -20,8 +48,32 @@ export class RuntimeConfigError extends Error {
 const MAX_ARTIFACT_BYTES = 67_108_864;
 const MAX_METADATA_BYTES = 1_048_576;
 const MAX_SESSION_TTL_SECONDS = 28_800;
+const MAX_ACTIVE_SESSIONS_PER_TOKEN = 20;
+const MAX_NEW_SESSIONS_PER_TOKEN_WINDOW = 100;
+const MAX_SESSION_CREATE_WINDOW_SECONDS = 86_400;
+const MAX_REQUEST_BODIES_PER_ISOLATE = 32;
+const MAX_METADATA_PREPROCESSING_PER_ISOLATE = 8;
+const MAX_REQUEST_BODY_READ_DEADLINE_MS = 60_000;
+const MAX_UPLOAD_BYTES_PER_WINDOW = 1_099_511_627_776;
+const MAX_UPLOAD_WRITES_PER_WINDOW = 1_000_000;
+const MAX_UPLOAD_BUDGET_WINDOW_SECONDS = 86_400;
+const MAX_GC_SCHEDULE_SECONDS = 86_400;
+const MAX_GC_BATCH_LIMIT = 49;
+const MAX_GC_CONCURRENCY = 4;
+const MAX_GC_BACKLOG_LIMIT = 10_000;
+const MAX_CLEANUP_BATCH_LIMIT = 100;
+export const HSTS_MAX_AGE_SECONDS = 31_536_000;
 
 const environments = new Set<RuntimeEnvironment>(["local", "staging", "production"]);
+
+export function gcCompletionCapacityPerWindow(input: {
+  readonly uploadBudgetWindowSeconds: number;
+  readonly gcScheduleSeconds: number;
+  readonly gcBatchLimit: number;
+}): number {
+  const schedulesPerWindow = Math.floor(input.uploadBudgetWindowSeconds / input.gcScheduleSeconds);
+  return Math.floor(schedulesPerWindow / 2) * input.gcBatchLimit;
+}
 
 function requireString(input: Record<string, unknown>, key: string): string {
   const value = input[key];
@@ -74,6 +126,28 @@ function parseOrigin(value: string, environment: RuntimeEnvironment): string {
   return url.origin;
 }
 
+export function isTrustedHttpsRequest(request: Pick<Request, "url" | "cf">): boolean {
+  let protocol: string;
+  try {
+    protocol = new URL(request.url).protocol;
+  } catch {
+    return false;
+  }
+  if (protocol !== "https:") {
+    return false;
+  }
+
+  if (
+    request.cf !== null &&
+    typeof request.cf === "object" &&
+    "tlsVersion" in request.cf &&
+    request.cf.tlsVersion !== undefined
+  ) {
+    return request.cf.tlsVersion === "TLSv1.2" || request.cf.tlsVersion === "TLSv1.3";
+  }
+  return true;
+}
+
 export function parseRuntimeConfig(input: unknown): RuntimeConfig {
   if (input === null || typeof input !== "object" || Array.isArray(input)) {
     throw new RuntimeConfigError();
@@ -85,12 +159,89 @@ export function parseRuntimeConfig(input: unknown): RuntimeConfig {
     throw new RuntimeConfigError();
   }
   const environment = environmentValue as RuntimeEnvironment;
+  if (requireString(values, "RUNTIME_CONFIG_VERSION") !== "1") {
+    throw new RuntimeConfigError();
+  }
 
-  return {
-    environment,
+  const common = {
+    runtimeConfigVersion: 1 as const,
     appOrigin: parseOrigin(requireString(values, "APP_ORIGIN"), environment),
     maxArtifactBytes: requireInteger(values, "MAX_ARTIFACT_BYTES", MAX_ARTIFACT_BYTES),
     maxMetadataBytes: requireInteger(values, "MAX_METADATA_BYTES", MAX_METADATA_BYTES),
     sessionTtlSeconds: requireInteger(values, "SESSION_TTL_SECONDS", MAX_SESSION_TTL_SECONDS),
+    maxActiveSessionsPerToken: requireInteger(
+      values,
+      "MAX_ACTIVE_SESSIONS_PER_TOKEN",
+      MAX_ACTIVE_SESSIONS_PER_TOKEN,
+    ),
+    maxNewSessionsPerTokenWindow: requireInteger(
+      values,
+      "MAX_NEW_SESSIONS_PER_TOKEN_WINDOW",
+      MAX_NEW_SESSIONS_PER_TOKEN_WINDOW,
+    ),
+    sessionCreateWindowSeconds: requireInteger(
+      values,
+      "SESSION_CREATE_WINDOW_SECONDS",
+      MAX_SESSION_CREATE_WINDOW_SECONDS,
+    ),
+    maxRequestBodiesPerIsolate: requireInteger(
+      values,
+      "MAX_REQUEST_BODIES_PER_ISOLATE",
+      MAX_REQUEST_BODIES_PER_ISOLATE,
+    ),
+    maxMetadataPreprocessingPerIsolate: requireInteger(
+      values,
+      "MAX_METADATA_PREPROCESSING_PER_ISOLATE",
+      MAX_METADATA_PREPROCESSING_PER_ISOLATE,
+    ),
+    requestBodyReadDeadlineMs: requireInteger(
+      values,
+      "REQUEST_BODY_READ_DEADLINE_MS",
+      MAX_REQUEST_BODY_READ_DEADLINE_MS,
+    ),
+    uploadBytesPerRepositoryWindow: requireInteger(
+      values,
+      "UPLOAD_BYTES_PER_REPOSITORY_WINDOW",
+      MAX_UPLOAD_BYTES_PER_WINDOW,
+    ),
+    uploadBytesPerTokenWindow: requireInteger(
+      values,
+      "UPLOAD_BYTES_PER_TOKEN_WINDOW",
+      MAX_UPLOAD_BYTES_PER_WINDOW,
+    ),
+    uploadWritesPerRepositoryWindow: requireInteger(
+      values,
+      "UPLOAD_WRITES_PER_REPOSITORY_WINDOW",
+      MAX_UPLOAD_WRITES_PER_WINDOW,
+    ),
+    uploadWritesPerTokenWindow: requireInteger(
+      values,
+      "UPLOAD_WRITES_PER_TOKEN_WINDOW",
+      MAX_UPLOAD_WRITES_PER_WINDOW,
+    ),
+    uploadBudgetWindowSeconds: requireInteger(
+      values,
+      "UPLOAD_BUDGET_WINDOW_SECONDS",
+      MAX_UPLOAD_BUDGET_WINDOW_SECONDS,
+    ),
+    gcScheduleSeconds: requireInteger(values, "GC_SCHEDULE_SECONDS", MAX_GC_SCHEDULE_SECONDS),
+    gcBatchLimit: requireInteger(values, "GC_BATCH_LIMIT", MAX_GC_BATCH_LIMIT),
+    gcConcurrency: requireInteger(values, "GC_CONCURRENCY", MAX_GC_CONCURRENCY),
+    gcBacklogLimit: requireInteger(values, "GC_BACKLOG_LIMIT", MAX_GC_BACKLOG_LIMIT),
+    cleanupBatchLimit: requireInteger(values, "CLEANUP_BATCH_LIMIT", MAX_CLEANUP_BATCH_LIMIT),
   };
+  const writeCapacity = gcCompletionCapacityPerWindow(common);
+  if (
+    common.uploadWritesPerRepositoryWindow > writeCapacity ||
+    common.uploadWritesPerTokenWindow > writeCapacity
+  ) {
+    throw new RuntimeConfigError();
+  }
+  if (environment === "local") {
+    return { ...common, environment, hstsMaxAgeSeconds: null };
+  }
+  if (values.HSTS_MAX_AGE_SECONDS !== String(HSTS_MAX_AGE_SECONDS)) {
+    throw new RuntimeConfigError();
+  }
+  return { ...common, environment, hstsMaxAgeSeconds: HSTS_MAX_AGE_SECONDS };
 }

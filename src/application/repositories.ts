@@ -42,6 +42,12 @@ export interface ListRepositoriesInput {
   readonly limit: number;
 }
 
+export interface ListUploadRepositoriesInput {
+  readonly principal: Principal;
+  readonly cursor: string | null;
+  readonly limit: number;
+}
+
 export interface FindVisibleRepositoryInput {
   readonly principal: Principal;
   readonly id: string;
@@ -74,6 +80,10 @@ export interface RepositoryStore {
   findVisibleById(input: FindVisibleRepositoryInput): Promise<RepositoryRecord | null>;
   create(input: CreateRepositoryStoreInput): Promise<RepositoryRecord>;
   update(input: UpdateRepositoryStoreInput): Promise<RepositoryRecord>;
+}
+
+export interface UploadRepositoryStore {
+  listUploadable(input: ListUploadRepositoriesInput): Promise<RepositoryPage>;
 }
 
 export const REPOSITORY_ERROR_CODES = [
@@ -296,6 +306,37 @@ export class RepositoryManagementService {
       throw new RepositoryServiceError("DATABASE_ERROR");
     }
     return now;
+  }
+}
+
+export class UploadRepositoryService {
+  readonly #store: UploadRepositoryStore;
+
+  constructor(store: UploadRepositoryStore) {
+    this.#store = store;
+  }
+
+  async list(principal: Principal): Promise<readonly RepositoryRecord[]> {
+    if (principal.kind === "anonymous") {
+      throw new RepositoryServiceError("FORBIDDEN");
+    }
+
+    try {
+      const items: RepositoryRecord[] = [];
+      let cursor: string | null = null;
+      do {
+        const page = await this.#store.listUploadable({
+          principal,
+          cursor,
+          limit: REPOSITORY_MAX_PAGE_LIMIT,
+        });
+        items.push(...page.items);
+        cursor = page.nextCursor;
+      } while (cursor !== null);
+      return items;
+    } catch (error) {
+      rethrowStoreError(error);
+    }
   }
 }
 

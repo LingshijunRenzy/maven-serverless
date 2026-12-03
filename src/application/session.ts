@@ -51,9 +51,16 @@ export interface NewSession {
   readonly expiresAt: number;
 }
 
+export interface SessionInsertAdmission {
+  readonly now: number;
+  readonly windowMs: number;
+  readonly maxActiveSessions: number;
+  readonly maxNewSessions: number;
+}
+
 export interface SessionRepository {
   findTokenById(id: string): Promise<SessionTokenRecord | null>;
-  insertSession(session: NewSession): Promise<void>;
+  insertSession(session: NewSession, admission?: SessionInsertAdmission): Promise<void>;
   findSessionByHash(sessionHash: string): Promise<StoredSession | null>;
   deleteSessionByHash(sessionHash: string): Promise<void>;
 }
@@ -82,9 +89,25 @@ export type SessionLoginResult =
       readonly createdAt: number;
       readonly expiresAt: number;
     }
+  | { readonly kind: "active_limit" }
+  | { readonly kind: "rate_limited"; readonly retryAfterSeconds: number }
   | { readonly kind: "invalid" }
   | { readonly kind: "integrity_error" }
   | { readonly kind: "unavailable" };
+
+export type SessionAdmissionRejectionKind = "active_limit" | "rate_limited";
+
+export class SessionAdmissionRejectedError extends Error {
+  readonly kind: SessionAdmissionRejectionKind;
+  readonly retryAfterSeconds: number;
+
+  constructor(kind: SessionAdmissionRejectionKind, retryAfterSeconds = 1) {
+    super("Session admission was rejected");
+    this.name = "SessionAdmissionRejectedError";
+    this.kind = kind;
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
 
 export type SessionVerificationResult =
   | {
@@ -100,6 +123,9 @@ export type SessionVerificationResult =
 
 export interface SessionServiceOptions {
   readonly sessionTtlSeconds: number;
+  readonly maxActiveSessionsPerToken?: number;
+  readonly maxNewSessionsPerTokenWindow?: number;
+  readonly sessionCreateWindowSeconds?: number;
   readonly now?: () => number;
   readonly randomBytes?: RandomBytes;
   readonly tokenHasher?: (tokenId: string, secret: string) => Promise<string>;
@@ -213,6 +239,13 @@ function validateTtlSeconds(value: number): number {
   return value;
 }
 
+function validatePositiveInteger(value: number, label: string): number {
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`${label} must be a positive integer`);
+  }
+  return value;
+}
+
 export async function createSessionValue(
   randomBytes: RandomBytes = secureRandomBytes,
 ): Promise<string> {
@@ -302,6 +335,9 @@ export function readSessionCookie(
 export class SessionService {
   readonly #repository: SessionRepository;
   readonly #sessionTtlSeconds: number;
+  readonly #maxActiveSessionsPerToken: number;
+  readonly #maxNewSessionsPerTokenWindow: number;
+  readonly #sessionCreateWindowSeconds: number;
   readonly #now: () => number;
   readonly #randomBytes: RandomBytes;
   readonly #tokenHasher: (tokenId: string, secret: string) => Promise<string>;
@@ -309,6 +345,18 @@ export class SessionService {
   constructor(repository: SessionRepository, options: SessionServiceOptions) {
     this.#repository = repository;
     this.#sessionTtlSeconds = validateTtlSeconds(options.sessionTtlSeconds);
+    this.#maxActiveSessionsPerToken = validatePositiveInteger(
+      options.maxActiveSessionsPerToken ?? 5,
+      "Active session limit",
+    );
+    this.#maxNewSessionsPerTokenWindow = validatePositiveInteger(
+      options.maxNewSessionsPerTokenWindow ?? 10,
+      "Session-create limit",
+    );
+    this.#sessionCreateWindowSeconds = validatePositiveInteger(
+      options.sessionCreateWindowSeconds ?? 600,
+      "Session-create window",
+    );
     this.#now = options.now ?? Date.now;
     this.#randomBytes = options.randomBytes ?? secureRandomBytes;
     this.#tokenHasher = options.tokenHasher ?? tokenSecretHash;
@@ -380,13 +428,21 @@ export class SessionService {
     try {
       const sessionValue = await createSessionValue(this.#randomBytes);
       const csrfToken = await deriveCsrfToken(sessionValue);
-      await this.#repository.insertSession({
-        sessionHash: await hashSessionValue(sessionValue),
-        tokenId,
-        csrfHash: await hashCsrfToken(csrfToken),
-        createdAt: now,
-        expiresAt,
-      });
+      await this.#repository.insertSession(
+        {
+          sessionHash: await hashSessionValue(sessionValue),
+          tokenId,
+          csrfHash: await hashCsrfToken(csrfToken),
+          createdAt: now,
+          expiresAt,
+        },
+        {
+          now,
+          windowMs: this.#sessionCreateWindowSeconds * 1_000,
+          maxActiveSessions: this.#maxActiveSessionsPerToken,
+          maxNewSessions: this.#maxNewSessionsPerTokenWindow,
+        },
+      );
       return {
         kind: "authenticated",
         identity: authentication.identity,
@@ -395,7 +451,12 @@ export class SessionService {
         createdAt: now,
         expiresAt,
       };
-    } catch {
+    } catch (error) {
+      if (error instanceof SessionAdmissionRejectedError) {
+        return error.kind === "active_limit"
+          ? { kind: "active_limit" }
+          : { kind: "rate_limited", retryAfterSeconds: error.retryAfterSeconds };
+      }
       return { kind: "unavailable" };
     }
   }

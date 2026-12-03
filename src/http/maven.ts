@@ -2,11 +2,26 @@ import { type Context, Hono } from "hono";
 
 import { D1Catalog } from "../adapters/d1/catalog";
 import { isCatalogError } from "../adapters/d1/errors";
+import { D1SessionRepository } from "../adapters/d1/sessions";
 import { D1TokenRepository } from "../adapters/d1/tokens";
+import { D1UploadBudget } from "../adapters/d1/upload-budgets";
 import { isArtifactStoreError } from "../adapters/r2/errors";
 import { R2ArtifactStore } from "../adapters/r2/store";
+import { getIsolateAdmission } from "../application/admission";
+import {
+  type ApplicationDiagnosticEvent,
+  emitApplicationDiagnostic,
+} from "../application/diagnostics";
 import { DownloadService, DownloadServiceError } from "../application/download";
 import type { AuthFailureDecision } from "../application/session";
+import {
+  constantTimeStringEqual,
+  readSessionCookie,
+  SESSION_MAX_TTL_SECONDS,
+  type SessionEnvironment,
+  SessionService,
+  serializeSessionCookie,
+} from "../application/session";
 import {
   type ApplicationBindings,
   AuthorizationService,
@@ -14,7 +29,9 @@ import {
   type RepositoryAccessRecord,
 } from "../application/tokens";
 import { UploadService, UploadServiceError } from "../application/upload";
+import { UploadBudgetRejectedError } from "../application/upload-budget";
 import { DomainError } from "../domain/errors";
+import { parseRuntimeConfig } from "../env";
 import {
   evaluateReadPreconditions,
   HttpConditionError,
@@ -47,6 +64,7 @@ import {
   validateRequestOrigin,
 } from "./middleware/api-auth";
 import { requestId } from "./middleware/authenticate";
+import { BoundedBodyError, boundedBodySource, readBoundedBody } from "./bounded-body";
 
 const REPOSITORY_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
 const CHECKSUM_BODY_MAX_BYTES = 4 * 1_024;
@@ -62,7 +80,7 @@ interface MavenTarget {
 }
 
 interface MavenCatalogPort {
-  reserve(input: AuthorizedUpload): Promise<UploadOperation>;
+  reserve(input: AuthorizedUpload, signal?: AbortSignal): Promise<UploadOperation>;
   markUploading(id: string, multipartId: string | null): Promise<void>;
   renewUploadLease(id: string): Promise<void>;
   recordMultipartId(id: string, multipartId: string): Promise<void>;
@@ -81,6 +99,11 @@ export interface MavenRouterOptions {
 }
 
 type MavenContext = Context<{ Bindings: ApplicationBindings }>;
+interface MavenDiagnosticContext {
+  readonly repositoryId: string | null;
+  readonly repositorySlug: string;
+  readonly path: CanonicalPath;
+}
 type MavenIdentity = Extract<
   Awaited<ReturnType<AuthorizationService["authorize"]>>,
   { readonly kind: "authorized" }
@@ -128,12 +151,13 @@ function parseTarget(url: string): MavenTarget {
 
 function mavenError(
   _context: MavenContext,
-  status: 400 | 401 | 403 | 404 | 405 | 409 | 412 | 413 | 416 | 422 | 428 | 429 | 500 | 503,
+  status: 400 | 401 | 403 | 404 | 405 | 408 | 409 | 412 | 413 | 416 | 422 | 428 | 429 | 500 | 503,
   code: string,
   message: string,
   id = requestId(),
   allow?: string,
   retryAfterSeconds?: number,
+  setCookie?: string,
 ): Response {
   const headers = new Headers({
     "Cache-Control": "no-store",
@@ -150,7 +174,18 @@ function mavenError(
   if (status === 429) {
     headers.set("Retry-After", String(retryAfterSeconds ?? 1));
   }
+  if (setCookie !== undefined) {
+    headers.set("Set-Cookie", setCookie);
+  }
   return new Response(`${code}: ${message} request=${id}\n`, { status, headers });
+}
+
+function expiredSessionCookie(environment: SessionEnvironment): string {
+  return serializeSessionCookie({
+    environment,
+    value: "",
+    maxAgeSeconds: 0,
+  });
 }
 
 function authorizationTarget(target: MavenTarget, capability: "read" | "deploy") {
@@ -168,17 +203,8 @@ async function authenticate(
   target: MavenTarget,
   capability: "read" | "deploy",
   id: string,
+  diagnosticContext: MavenDiagnosticContext,
 ): Promise<MavenIdentity | Response> {
-  const originFailure = validateRequestOrigin(
-    context.req.method,
-    "authorization",
-    context.req.raw.headers,
-    failureGuard.config.appOrigin,
-  );
-  if (originFailure !== null) {
-    return mavenError(context, 403, "FORBIDDEN", "The request Origin is not allowed", id);
-  }
-
   const parsed = parseAuthorization(context.req.header("Authorization") ?? null);
   if (parsed.kind === "invalid") {
     return recordMavenAuthenticationFailure(
@@ -187,12 +213,117 @@ async function authenticate(
       id,
       "INVALID_AUTHENTICATION",
       "Invalid Authorization header",
+      undefined,
+      diagnosticContext,
     );
   }
-  const decision = await service.authorize(
-    parsed.kind === "valid" ? parsed.credential : null,
-    authorizationTarget(target, capability),
+  const authorization = authorizationTarget(target, capability);
+  if (parsed.kind === "valid") {
+    const decision = await service.authorize(parsed.credential, authorization);
+    if (decision.kind === "unauthenticated") {
+      return resolveAuthorizationDecision(context, failureGuard, decision, id, diagnosticContext);
+    }
+    const originFailure = validateRequestOrigin(
+      context.req.method,
+      "authorization",
+      context.req.raw.headers,
+      failureGuard.config.appOrigin,
+    );
+    if (originFailure !== null) {
+      return mavenError(context, 403, "FORBIDDEN", "The request Origin is not allowed", id);
+    }
+    return resolveAuthorizationDecision(context, failureGuard, decision, id, diagnosticContext);
+  }
+
+  const cookie = readSessionCookie(
+    context.req.header("Cookie") ?? null,
+    failureGuard.config.environment as SessionEnvironment,
   );
+  const usesSession = cookie.kind !== "absent";
+  const originFailure = validateRequestOrigin(
+    context.req.method,
+    usesSession ? "session" : "authorization",
+    context.req.raw.headers,
+    failureGuard.config.appOrigin,
+  );
+  if (originFailure !== null) {
+    return mavenError(context, 403, "FORBIDDEN", "The request Origin is not allowed", id);
+  }
+
+  if (cookie.kind === "invalid") {
+    return recordMavenAuthenticationFailure(
+      context,
+      failureGuard,
+      id,
+      "INVALID_AUTHENTICATION",
+      "Session cookie is invalid",
+      expiredSessionCookie(failureGuard.config.environment as SessionEnvironment),
+      diagnosticContext,
+    );
+  }
+  let decision: Awaited<ReturnType<AuthorizationService["authorize"]>>;
+  if (cookie.kind === "present") {
+    const sessions = new SessionService(new D1SessionRepository(context.env.DB), {
+      sessionTtlSeconds: Math.min(failureGuard.config.sessionTtlSeconds, SESSION_MAX_TTL_SECONDS),
+      maxActiveSessionsPerToken: failureGuard.config.maxActiveSessionsPerToken,
+      maxNewSessionsPerTokenWindow: failureGuard.config.maxNewSessionsPerTokenWindow,
+      sessionCreateWindowSeconds: failureGuard.config.sessionCreateWindowSeconds,
+    });
+    const verification = await sessions.verify(cookie.value);
+    if (verification.kind === "invalid") {
+      return recordMavenAuthenticationFailure(
+        context,
+        failureGuard,
+        id,
+        "INVALID_AUTHENTICATION",
+        "Browser session is invalid",
+        expiredSessionCookie(failureGuard.config.environment as SessionEnvironment),
+        diagnosticContext,
+      );
+    }
+    if (verification.kind !== "authenticated") {
+      emitMavenDiagnostic(
+        verification.kind === "integrity_error" ? "maven.unknown.failure" : "maven.storage.failure",
+        verification.kind === "integrity_error" ? "SESSION_INTEGRITY_ERROR" : "SESSION_UNAVAILABLE",
+        id,
+        diagnosticContext,
+      );
+      return mavenError(
+        context,
+        verification.kind === "integrity_error" ? 500 : 503,
+        verification.kind === "integrity_error" ? "SESSION_INTEGRITY_ERROR" : "SESSION_UNAVAILABLE",
+        "Browser session authentication is unavailable",
+        id,
+      );
+    }
+
+    if (
+      !["GET", "HEAD", "OPTIONS"].includes(context.req.method.toUpperCase()) &&
+      !constantTimeStringEqual(context.req.header("X-CSRF-Token") ?? "", verification.csrfToken)
+    ) {
+      return mavenError(context, 403, "FORBIDDEN", "CSRF validation failed", id);
+    }
+    decision = await service.authorizePrincipal(
+      {
+        kind: verification.identity.role,
+        role: verification.identity.role,
+        tokenId: verification.identity.tokenId,
+      },
+      authorization,
+    );
+  } else {
+    decision = await service.authorize(null, authorization);
+  }
+  return resolveAuthorizationDecision(context, failureGuard, decision, id, diagnosticContext);
+}
+
+async function resolveAuthorizationDecision(
+  context: MavenContext,
+  failureGuard: AuthFailureGuard,
+  decision: Awaited<ReturnType<AuthorizationService["authorize"]>>,
+  id: string,
+  diagnosticContext: MavenDiagnosticContext,
+): Promise<MavenIdentity | Response> {
   switch (decision.kind) {
     case "authorized":
       return decision.identity;
@@ -203,12 +334,20 @@ async function authenticate(
         id,
         "AUTHENTICATION_REQUIRED",
         "Valid credentials are required",
+        undefined,
+        diagnosticContext,
       );
     case "forbidden":
       return mavenError(context, 403, "FORBIDDEN", "The token does not grant this operation", id);
     case "not_found":
       return mavenError(context, 404, "NOT_FOUND", "Repository is unavailable", id);
     case "integrity_error":
+      emitMavenDiagnostic(
+        "maven.unknown.failure",
+        "AUTHORIZATION_INTEGRITY_ERROR",
+        id,
+        diagnosticContext,
+      );
       return mavenError(
         context,
         500,
@@ -217,6 +356,12 @@ async function authenticate(
         id,
       );
     case "unavailable":
+      emitMavenDiagnostic(
+        "maven.storage.failure",
+        "AUTHORIZATION_UNAVAILABLE",
+        id,
+        diagnosticContext,
+      );
       return mavenError(
         context,
         503,
@@ -233,22 +378,33 @@ async function recordMavenAuthenticationFailure(
   id: string,
   code: string,
   message: string,
+  setCookie?: string,
+  diagnosticContext?: MavenDiagnosticContext,
 ): Promise<Response> {
   let decision: AuthFailureDecision;
   try {
     decision = await failureGuard.record(context.req.raw);
   } catch {
+    emitMavenDiagnostic(
+      "maven.storage.failure",
+      "AUTHENTICATION_UNAVAILABLE",
+      id,
+      diagnosticContext,
+    );
     return mavenError(
       context,
       503,
       "AUTHENTICATION_UNAVAILABLE",
       "Authentication rate limiting is unavailable",
       id,
+      undefined,
+      undefined,
+      setCookie,
     );
   }
   switch (decision.kind) {
     case "allowed":
-      return mavenError(context, 401, code, message, id);
+      return mavenError(context, 401, code, message, id, undefined, undefined, setCookie);
     case "limited":
       return mavenError(
         context,
@@ -258,14 +414,24 @@ async function recordMavenAuthenticationFailure(
         id,
         undefined,
         decision.retryAfterSeconds,
+        setCookie,
       );
     case "unavailable":
+      emitMavenDiagnostic(
+        "maven.storage.failure",
+        "AUTHENTICATION_UNAVAILABLE",
+        id,
+        diagnosticContext,
+      );
       return mavenError(
         context,
         503,
         "AUTHENTICATION_UNAVAILABLE",
         "Authentication rate limiting is unavailable",
         id,
+        undefined,
+        undefined,
+        setCookie,
       );
   }
 }
@@ -303,57 +469,6 @@ function contentDisposition(name: string): string {
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-async function readBoundedBody(
-  body: ReadableStream<Uint8Array> | null,
-  contentLength: number | null,
-  maximum: number,
-): Promise<Uint8Array> {
-  if (contentLength !== null && contentLength > maximum) {
-    throw new UploadServiceError("BODY_TOO_LARGE", "Request body exceeds the byte limit");
-  }
-  if (body === null) {
-    throw new UploadServiceError("INVALID_ARGUMENT", "Request body is missing");
-  }
-  const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const result = await reader.read();
-      if (result.done) {
-        break;
-      }
-      total += result.value.byteLength;
-      if (total > maximum) {
-        await reader.cancel("Request body exceeds the byte limit").catch(() => undefined);
-        throw new UploadServiceError("BODY_TOO_LARGE", "Request body exceeds the byte limit");
-      }
-      chunks.push(result.value.slice());
-    }
-  } catch (error) {
-    if (error instanceof UploadServiceError) {
-      throw error;
-    }
-    throw new UploadServiceError("READER_ERROR", "Request body reader failed", error);
-  } finally {
-    try {
-      reader.releaseLock();
-    } catch {
-      // A failed read may already have released the reader lock.
-    }
-  }
-  if (contentLength !== null && total !== contentLength) {
-    throw new UploadServiceError("LENGTH_MISMATCH", "Request body did not match Content-Length");
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
 }
 
 function parseChecksumBody(
@@ -408,7 +523,29 @@ function rangeNotSatisfiable(_context: MavenContext, file: PublishedFile, id: st
   });
 }
 
-function mapThrownError(context: MavenContext, error: unknown, id: string): Response {
+function emitMavenDiagnostic(
+  event: ApplicationDiagnosticEvent,
+  errorCode: string,
+  id: string,
+  diagnosticContext?: MavenDiagnosticContext,
+): void {
+  emitApplicationDiagnostic({
+    event,
+    errorCode,
+    requestId: id,
+    repositoryId: diagnosticContext?.repositoryId ?? null,
+    repositorySlug: diagnosticContext?.repositorySlug ?? null,
+    canonicalPath: diagnosticContext?.path ?? null,
+    operationId: null,
+  });
+}
+
+function mapThrownError(
+  context: MavenContext,
+  error: unknown,
+  id: string,
+  diagnosticContext?: MavenDiagnosticContext,
+): Response {
   if (isCatalogError(error)) {
     switch (error.code) {
       case "INVALID_ARGUMENT":
@@ -430,9 +567,13 @@ function mapThrownError(context: MavenContext, error: unknown, id: string): Resp
         return mavenError(context, 412, error.code, error.message, id);
       case "VERSION_POLICY_VIOLATION":
         return mavenError(context, 422, error.code, error.message, id);
+      case "GC_BACKLOG_LIMIT_EXCEEDED":
+        emitMavenDiagnostic("resource_budget.rejection", error.code, id, diagnosticContext);
+        return mavenError(context, 429, error.code, error.message, id, undefined, 1);
       case "DATABASE_ERROR":
       case "OBJECT_KEY_MISMATCH":
       case "OPERATION_NOT_FOUND":
+        emitMavenDiagnostic("maven.storage.failure", error.code, id, diagnosticContext);
         return mavenError(context, 503, error.code, error.message, id);
       case "INVALID_CURSOR":
         return mavenError(context, 400, error.code, error.message, id);
@@ -441,10 +582,66 @@ function mapThrownError(context: MavenContext, error: unknown, id: string): Resp
   if (error instanceof HttpConditionError) {
     return mavenError(context, 400, "INVALID_HEADER", error.message, id);
   }
+  if (error instanceof BoundedBodyError) {
+    const status =
+      error.code === "BODY_TOO_LARGE"
+        ? 413
+        : error.code === "BODY_READ_TIMEOUT"
+          ? 408
+          : error.code === "BODY_ADMISSION_EXCEEDED"
+            ? 429
+            : 400;
+    if (status === 408 || status === 429) {
+      emitMavenDiagnostic("resource_budget.rejection", error.code, id, diagnosticContext);
+    }
+    return mavenError(
+      context,
+      status,
+      error.code,
+      error.message,
+      id,
+      undefined,
+      status === 429 ? 1 : undefined,
+    );
+  }
   if (error instanceof UploadServiceError) {
     const status =
-      error.code === "BODY_TOO_LARGE" ? 413 : error.code === "STORAGE_UNAVAILABLE" ? 503 : 400;
-    return mavenError(context, status, error.code, error.message, id);
+      error.code === "BODY_TOO_LARGE"
+        ? 413
+        : error.code === "BODY_TIMEOUT"
+          ? 408
+          : error.code === "METADATA_ADMISSION_EXCEEDED"
+            ? 429
+            : error.code === "STORAGE_UNAVAILABLE"
+              ? 503
+              : 400;
+    if (status === 503) {
+      emitMavenDiagnostic("maven.storage.failure", error.code, id, diagnosticContext);
+    }
+    if (status === 408 || status === 429) {
+      emitMavenDiagnostic("resource_budget.rejection", error.code, id, diagnosticContext);
+    }
+    return mavenError(
+      context,
+      status,
+      error.code,
+      error.message,
+      id,
+      undefined,
+      status === 429 ? 1 : undefined,
+    );
+  }
+  if (error instanceof UploadBudgetRejectedError) {
+    emitMavenDiagnostic("resource_budget.rejection", error.code, id, diagnosticContext);
+    return mavenError(
+      context,
+      429,
+      error.code,
+      error.message,
+      id,
+      undefined,
+      error.retryAfterSeconds,
+    );
   }
   if (isArtifactStoreError(error)) {
     if (error.code === "ADMISSION_EXCEEDED") {
@@ -461,9 +658,20 @@ function mapThrownError(context: MavenContext, error: unknown, id: string): Resp
     ) {
       return mavenError(context, 400, error.code, error.message, id);
     }
+    emitMavenDiagnostic("maven.storage.failure", error.code, id, diagnosticContext);
     return mavenError(context, 503, error.code, error.message, id);
   }
   if (error instanceof DownloadServiceError) {
+    emitMavenDiagnostic(
+      error.code === "R2_OBJECT_MISSING"
+        ? "maven.published_object.missing"
+        : error.code === "R2_OBJECT_INCONSISTENT"
+          ? "maven.published_object.inconsistent"
+          : "maven.storage.failure",
+      error.code,
+      id,
+      diagnosticContext,
+    );
     return mavenError(context, 503, error.code, error.message, id);
   }
   if (error instanceof DomainError) {
@@ -475,6 +683,7 @@ function mapThrownError(context: MavenContext, error: unknown, id: string): Resp
     }
     return mavenError(context, 400, error.code, error.message, id);
   }
+  emitMavenDiagnostic("maven.unknown.failure", "INTERNAL_ERROR", id, diagnosticContext);
   return mavenError(context, 500, "INTERNAL_ERROR", "Internal server error", id);
 }
 
@@ -572,8 +781,13 @@ async function handleChecksumPut(
   download: DownloadService,
   id: string,
 ): Promise<Response> {
-  const contentLength = parseMavenContentLength(context.req.raw.headers);
-  const bytes = await readBoundedBody(context.req.raw.body, contentLength, CHECKSUM_BODY_MAX_BYTES);
+  parseMavenContentLength(context.req.raw.headers);
+  const config = parseRuntimeConfig(context.env);
+  const bytes = await readBoundedBody(boundedBodySource(context.req.raw), {
+    maxBytes: CHECKSUM_BODY_MAX_BYTES,
+    deadlineMs: config.requestBodyReadDeadlineMs,
+    admission: getIsolateAdmission("bounded-request-body", config.maxRequestBodiesPerIsolate),
+  });
   const supplied = parseChecksumBody(
     bytes,
     target.classification.algorithm,
@@ -682,7 +896,9 @@ async function handleUpload(
   context: MavenContext,
   identity: MavenIdentity,
   target: MavenTarget & { readonly classification: MavenStoredPathClassification },
-  upload: UploadService,
+  catalog: MavenCatalogPort,
+  store: ArtifactStore,
+  config: AuthFailureGuard["config"],
   maximumBytes: number,
   id: string,
 ): Promise<Response> {
@@ -695,6 +911,22 @@ async function handleUpload(
   }
   const conditions = parseUploadConditions(context.req.raw.headers);
   const principal = principalForWrite(identity);
+  const upload = new UploadService({
+    catalog,
+    store,
+    budget: new D1UploadBudget(context.env.DB, {
+      windowSeconds: config.uploadBudgetWindowSeconds,
+      repositoryByteLimit: config.uploadBytesPerRepositoryWindow,
+      tokenByteLimit: config.uploadBytesPerTokenWindow,
+      repositoryWriteLimit: config.uploadWritesPerRepositoryWindow,
+      tokenWriteLimit: config.uploadWritesPerTokenWindow,
+    }),
+    metadataAdmission: getIsolateAdmission(
+      "metadata-preprocessing",
+      config.maxMetadataPreprocessingPerIsolate,
+    ),
+    requestBodyReadDeadlineMs: config.requestBodyReadDeadlineMs,
+  });
   const result = await upload.upload({
     repository: identity.repository,
     actorTokenId: principal.tokenId,
@@ -707,6 +939,7 @@ async function handleUpload(
     signal: context.req.raw.signal,
     ifMatch: conditions.ifMatch,
     createOnly: conditions.createOnly,
+    gcBacklogLimit: config.gcBacklogLimit,
   });
   return new Response(null, {
     status: result.status,
@@ -729,6 +962,12 @@ export function createMavenRouter(options: MavenRouterOptions = {}): Hono<{
     } catch (error) {
       return mapThrownError(context, error, id);
     }
+    let repositoryId: string | null = null;
+    const diagnosticContext = (): MavenDiagnosticContext => ({
+      repositoryId,
+      repositorySlug: target.repositorySlug,
+      path: target.authorizationPath,
+    });
     if (
       !target.directoryRequest &&
       target.classification.kind === "invalid" &&
@@ -742,6 +981,20 @@ export function createMavenRouter(options: MavenRouterOptions = {}): Hono<{
         id,
       );
     }
+    if (
+      !target.directoryRequest &&
+      target.classification.kind === "invalid" &&
+      (target.classification.reason === "invalid-artifact-layout" ||
+        target.classification.reason === "invalid-checksum-parent")
+    ) {
+      return mavenError(
+        context,
+        422,
+        "INVALID_MAVEN_LAYOUT",
+        "Maven artifacts require group/artifact/version/file",
+        id,
+      );
+    }
     if (!target.directoryRequest && target.classification.kind === "invalid") {
       return mavenError(context, 400, "INVALID_PATH", "Maven path is invalid", id);
     }
@@ -751,6 +1004,12 @@ export function createMavenRouter(options: MavenRouterOptions = {}): Hono<{
     try {
       failureGuard = options.authFailure?.(context.env) ?? createAuthFailureGuard(context.env);
     } catch {
+      emitMavenDiagnostic(
+        "http.configuration.failure",
+        "CONFIGURATION_UNAVAILABLE",
+        id,
+        diagnosticContext(),
+      );
       return mavenError(
         context,
         503,
@@ -775,10 +1034,12 @@ export function createMavenRouter(options: MavenRouterOptions = {}): Hono<{
         target,
         capability,
         id,
+        diagnosticContext(),
       );
       if (identity instanceof Response) {
         return identity;
       }
+      repositoryId = identity.repository.id;
       if (target.directoryRequest) {
         return mavenError(context, 404, "NOT_FOUND", "Maven directories use /browse", id);
       }
@@ -806,6 +1067,18 @@ export function createMavenRouter(options: MavenRouterOptions = {}): Hono<{
         );
       }
       if (target.classification.kind === "invalid") {
+        if (
+          target.classification.reason === "invalid-artifact-layout" ||
+          target.classification.reason === "invalid-checksum-parent"
+        ) {
+          return mavenError(
+            context,
+            422,
+            "INVALID_MAVEN_LAYOUT",
+            "Maven artifacts require group/artifact/version/file",
+            id,
+          );
+        }
         return mavenError(context, 400, "INVALID_PATH", "Maven path is invalid", id);
       }
       if (method === "PUT") {
@@ -817,14 +1090,16 @@ export function createMavenRouter(options: MavenRouterOptions = {}): Hono<{
           context,
           identity,
           { ...target, classification: target.classification },
-          new UploadService({ catalog, store }),
+          catalog,
+          store,
+          failureGuard.config,
           maximumBytes,
           id,
         );
       }
       return await handleDownload(context, identity, target, download, id);
     } catch (error) {
-      return mapThrownError(context, error, id);
+      return mapThrownError(context, error, id, diagnosticContext());
     }
   });
   return router;

@@ -3,6 +3,7 @@ import type {
   PublishedFile,
   PublishOutcome,
   StoredObject,
+  UploadAdmission,
   UploadOperation,
   WriteConditions,
 } from "../../domain/publication";
@@ -27,8 +28,15 @@ export class D1Catalog {
     this.#publication = new D1Publication(db, now, diagnostics);
   }
 
-  reserve(input: AuthorizedUpload): Promise<UploadOperation> {
-    return this.#operations.reserve(input);
+  reserve(
+    input: AuthorizedUpload,
+    signal?: AbortSignal,
+    admission?: UploadAdmission,
+  ): Promise<UploadOperation> {
+    if (signal?.aborted) {
+      return Promise.reject(signal.reason);
+    }
+    return this.#operations.reserve(input, admission);
   }
 
   markUploading(id: string, multipartId: string | null): Promise<void> {

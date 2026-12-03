@@ -1,9 +1,11 @@
 import type {
   NewSession,
+  SessionInsertAdmission,
   SessionRepository,
   SessionTokenRecord,
   StoredSession,
 } from "../../application/session";
+import { SessionAdmissionRejectedError } from "../../application/session";
 
 interface TokenRow {
   readonly id: string;
@@ -51,7 +53,108 @@ export class D1SessionRepository implements SessionRepository {
         };
   }
 
-  async insertSession(session: NewSession): Promise<void> {
+  async insertSession(session: NewSession, admission?: SessionInsertAdmission): Promise<void> {
+    if (admission === undefined) {
+      await this.#insertSession(session);
+      return;
+    }
+    if (
+      !Number.isSafeInteger(admission.now) ||
+      admission.now < 0 ||
+      !Number.isSafeInteger(admission.windowMs) ||
+      admission.windowMs < 1 ||
+      !Number.isSafeInteger(admission.maxActiveSessions) ||
+      admission.maxActiveSessions < 1 ||
+      !Number.isSafeInteger(admission.maxNewSessions) ||
+      admission.maxNewSessions < 1
+    ) {
+      throw new Error("Session admission input is invalid");
+    }
+
+    const windowStart = Math.floor(admission.now / admission.windowMs) * admission.windowMs;
+    const windowEnd = windowStart + admission.windowMs;
+    if (!Number.isSafeInteger(windowEnd)) {
+      throw new Error("Session admission window is invalid");
+    }
+    const transactionId = `session_${crypto.randomUUID()}`;
+    const statements = [
+      this.#db
+        .prepare(`
+          INSERT INTO transaction_guards (transaction_id, name, ok)
+          VALUES (?, 'session-active-limit', CASE WHEN (
+            SELECT COUNT(*)
+            FROM sessions
+            WHERE token_id = ? AND expires_at > ?
+          ) < ? THEN 1 ELSE 0 END)
+        `)
+        .bind(transactionId, session.tokenId, admission.now, admission.maxActiveSessions),
+      this.#db
+        .prepare(`
+          INSERT INTO transaction_guards (transaction_id, name, ok)
+          VALUES (?, 'session-create-window', CASE WHEN NOT EXISTS (
+            SELECT 1
+            FROM rate_limit_buckets
+            WHERE scope = 'session-create'
+              AND scope_id = ?
+              AND window_start = ?
+              AND expires_at > ?
+              AND count >= ?
+          ) THEN 1 ELSE 0 END)
+        `)
+        .bind(transactionId, session.tokenId, windowStart, admission.now, admission.maxNewSessions),
+      this.#db
+        .prepare(`
+          INSERT INTO sessions (
+            session_hash, token_id, csrf_hash, created_at, expires_at
+          ) VALUES (?, ?, ?, ?, ?)
+        `)
+        .bind(
+          session.sessionHash,
+          session.tokenId,
+          session.csrfHash,
+          session.createdAt,
+          session.expiresAt,
+        ),
+      this.#db
+        .prepare(`
+          INSERT INTO rate_limit_buckets (
+            scope, scope_id, window_start, window_end, count, expires_at
+          ) VALUES ('session-create', ?, ?, ?, 1, ?)
+          ON CONFLICT(scope, scope_id, window_start) DO UPDATE SET
+            count = rate_limit_buckets.count + 1
+        `)
+        .bind(session.tokenId, windowStart, windowEnd, windowEnd),
+      this.#db
+        .prepare("DELETE FROM transaction_guards WHERE transaction_id = ?")
+        .bind(transactionId),
+    ];
+
+    try {
+      await this.#db.batch(statements);
+    } catch (error) {
+      if (await this.#sessionCommitted(session.sessionHash)) {
+        return;
+      }
+      const active = await this.#activeSessionCount(session.tokenId, admission.now);
+      if (active >= admission.maxActiveSessions) {
+        throw new SessionAdmissionRejectedError("active_limit");
+      }
+      const bucket = await this.#sessionCreateBucket(session.tokenId, windowStart);
+      if (
+        bucket !== null &&
+        bucket.expires_at > admission.now &&
+        bucket.count >= admission.maxNewSessions
+      ) {
+        throw new SessionAdmissionRejectedError(
+          "rate_limited",
+          Math.max(1, Math.ceil((bucket.expires_at - admission.now) / 1_000)),
+        );
+      }
+      throw error;
+    }
+  }
+
+  async #insertSession(session: NewSession): Promise<void> {
     await this.#db
       .prepare(`
         INSERT INTO sessions (
@@ -66,6 +169,47 @@ export class D1SessionRepository implements SessionRepository {
         session.expiresAt,
       )
       .run();
+  }
+
+  async #sessionCommitted(sessionHash: string): Promise<boolean> {
+    try {
+      return (
+        (await this.#db
+          .prepare("SELECT 1 AS present FROM sessions WHERE session_hash = ?")
+          .bind(sessionHash)
+          .first<{ present: number }>()) !== null
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  async #activeSessionCount(tokenId: string, now: number): Promise<number> {
+    const row = await this.#db
+      .prepare(`
+        SELECT COUNT(*) AS count
+        FROM sessions
+        WHERE token_id = ? AND expires_at > ?
+      `)
+      .bind(tokenId, now)
+      .first<{ count: number }>();
+    return row?.count ?? 0;
+  }
+
+  async #sessionCreateBucket(
+    tokenId: string,
+    windowStart: number,
+  ): Promise<{ readonly count: number; readonly expires_at: number } | null> {
+    return this.#db
+      .prepare(`
+        SELECT count, expires_at
+        FROM rate_limit_buckets
+        WHERE scope = 'session-create'
+          AND scope_id = ?
+          AND window_start = ?
+      `)
+      .bind(tokenId, windowStart)
+      .first<{ count: number; expires_at: number }>();
   }
 
   async findSessionByHash(sessionHash: string): Promise<StoredSession | null> {

@@ -2,6 +2,7 @@ import type {
   AuthorizedUpload,
   PublishedFile,
   StoredObject,
+  UploadAdmission,
   UploadOperation,
 } from "../../domain/publication";
 import type { CanonicalPath } from "../../domain/types";
@@ -9,13 +10,14 @@ import { OPERATION_COLUMNS, readClock } from "./clock";
 import type { D1CatalogDiagnostics } from "./diagnostics";
 import { CatalogError, invalidArgument } from "./errors";
 import { deployGrantConditionSql } from "./grant-sql";
-import { TransactionGuardBatch } from "./guards";
+import { TRANSACTION_NOW_MS_SQL, TransactionGuardBatch } from "./guards";
 import {
   type PublishedFileRow,
   toPublishedFile,
   toUploadOperation,
   type UploadOperationRow,
 } from "./model";
+import { OUTSTANDING_UPLOAD_STATE_SQL, validUploadBacklogLimit } from "./upload-admission";
 import { storableClassification, validateStoredObject } from "./validators";
 
 export class D1Operations {
@@ -39,8 +41,11 @@ export class D1Operations {
     this.#diagnostics = diagnostics;
   }
 
-  async reserve(input: AuthorizedUpload): Promise<UploadOperation> {
+  async reserve(input: AuthorizedUpload, admission?: UploadAdmission): Promise<UploadOperation> {
     storableClassification(input.path);
+    if (admission !== undefined && !validUploadBacklogLimit(admission.gcBacklogLimit)) {
+      invalidArgument();
+    }
     const now = readClock(this.#now);
     const operationId = crypto.randomUUID();
     const objectKey = `repositories/${input.repository.id}/objects/${operationId}`;
@@ -68,10 +73,21 @@ export class D1Operations {
         "deploy",
         input.path,
         input.path,
-      ])
-      .add(
-        this.#db
-          .prepare(`
+      ]);
+    if (admission !== undefined) {
+      guards.addGuard(
+        "gc-backlog-has-capacity",
+        `(
+          SELECT COUNT(*)
+          FROM upload_operations
+          WHERE ${OUTSTANDING_UPLOAD_STATE_SQL}
+        ) < ?`,
+        [admission.gcBacklogLimit],
+      );
+    }
+    guards.add(
+      this.#db
+        .prepare(`
             INSERT INTO upload_operations (
               id, repository_id, path, object_key, actor_token_id,
               repository_revision, state, multipart_id, created_at, expires_at,
@@ -86,22 +102,22 @@ export class D1Operations {
               NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
             )
           `)
-          .bind(
-            operationId,
-            input.repository.id,
-            input.path,
-            objectKey,
-            input.actorTokenId,
-            input.repository.revision,
-            now,
-            expiresAt,
-          ),
-      );
+        .bind(
+          operationId,
+          input.repository.id,
+          input.path,
+          objectKey,
+          input.actorTokenId,
+          input.repository.revision,
+          now,
+          expiresAt,
+        ),
+    );
 
     try {
       await this.#db.batch([...guards.finish()]);
     } catch (error) {
-      throw await this.#diagnostics.diagnoseReserve(error, input, now);
+      throw await this.#diagnostics.diagnoseReserve(error, input, now, admission);
     }
 
     return {
@@ -241,7 +257,6 @@ export class D1Operations {
 
   async markObjectReady(id: string, object: StoredObject): Promise<void> {
     validateStoredObject(object);
-    const now = readClock(this.#now);
     const guards = new TransactionGuardBatch(this.#db)
       .addGuard(
         "operation-uploading",
@@ -252,12 +267,15 @@ export class D1Operations {
         [id],
       )
       .addGuard(
-        "operation-unexpired",
+        "source-handoff-live",
         `EXISTS (
           SELECT 1 FROM upload_operations
-          WHERE id = ? AND expires_at > ?
+          WHERE id = ?
+            AND state = 'uploading'
+            AND expires_at > ${TRANSACTION_NOW_MS_SQL}
+            AND source_lease_until > ${TRANSACTION_NOW_MS_SQL}
         )`,
-        [id, now],
+        [id],
       )
       .addGuard(
         "object-key-match",
@@ -273,6 +291,8 @@ export class D1Operations {
             UPDATE upload_operations
             SET state = 'object_ready',
                 source_lease_until = 0,
+                source_lease_closed_at = ${TRANSACTION_NOW_MS_SQL},
+                source_lease_handoff_until = source_lease_until,
                 stored_size = ?,
                 stored_r2_etag = ?,
                 stored_md5 = ?,
@@ -280,6 +300,9 @@ export class D1Operations {
                 stored_sha256 = ?,
                 stored_sha512 = ?
             WHERE id = ?
+              AND state = 'uploading'
+              AND source_lease_until > ${TRANSACTION_NOW_MS_SQL}
+              AND expires_at > ${TRANSACTION_NOW_MS_SQL}
           `)
           .bind(
             object.size,
@@ -290,12 +313,25 @@ export class D1Operations {
             object.digests.sha512,
             id,
           ),
+      )
+      .addGuard(
+        "source-handoff-valid",
+        `EXISTS (
+          SELECT 1 FROM upload_operations
+          WHERE id = ?
+            AND state = 'object_ready'
+            AND source_lease_closed_at IS NOT NULL
+            AND source_lease_handoff_until IS NOT NULL
+            AND source_lease_closed_at < source_lease_handoff_until
+            AND source_lease_closed_at < expires_at
+        )`,
+        [id],
       );
 
     try {
       await this.#db.batch([...guards.finish()]);
     } catch (error) {
-      throw await this.#diagnostics.diagnoseObjectReady(error, id, object, now);
+      throw await this.#diagnostics.diagnoseObjectReady(error, id, object);
     }
   }
 

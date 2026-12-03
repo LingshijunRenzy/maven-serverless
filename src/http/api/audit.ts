@@ -11,6 +11,7 @@ import {
   InvalidAuditCursorError,
 } from "../../application/audit";
 import type { ApplicationBindings } from "../../application/tokens";
+import { emitApiFailureDiagnostic } from "./diagnostics";
 import { apiErrorBody, requestId } from "../middleware/authenticate";
 
 type ApiContext = Context<{ Bindings: ApplicationBindings }>;
@@ -40,6 +41,15 @@ function fail(
   const id = requestId();
   context.header("Cache-Control", "no-store");
   context.header("X-Request-ID", id);
+  if (status === 503) {
+    emitApiFailureDiagnostic(
+      code === "AUTHORIZATION_UNAVAILABLE"
+        ? "authentication.storage.failure"
+        : "http.unknown.failure",
+      code,
+      id,
+    );
+  }
   return context.json(apiErrorBody(code, message, id), status);
 }
 

@@ -337,6 +337,64 @@ export class AuthorizationService {
         };
       }
 
+      return this.#authorizePrincipal(principal, request);
+    } catch {
+      return { kind: "unavailable" };
+    }
+  }
+
+  async authorizePrincipal(
+    principal: Principal,
+    request: AuthorizationRequest,
+  ): Promise<AuthorizationDecision> {
+    try {
+      const now = this.#now();
+      if (!Number.isSafeInteger(now) || now < 0) {
+        return { kind: "integrity_error" };
+      }
+
+      if (principal.kind !== "anonymous") {
+        if (
+          !/^t_[A-Za-z0-9_-]{16}$/u.test(principal.tokenId) ||
+          principal.role !== principal.kind
+        ) {
+          return { kind: "integrity_error" };
+        }
+        const token = await this.#repository.findTokenById(principal.tokenId);
+        if (token === null || token.id !== principal.tokenId) {
+          return { kind: "unauthenticated" };
+        }
+        if (
+          !LOWER_HEX_SHA256_PATTERN.test(token.secretHash) ||
+          !Number.isSafeInteger(token.expiresAt) ||
+          token.expiresAt < 0 ||
+          (token.revokedAt !== null &&
+            (!Number.isSafeInteger(token.revokedAt) || token.revokedAt < 0)) ||
+          (token.role !== "admin" && token.role !== "service")
+        ) {
+          return { kind: "integrity_error" };
+        }
+        if (token.revokedAt !== null || token.expiresAt <= now) {
+          return { kind: "unauthenticated" };
+        }
+        if (token.role !== principal.role) {
+          return { kind: "integrity_error" };
+        }
+      } else if (principal.tokenId !== null || principal.role !== null) {
+        return { kind: "integrity_error" };
+      }
+
+      return this.#authorizePrincipal(principal, request);
+    } catch {
+      return { kind: "unavailable" };
+    }
+  }
+
+  async #authorizePrincipal(
+    principal: Principal,
+    request: AuthorizationRequest,
+  ): Promise<AuthorizationDecision> {
+    try {
       const repository = await this.#repository.findRepositoryBySlug(request.repositorySlug);
       if (repository === null || repository.status !== "active") {
         return { kind: "not_found" };

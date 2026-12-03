@@ -44,7 +44,12 @@ export class D1AuthFailureStore implements AuthFailureStore {
     }
     const transactionId = `auth_rate_${crypto.randomUUID()}`;
     const statements = [
-      this.#db.prepare("DELETE FROM auth_failure_buckets WHERE expires_at <= ?").bind(input.now),
+      this.#db
+        .prepare(`
+          DELETE FROM auth_failure_buckets
+          WHERE scope = ? AND bucket = ? AND expires_at <= ?
+        `)
+        .bind(input.scope, input.bucket, input.now),
       this.#db
         .prepare(`
           INSERT INTO transaction_guards (transaction_id, name, ok)
