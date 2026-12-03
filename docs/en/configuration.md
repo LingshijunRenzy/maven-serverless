@@ -1,0 +1,87 @@
+# Configuration and resource limits
+
+[简体中文](../zh-CN/configuration.md) · [Deployment](deployment.md) · [Operations](operations.md)
+
+`src/env.ts` defines runtime validation. Missing variables do not receive runtime defaults: the template values below are explicit starting values in the Wrangler files. Missing or invalid configuration returns `503 CONFIGURATION_UNAVAILABLE` and causes scheduled runs to fail.
+
+## Bindings and secrets
+
+| Name | Type | Requirement |
+|---|---|---|
+| `DB` | D1 binding | Authentication, repository policy, published file pointers, operations, and audit |
+| `R2_ARTIFACTS` | R2 binding | Private bucket containing original artifact bytes |
+| `ASSETS` | Workers assets binding | `dist/client`; `run_worker_first=true`, `not_found_handling=none` |
+| `BOOTSTRAP_SECRET` | Worker secret | Bootstrap secret: 32–512 UTF-8 bytes, no control characters, at least 16 distinct byte values |
+
+Use separate D1 databases, R2 buckets, domains, and secrets for staging and production. Disable the R2 public development URL and public custom domains; downloads must pass through the Worker. Local `.dev.vars` is a private secrets file. `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` belong to deployment tooling, not application runtime configuration; do not put them in Wrangler vars.
+
+## All runtime variables
+
+Except enums, origins, and fixed values, numbers must be positive decimal integer strings, without zero, signs, fractions, whitespace, or leading zeroes. `APP_ORIGIN` cannot contain credentials, paths, queries, or fragments. Local origins require loopback HTTP; deployed origins require HTTPS. Replace deployment hostname placeholders.
+
+| Variable | Template value | Upper bound or format | Meaning |
+|---|---|---|---|
+| `RUNTIME_CONFIG_VERSION` | `1` | `1` | Configuration schema version |
+| `ENVIRONMENT` | `local / staging / production` | `same enum` | Runtime environment |
+| `APP_ORIGIN` | `http://127.0.0.1:8787 (local)` | `origin only` | Exact browser origin; deployment requires HTTPS |
+| `HSTS_MAX_AGE_SECONDS` | `31536000 (deployment)` | `exactly 31536000` | Required in staging/production; ignored locally |
+| `MAX_ARTIFACT_BYTES` | `67108864` | `67108864` | 64 MiB per artifact |
+| `MAX_METADATA_BYTES` | `1048576` | `1048576` | 1 MiB per exact metadata XML |
+| `SESSION_TTL_SECONDS` | `28800` | `28800` | 8 hours, also capped by token expiry |
+| `MAX_ACTIVE_SESSIONS_PER_TOKEN` | `5` | `20` | Concurrent unexpired sessions |
+| `MAX_NEW_SESSIONS_PER_TOKEN_WINDOW` | `10` | `100` | Successful session creation count |
+| `SESSION_CREATE_WINDOW_SECONDS` | `600` | `86400` | Session creation window duration |
+| `MAX_REQUEST_BODIES_PER_ISOLATE` | `8` | `32` | Bounded body readers in one isolate |
+| `MAX_METADATA_PREPROCESSING_PER_ISOLATE` | `2` | `8` | Metadata preprocessing in one isolate |
+| `REQUEST_BODY_READ_DEADLINE_MS` | `15000` | `60000` | Bounded body read deadline in milliseconds |
+| `UPLOAD_BYTES_PER_REPOSITORY_WINDOW` | `1073741824` | `1099511627776` | 1 GiB admitted bytes per repository/window |
+| `UPLOAD_BYTES_PER_TOKEN_WINDOW` | `536870912` | `1099511627776` | 512 MiB admitted bytes per token/window |
+| `UPLOAD_WRITES_PER_REPOSITORY_WINDOW` | `200` | `1000000 + GC formula` | Admitted stored-file writes per repository |
+| `UPLOAD_WRITES_PER_TOKEN_WINDOW` | `200` | `1000000 + GC formula` | Admitted stored-file writes per token |
+| `UPLOAD_BUDGET_WINDOW_SECONDS` | `3600` | `86400` | Upload budget fixed window duration |
+| `GC_SCHEDULE_SECONDS` | `300` | `86400` | Declared cron interval for capacity validation |
+| `GC_BATCH_LIMIT` | `40` | `49` | Maximum claimed GC objects per scheduled run |
+| `GC_CONCURRENCY` | `4` | `4` | Concurrent GC storage operations |
+| `GC_BACKLOG_LIMIT` | `1000` | `10000` | Outstanding upload/garbage admission threshold |
+| `CLEANUP_BATCH_LIMIT` | `50` | `100` | Maximum rows per cleanup category/run |
+
+## Upload budgets and request bodies
+
+Repository and token budgets both apply; a token's budget is shared across repositories, including administrator uploads. Upload windows align to Unix time. Stored-file writes count at admission: failed requests and identical-byte retries can still consume writes. Checksum PUTs do not create stored files and do not use this stored-file write budget.
+
+Known-length uploads reserve their declared length; unknown-length uploads reserve the request's maximum permitted size. Successful storage settles to actual bytes; failures or uncertain settlement may charge the declared length or maximum. Scheduled cleanup releases expired reservations. These limits are neither retained-storage quotas nor hard Cloudflare billing limits.
+
+`MAX_REQUEST_BODIES_PER_ISOLATE` bounds bootstrap, login, management JSON, checksum, and other bounded readers in one isolate; it is not a deployment-wide concurrency cap. Metadata has a separate preprocessing admission limit. `REQUEST_BODY_READ_DEADLINE_MS` bounds those readers and metadata preprocessing, not the total duration of a regular streaming artifact upload.
+
+## GC capacity constraint
+
+Both `UPLOAD_WRITES_*` values must be no greater than:
+
+```text
+floor(floor(UPLOAD_BUDGET_WINDOW_SECONDS / GC_SCHEDULE_SECONDS) / 2)
+  * GC_BATCH_LIMIT
+```
+
+The template gives `floor(floor(3600 / 300) / 2) * 40 = 240`, allowing the configured 200 writes. The division by two reserves rounds for storage cleanup and confirmation after quarantine. This validates configured capacity; it does not guarantee throughput. Storage errors, retries, and backlog reduce real capacity. `GC_SCHEDULE_SECONDS` does not create a cron trigger: keep it consistent with Wrangler triggers, whose template schedule is `*/5 * * * *`.
+
+`GC_BACKLOG_LIMIT` checks outstanding uploads and garbage at D1 admission; scheduled runs also diagnose excessive due backlog. Closed admission returns `429 GC_BACKLOG_LIMIT_EXCEEDED`. Reduce publishing pressure and inspect cron, D1, and R2 before increasing the limit. `CLEANUP_BATCH_LIMIT` bounds each cleanup category for sessions, rate buckets, upload budgets, and reservations; it is not a total-row cap or an artifact retention policy.
+
+## Fixed implementation limits
+
+| Item | Current limit |
+|---|---|
+| Failed authentication | 20 failures per trusted source in a 10-minute window; shared by bootstrap, login, API, and Maven authentication failures |
+| Authentication failure buckets | At most 10000; deployed source identification uses trusted `CF-Connecting-IP`, failing closed if unavailable |
+| Login / bootstrap JSON | 2048 bytes each |
+| Repository management JSON | 16384 bytes |
+| Token creation JSON | 32768 bytes |
+| Checksum PUT | 4096 bytes |
+| Tokens | Service defaults to 90 days, admin to 365; explicit expiry 1–365 days; at most 32 grants |
+| Logical paths | 1024 UTF-8 bytes total, 255 bytes per segment, at most 32 segments |
+| XML | UTF-8, at most 64 levels; DOCTYPE and ENTITY declarations rejected |
+| Upload operations and budget reservations | Default expiry 1 hour; source lease 5 minutes, renewed every 2 minutes |
+| GC | Retired-object grace 24 hours; lease 15 minutes, quarantine 5 minutes; retry backoff starts at 1 minute, caps at 1 hour, maximum 8 attempts |
+| Pagination | Repository, browse, and audit pages default to 50, maximum 100; cursors are opaque |
+| Static asset build checks | Aggregate client JS gzip 60 KiB; CSS gzip 25 KiB |
+
+Not all of these are exposed as environment variables; changing them requires corresponding code, migration, or validation updates. HTTP `429` signals rate/admission rejection, `408` (BODY_READ_TIMEOUT / BODY_TIMEOUT) a bounded body read deadline, and `413` a byte limit. Honor `Retry-After` where present.

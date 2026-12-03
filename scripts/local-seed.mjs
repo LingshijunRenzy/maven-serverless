@@ -246,7 +246,7 @@ function verifySeedResult(credentials) {
 
 try {
   loadLocalConfig();
-  runDoctor();
+  runDoctor("runtime");
   ensureBootstrapSecretFile();
   const credentials = credential();
   runLocalD1(seedSql(credentials, Date.now()));

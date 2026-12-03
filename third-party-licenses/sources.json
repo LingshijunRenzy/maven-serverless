@@ -1,0 +1,241 @@
+{
+  "schema_version": 1,
+  "files": [
+    {
+      "path": "third-party-licenses/hono/LICENSE",
+      "source": "https://github.com/honojs/hono/blob/717dc17cb80bff270ddc557614fe3c3e1b916a1f/LICENSE",
+      "revision": "717dc17cb80bff270ddc557614fe3c3e1b916a1f",
+      "sha256": "a6ab98e5c77b9070c443eaff2ff81034a6f8cc05a7524d5098eb0f24defa0115",
+      "role": "runtime dependency and reference"
+    },
+    {
+      "path": "third-party-licenses/serverless-registry/LICENSE",
+      "source": "https://github.com/cloudflare/serverless-registry/blob/a73605d6d5587286eb9cfcb910148f7d1423f218/LICENSE",
+      "revision": "a73605d6d5587286eb9cfcb910148f7d1423f218",
+      "sha256": "95bd3988beee069fa2848f648dab43cc6e0b2add2ad6bcb17360caf749802bcc",
+      "role": "architecture/protocol reference only"
+    },
+    {
+      "path": "third-party-licenses/reposilite/LICENSE",
+      "source": "https://github.com/dzikoysk/reposilite/blob/14718d44fed35ea6ac5d7d44b4295583c8521fd9/LICENSE",
+      "revision": "14718d44fed35ea6ac5d7d44b4295583c8521fd9",
+      "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+      "role": "architecture/protocol reference only"
+    },
+    {
+      "path": "third-party-licenses/zod/LICENSE",
+      "source": "npm package zod@4.6.7: LICENSE",
+      "package": "zod",
+      "version": "4.6.7",
+      "license": "MIT",
+      "repository": "https://github.com/colinhacks/zod",
+      "sha256": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8"
+    },
+    {
+      "path": "third-party-licenses/fast-xml-parser/LICENSE",
+      "source": "npm package fast-xml-parser@5.12.1: LICENSE",
+      "package": "fast-xml-parser",
+      "version": "5.12.1",
+      "license": "MIT",
+      "repository": "https://github.com/NaturalIntelligence/fast-xml-parser",
+      "sha256": "7883225d5e84a6bbb9b170c3d891b4bf6d6259cee869c86bd86381a927071745"
+    },
+    {
+      "path": "third-party-licenses/xml-naming/LICENSE",
+      "source": "npm package xml-naming@0.3.1: LICENSE",
+      "package": "xml-naming",
+      "version": "0.3.1",
+      "license": "MIT",
+      "repository": "https://github.com/NaturalIntelligence/xml-naming",
+      "sha256": "8e75fc0e776c62ccadb8178ece8d3daa9ba7601fb0a49b2dfb0ea9a7a5c0aa07"
+    },
+    {
+      "path": "third-party-licenses/strnum/LICENSE",
+      "source": "npm package strnum@2.5.1: LICENSE",
+      "package": "strnum",
+      "version": "2.5.1",
+      "license": "MIT",
+      "repository": "https://github.com/NaturalIntelligence/strnum",
+      "sha256": "2aa16be0f4fad003a352a955a43314e9d1d8deef7034060a82ac9c49f32b81e2"
+    },
+    {
+      "path": "third-party-licenses/anynum/LICENSE",
+      "source": "npm package anynum@1.0.1: LICENSE",
+      "package": "anynum",
+      "version": "1.0.1",
+      "license": "MIT",
+      "repository": "https://github.com/NaturalIntelligence/anynum",
+      "sha256": "8e75fc0e776c62ccadb8178ece8d3daa9ba7601fb0a49b2dfb0ea9a7a5c0aa07"
+    },
+    {
+      "path": "third-party-licenses/path-expression-matcher/LICENSE",
+      "source": "npm package path-expression-matcher@1.6.2: LICENSE",
+      "package": "path-expression-matcher",
+      "version": "1.6.2",
+      "license": "MIT",
+      "repository": "https://github.com/NaturalIntelligence/path-expression-matcher",
+      "sha256": "75486ea0af9309140ca6e2c401d7e67bea8f4892344e5707f6394dc5e83dfc44"
+    },
+    {
+      "path": "third-party-licenses/is-unsafe/LICENSE",
+      "source": "npm package is-unsafe@2.0.3: LICENSE",
+      "package": "is-unsafe",
+      "version": "2.0.3",
+      "license": "MIT",
+      "repository": "https://github.com/NaturalIntelligence/is-unsafe",
+      "sha256": "8e75fc0e776c62ccadb8178ece8d3daa9ba7601fb0a49b2dfb0ea9a7a5c0aa07"
+    },
+    {
+      "path": "third-party-licenses/fast-xml-builder/LICENSE",
+      "source": "npm package fast-xml-builder@1.3.2: LICENSE",
+      "package": "fast-xml-builder",
+      "version": "1.3.2",
+      "license": "MIT",
+      "repository": "https://github.com/NaturalIntelligence/fast-xml-builder",
+      "sha256": "8e75fc0e776c62ccadb8178ece8d3daa9ba7601fb0a49b2dfb0ea9a7a5c0aa07"
+    },
+    {
+      "path": "third-party-licenses/hono/LICENSE",
+      "source": "npm package hono@4.13.23: LICENSE",
+      "package": "hono",
+      "version": "4.13.23",
+      "license": "MIT",
+      "repository": "https://github.com/honojs/hono",
+      "sha256": "a6ab98e5c77b9070c443eaff2ff81034a6f8cc05a7524d5098eb0f24defa0115"
+    },
+    {
+      "path": "third-party-licenses/nodable-entities/LICENSE",
+      "source": "https://raw.githubusercontent.com/nodable/val-parsers/ac48e7ea591da372be023a481875c747535812b3/LICENSE",
+      "sha256": "750cb3fb6362804957ef52caaf9b5c824015be44d494637330d7cd8834d31d40",
+      "package": "@nodable/entities",
+      "version": "3.1.0",
+      "license": "MIT",
+      "repository": "https://github.com/nodable/val-parsers",
+      "revision": "ac48e7ea591da372be023a481875c747535812b3",
+      "revision_source": "https://registry.npmjs.org/@nodable/entities/3.1.0: gitHead"
+    },
+    {
+      "path": "third-party-licenses/gradle-wrapper/LICENSE",
+      "source": "tests/fixtures/gradle/consumer/gradle/wrapper/gradle-wrapper.jar!/META-INF/LICENSE",
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+      "version": "9.8.2",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "third-party-licenses/gradle-wrapper/MANIFEST.MF",
+      "source": "tests/fixtures/gradle/consumer/gradle/wrapper/gradle-wrapper.jar!/META-INF/MANIFEST.MF",
+      "sha256": "f34138cce44758283c81d331027818fc110803153e420eed65d0387ac301c493",
+      "version": "9.8.2"
+    },
+    {
+      "path": "third-party-licenses/gradle-wrapper/gradlew-COPYRIGHT.txt",
+      "source": "tests/fixtures/gradle/consumer/gradlew",
+      "sha256": "5bd600a6d1c894e0edbc54448a4ea9552f30eff22e81d24fe409ad76152f983a",
+      "version": "9.8.2",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "third-party-licenses/gradle-wrapper/gradlew.bat-COPYRIGHT.txt",
+      "source": "tests/fixtures/gradle/consumer/gradlew.bat",
+      "sha256": "78cc40ef1e683eed7d1e01927ce890e4c60c1f6e468b6e7f95b9f6b5c97c67a1",
+      "version": "9.8.2",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "third-party-licenses/gradle-wrapper/GradleWrapperMain-COPYRIGHT.txt",
+      "source": "https://raw.githubusercontent.com/gradle/gradle/v9.8.2/platforms/core-runtime/wrapper-main/src/main/java/org/gradle/wrapper/GradleWrapperMain.java",
+      "sha256": "9912a1839848700bc9aad9efb0756597f796e5b5f75ab5fd050d661b155f6fa0",
+      "version": "9.8.2",
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "third-party-licenses/gradle-wrapper/distribution/LICENSE",
+      "source": "gradle-9.8.2-bin.zip!/gradle-9.8.2/LICENSE",
+      "sha256": "f4cff4b801084da2f1df33afead47f475910b441feea6a5183097e8deb97f0fa",
+      "version": "9.8.2",
+      "role": "Gradle distribution legal texts; full distribution is not bundled with the template."
+    },
+    {
+      "path": "third-party-licenses/gradle-wrapper/distribution/NOTICE",
+      "source": "gradle-9.8.2-bin.zip!/gradle-9.8.2/NOTICE",
+      "sha256": "c2de5fd9adc7ccc4e1382a0e1f38ec6e14f8ca6e28d3c20289fe80353b019aa1",
+      "version": "9.8.2",
+      "role": "Gradle distribution legal texts; full distribution is not bundled with the template."
+    }
+  ],
+  "gradle_wrapper": {
+    "version": "9.8.2",
+    "upstream": "https://github.com/gradle/gradle",
+    "wrapper_sha256": "3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98",
+    "official_wrapper_checksum_url": "https://services.gradle.org/distributions/gradle-9.8.2-wrapper.jar.sha256",
+    "distribution_url": "https://services.gradle.org/distributions/gradle-9.8.2-bin.zip",
+    "configured_distribution_sha256": "21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607",
+    "official_distribution_checksum_url": "https://services.gradle.org/distributions/gradle-9.8.2-bin.zip.sha256",
+    "bundled_files": [
+      {
+        "path": "tests/fixtures/gradle/auth-probe/gradlew",
+        "sha256": "a5a5c199ba02189ae8c46a334223371a20599d9c298ef65e7540ede4a3f72d59"
+      },
+      {
+        "path": "tests/fixtures/gradle/auth-probe/gradlew.bat",
+        "sha256": "f17917f8dbe61182b149273ee78090fec1197442c3f38276af907bfa5190db16"
+      },
+      {
+        "path": "tests/fixtures/gradle/auth-probe/gradle/wrapper/gradle-wrapper.jar",
+        "sha256": "3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98"
+      },
+      {
+        "path": "tests/fixtures/gradle/auth-probe/gradle/wrapper/gradle-wrapper.properties",
+        "sha256": "62779c1edca4389b50577428c5cab724a2ddd3ea4cac0685ce48bab709cce6c6"
+      },
+      {
+        "path": "tests/fixtures/gradle/bom/gradlew",
+        "sha256": "a5a5c199ba02189ae8c46a334223371a20599d9c298ef65e7540ede4a3f72d59"
+      },
+      {
+        "path": "tests/fixtures/gradle/bom/gradlew.bat",
+        "sha256": "f17917f8dbe61182b149273ee78090fec1197442c3f38276af907bfa5190db16"
+      },
+      {
+        "path": "tests/fixtures/gradle/bom/gradle/wrapper/gradle-wrapper.jar",
+        "sha256": "3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98"
+      },
+      {
+        "path": "tests/fixtures/gradle/bom/gradle/wrapper/gradle-wrapper.properties",
+        "sha256": "62779c1edca4389b50577428c5cab724a2ddd3ea4cac0685ce48bab709cce6c6"
+      },
+      {
+        "path": "tests/fixtures/gradle/consumer/gradlew",
+        "sha256": "a5a5c199ba02189ae8c46a334223371a20599d9c298ef65e7540ede4a3f72d59"
+      },
+      {
+        "path": "tests/fixtures/gradle/consumer/gradlew.bat",
+        "sha256": "f17917f8dbe61182b149273ee78090fec1197442c3f38276af907bfa5190db16"
+      },
+      {
+        "path": "tests/fixtures/gradle/consumer/gradle/wrapper/gradle-wrapper.jar",
+        "sha256": "3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98"
+      },
+      {
+        "path": "tests/fixtures/gradle/consumer/gradle/wrapper/gradle-wrapper.properties",
+        "sha256": "62779c1edca4389b50577428c5cab724a2ddd3ea4cac0685ce48bab709cce6c6"
+      },
+      {
+        "path": "tests/fixtures/gradle/publisher/gradlew",
+        "sha256": "a5a5c199ba02189ae8c46a334223371a20599d9c298ef65e7540ede4a3f72d59"
+      },
+      {
+        "path": "tests/fixtures/gradle/publisher/gradlew.bat",
+        "sha256": "f17917f8dbe61182b149273ee78090fec1197442c3f38276af907bfa5190db16"
+      },
+      {
+        "path": "tests/fixtures/gradle/publisher/gradle/wrapper/gradle-wrapper.jar",
+        "sha256": "3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98"
+      },
+      {
+        "path": "tests/fixtures/gradle/publisher/gradle/wrapper/gradle-wrapper.properties",
+        "sha256": "62779c1edca4389b50577428c5cab724a2ddd3ea4cac0685ce48bab709cce6c6"
+      }
+    ]
+  }
+}

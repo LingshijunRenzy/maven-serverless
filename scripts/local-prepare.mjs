@@ -7,7 +7,7 @@ import {
 
 try {
   loadLocalConfig();
-  runDoctor();
+  runDoctor("runtime");
   ensureBootstrapSecretFile();
   runLocalMigration();
   console.log(JSON.stringify({ status: "prepared", persistence: ".state/dev" }));

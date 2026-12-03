@@ -1,0 +1,62 @@
+name: Full validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      load:
+        description: Also run the resource and load suite
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validation-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CI: "true"
+  NO_COLOR: "1"
+  TZ: UTC
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  integration:
+    if: ${{ github.repository != 'LingshijunRenzy/maven-serverless' && !github.event.repository.is_template }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.32.1
+          run_install: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install the pinned Maven client
+        env:
+          MAVEN_ARCHIVE_SHA512: 908b1501bfb420bf7c8affb855534a9c407fd6099367bfb9f2f2dcb8e9799102bffb84518cde74c679bd76870247c6528683abdd620581bffa90f95d92d175aa
+        run: |
+          maven_archive_path="$RUNNER_TEMP/apache-maven-3.10.0-bin.tar.gz"
+          curl --fail --location --retry 3 --silent --show-error \
+            https://archive.apache.org/dist/maven/maven-3/3.10.0/binaries/apache-maven-3.10.0-bin.tar.gz \
+            --output "$maven_archive_path"
+          printf '%s  %s\n' "$MAVEN_ARCHIVE_SHA512" "$maven_archive_path" | sha512sum --check -
+          tar --extract --gzip --file "$maven_archive_path" --directory "$RUNNER_TEMP"
+          printf '%s\n' "$RUNNER_TEMP/apache-maven-3.10.0/bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm template:check
+      - run: pnpm validate:deploy
+      - run: pnpm test:all
+      - if: ${{ inputs.load }}
+        run: pnpm test:load

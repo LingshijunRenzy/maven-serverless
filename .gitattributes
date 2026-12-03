@@ -1,0 +1,2 @@
+# Preserve upstream legal texts and JAR/Windows headers byte for byte.
+third-party-licenses/** -text whitespace=cr-at-eol,-blank-at-eof

@@ -1,0 +1,25 @@
+name: Bug report
+description: Report a reproducible problem with the template or application
+body:
+  - type: markdown
+    attributes:
+      value: Use the security reporting process in SECURITY.md for vulnerabilities. Remove tokens, cookies, account credentials and private artifact contents from reports.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include expected behavior and the smallest reproduction.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Project revision, Node/pnpm versions, local or Cloudflare, and Maven/Gradle versions if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs
+      render: text

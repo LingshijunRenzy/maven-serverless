@@ -177,8 +177,57 @@ export function randomBootstrapSecret() {
   return randomBytes(32).toString("base64url");
 }
 
-export function runDoctor() {
-  run("node", ["scripts/doctor.mjs"]);
+export function runDoctor(scope = "full") {
+  if (scope === "full") {
+    run("node", ["scripts/doctor.mjs"]);
+    return;
+  }
+  if (scope !== "runtime") {
+    throw new Error("Doctor scope must be runtime or full");
+  }
+
+  const packageJson = JSON.parse(readFileSync(resolve(repositoryRoot, "package.json"), "utf8"));
+  const pinnedNodeVersion = readFileSync(resolve(repositoryRoot, ".node-version"), "utf8").trim();
+  const expected = {
+    node: `v${pinnedNodeVersion}`,
+    pnpm: "10.32.1",
+    wrangler: packageJson.devDependencies?.wrangler,
+  };
+  const actual = {
+    node: process.version,
+    pnpm: run("pnpm", ["--version"], { capture: true }).trim(),
+    wrangler: run("pnpm", ["exec", "wrangler", "--version"], { capture: true })
+      .split(/\r?\n/u)
+      .map((line) => line.trim())
+      .find((line) => /^[0-9]+\.[0-9]+\.[0-9]+$/u.test(line)),
+  };
+  const failures = [];
+  if (packageJson.engines?.node !== pinnedNodeVersion) {
+    failures.push(".node-version and package.json engines.node do not match");
+  }
+  if (
+    packageJson.engines?.pnpm !== expected.pnpm ||
+    packageJson.packageManager?.split("+", 1)[0] !== `pnpm@${expected.pnpm}`
+  ) {
+    failures.push("packageManager and engines.pnpm must match pnpm 10.32.1");
+  }
+  if (
+    typeof expected.wrangler !== "string" ||
+    !/^[0-9]+\.[0-9]+\.[0-9]+$/u.test(expected.wrangler)
+  ) {
+    failures.push("Wrangler must be pinned to an exact version in devDependencies");
+  }
+  for (const name of ["node", "pnpm", "wrangler"]) {
+    if (actual[name] !== expected[name]) {
+      failures.push(`${name} ${actual[name] ?? "<missing>"}; expected ${expected[name]}`);
+    }
+  }
+  if (failures.length > 0) {
+    throw new Error(failures.join("\n"));
+  }
+  console.log(
+    JSON.stringify({ scope, actual, expected, packageManager: packageJson.packageManager }),
+  );
 }
 
 export function run(command, args, options = {}) {

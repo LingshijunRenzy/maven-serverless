@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest an improvement to the template or Maven repository
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: Explain the user problem and desired behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal and compatibility
+      description: Describe the change and any Maven, permission, or storage compatibility considerations.

@@ -1,6 +1,8 @@
 {
   "name": "maven-serverless",
   "version": "0.1.0",
+  "description": "A Maven repository template for Cloudflare Workers, R2 and D1.",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.32.1+sha512.a706938f0e89ac1456b6563eab4edf1d1faf3368d1191fc5c59790e96dc918e4456ab2e67d613de1043d2e8c81f87303e6b40d4ffeca9df15ef1ad567348f2be",
@@ -14,6 +16,9 @@
     }
   },
   "scripts": {
+    "template:configure": "node scripts/template-configure.mjs",
+    "template:check": "node scripts/check-template.mjs",
+    "manifest:update": "node scripts/update-behavior-manifest.mjs",
     "build:web": "vite build --config vite.config.ts",
     "build:worker": "pnpm build:web && wrangler deploy --dry-run --outdir dist/worker --config wrangler.local.jsonc --metafile",
     "build": "pnpm build:worker",

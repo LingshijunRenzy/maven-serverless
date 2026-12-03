@@ -1,0 +1,87 @@
+# 配置与资源限额
+
+[English](../en/configuration.md) · [部署](deployment.md) · [运维](operations.md)
+
+配置校验以 `src/env.ts` 为准。运行时不会为缺失的变量填入默认值；下表“模板值”是 Wrangler 配置显式提供的起始值。缺失或无效配置使请求返回 `503 CONFIGURATION_UNAVAILABLE`，定时任务也会失败。
+
+## 绑定与秘密
+
+| 名称 | 类型 | 要求 |
+|---|---|---|
+| `DB` | D1 binding | 保存鉴权、仓库策略、文件发布指针、操作记录与审计 |
+| `R2_ARTIFACTS` | R2 binding | 私有桶，保存制品原始字节 |
+| `ASSETS` | Workers assets binding | `dist/client`；`run_worker_first=true`、`not_found_handling=none` |
+| `BOOTSTRAP_SECRET` | Worker secret | 初始化秘密；UTF-8 字节长 32–512，无控制字符，至少 16 种不同字节 |
+
+staging 和 production 必须使用各自独立的 D1、R2、域名和秘密。关闭 R2 的公开开发 URL 和公开自定义域名，不能让下载绕过 Worker。本地 `.dev.vars` 是私有秘密文件。`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` 属于部署工具环境，不是应用运行时变量；不要把它们放入 Wrangler vars。
+
+## 全部运行时变量
+
+除枚举、Origin 和固定值外，数值必须是正十进制整数字符串；不允许 0、负数、小数、空白或前导零。`APP_ORIGIN` 不能有凭据、路径、query 或 fragment；本地必须是回环 HTTP，部署必须是 HTTPS。部署配置中的域名占位符需要替换。
+
+| 变量 | 模板值 | 上限或格式 | 含义 |
+|---|---|---|---|
+| `RUNTIME_CONFIG_VERSION` | `1` | `1` | 配置格式版本 |
+| `ENVIRONMENT` | `local / staging / production` | `同左枚举` | 运行环境 |
+| `APP_ORIGIN` | `http://127.0.0.1:8787 （本地）` | `仅 origin` | 精确浏览器 Origin；部署环境要求 HTTPS |
+| `HSTS_MAX_AGE_SECONDS` | `31536000 （部署环境）` | `必须为 31536000` | staging/production 必填，本地忽略 |
+| `MAX_ARTIFACT_BYTES` | `67108864` | `67108864` | 每个制品 64 MiB |
+| `MAX_METADATA_BYTES` | `1048576` | `1048576` | 每个精确元数据 XML 1 MiB |
+| `SESSION_TTL_SECONDS` | `28800` | `28800` | 8 小时，且不能超过令牌到期时间 |
+| `MAX_ACTIVE_SESSIONS_PER_TOKEN` | `5` | `20` | 同令牌未到期会话数 |
+| `MAX_NEW_SESSIONS_PER_TOKEN_WINDOW` | `10` | `100` | 窗口内成功创建会话数 |
+| `SESSION_CREATE_WINDOW_SECONDS` | `600` | `86400` | 会话创建窗口秒数 |
+| `MAX_REQUEST_BODIES_PER_ISOLATE` | `8` | `32` | 单 isolate 中受限请求体读取并发 |
+| `MAX_METADATA_PREPROCESSING_PER_ISOLATE` | `2` | `8` | 单 isolate 中元数据预处理并发 |
+| `REQUEST_BODY_READ_DEADLINE_MS` | `15000` | `60000` | 受限请求体读取截止时间，毫秒 |
+| `UPLOAD_BYTES_PER_REPOSITORY_WINDOW` | `1073741824` | `1099511627776` | 每仓库每窗口准入字节 1 GiB |
+| `UPLOAD_BYTES_PER_TOKEN_WINDOW` | `536870912` | `1099511627776` | 每令牌每窗口准入字节 512 MiB |
+| `UPLOAD_WRITES_PER_REPOSITORY_WINDOW` | `200` | `1000000 及 GC 公式` | 每仓库存储文件写入准入次数 |
+| `UPLOAD_WRITES_PER_TOKEN_WINDOW` | `200` | `1000000 及 GC 公式` | 每令牌存储文件写入准入次数 |
+| `UPLOAD_BUDGET_WINDOW_SECONDS` | `3600` | `86400` | 上传额度固定窗口秒数 |
+| `GC_SCHEDULE_SECONDS` | `300` | `86400` | 容量校验使用的声明 cron 间隔 |
+| `GC_BATCH_LIMIT` | `40` | `49` | 每次定时运行最大 GC 对象认领数 |
+| `GC_CONCURRENCY` | `4` | `4` | GC 存储操作并发 |
+| `GC_BACKLOG_LIMIT` | `1000` | `10000` | 待处理上传与垃圾准入阈值 |
+| `CLEANUP_BATCH_LIMIT` | `50` | `100` | 每次各清理类别的最大行数 |
+
+## 上传额度与请求体
+
+仓库额度与令牌额度同时检查；令牌额度跨仓库共享，管理员上传也受额度约束。上传窗口按 Unix 时间对齐。存储文件写入在准入时计数，失败请求和相同字节重传仍可能消耗次数；校验和 PUT 不创建存储文件，也不走这类写入额度。
+
+已知长度的上传按长度预留字节；未知长度按该请求最大允许大小预留。成功后按实际大小结算；失败或结算不确定时可能按声明长度或最大值计费。超期预留由定时清理回收。额度不是保留存储容量，也不是 Cloudflare 账单硬上限。
+
+`MAX_REQUEST_BODIES_PER_ISOLATE` 限制 bootstrap、登录、管理 JSON、校验和等受限读取；它不是整个部署的并发上限。元数据另受预处理并发限制。`REQUEST_BODY_READ_DEADLINE_MS` 用于受限读取和元数据预处理，不是普通流式制品上传的整体超时。
+
+## GC 容量约束
+
+两项 `UPLOAD_WRITES_*` 都必须不超过：
+
+```text
+floor(floor(UPLOAD_BUDGET_WINDOW_SECONDS / GC_SCHEDULE_SECONDS) / 2)
+  * GC_BATCH_LIMIT
+```
+
+默认是 `floor(floor(3600 / 300) / 2) * 40 = 240`，因此默认 200 次有效。分母 2 为存储清理与隔离后最终确认预留两轮。该约束只是配置容量检查，不保证吞吐；存储错误、重试和积压会降低实际能力。`GC_SCHEDULE_SECONDS` 不创建 cron，必须与 Wrangler triggers 的实际间隔匹配；默认 `*/5 * * * *`。
+
+`GC_BACKLOG_LIMIT` 在 D1 准入阶段检查待处理上传与垃圾数量，并在定时任务发现到期积压超限时输出诊断。准入关闭返回 `429 GC_BACKLOG_LIMIT_EXCEEDED`；降低发布压力并检查 cron、D1 与 R2，而不是只提高阈值。`CLEANUP_BATCH_LIMIT` 分类别限制会话、速率桶、上传额度与预留清理，不限制总共只清理这么多行，也不代表制品保留策略。
+
+## 固定实现限制
+
+| 项目 | 当前限制 |
+|---|---|
+| 失败认证 | 同一可信来源 10 分钟窗口最多 20 次；共享 bootstrap、登录、API 与 Maven 认证失败计数 |
+| 失败认证桶 | 最多 10000 个；生产来源依赖可信 `CF-Connecting-IP`，不可用时拒绝继续认证限流 |
+| 登录 / bootstrap JSON | 各 2048 字节 |
+| 仓库管理 JSON | 16384 字节 |
+| 令牌创建 JSON | 32768 字节 |
+| 校验和 PUT | 4096 字节 |
+| 令牌 | service 默认 90 天，admin 默认 365 天；指定期限 1–365 天；最多 32 条授权 |
+| 逻辑路径 | 总长 1024 UTF-8 字节，单段 255 字节，最多 32 段 |
+| XML | UTF-8，嵌套深度最多 64；拒绝 DOCTYPE 和 ENTITY 声明 |
+| 上传操作与额度预留 | 默认 1 小时到期；源租约 5 分钟，每 2 分钟续租 |
+| GC | 退役对象宽限 24 小时；租约 15 分钟，隔离 5 分钟；退避基数 1 分钟、上限 1 小时，最多 8 次尝试 |
+| 分页 | 仓库、浏览、审计默认 50，最多 100；游标不可自行构造 |
+| 静态资源构建检查 | 客户端 JS gzip 总量 60 KiB，CSS gzip 总量 25 KiB |
+
+这些值未全部暴露为环境变量，修改需要代码、迁移或验证同步调整。HTTP `429` 表示准入或限流拒绝，`408`（BODY_READ_TIMEOUT / BODY_TIMEOUT）表示受限请求体读取到期，`413` 表示超过大小限制；存在 `Retry-After` 时按其重试。
