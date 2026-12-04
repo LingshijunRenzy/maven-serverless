@@ -48,6 +48,7 @@
     "db:migrate:local": "wrangler d1 migrations apply maven-local --local --config wrangler.local.jsonc --persist-to .state/dev",
     "local:prepare": "node scripts/local-prepare.mjs",
     "local:seed": "node scripts/local-seed.mjs",
+    "local:artifacts": "node scripts/local-artifacts.mjs",
     "check": "pnpm build && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:unit && pnpm test:workers",
     "doctor": "node scripts/doctor.mjs"
   },

@@ -33,9 +33,11 @@ pnpm install --frozen-lockfile
 pnpm local:prepare
 pnpm local:seed
 pnpm dev
+# Worker 启动后，在另一个终端执行：
+pnpm local:artifacts
 ```
 
-`local:prepare` 检查 Node.js、pnpm 和 Wrangler，生成或保留 `.dev.vars`，并应用本地 D1 迁移；`local:seed` 检查同样的运行时工具，创建样例仓库和 token 凭据，保留已有的有效凭据；`dev` 构建网页资源，在 <http://127.0.0.1:8787> 启动本地 Worker。
+`local:prepare` 检查 Node.js、pnpm 和 Wrangler，生成或保留 `.dev.vars`，并应用本地 D1 迁移；`local:seed` 检查同样的运行时工具，创建样例仓库和 token 凭据，保留已有的有效凭据；Worker 启动后执行 `pnpm local:artifacts`，可幂等添加用于前端测试的公开与私有 Maven artifact；`dev` 构建网页资源，在 <http://127.0.0.1:8787> 启动本地 Worker。
 
 | 本地文件 | 用途 |
 | --- | --- |

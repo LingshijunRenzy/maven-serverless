@@ -29,9 +29,11 @@ pnpm install --frozen-lockfile
 pnpm local:prepare
 pnpm local:seed
 pnpm dev
+# Worker 启动后，在另一个终端执行：
+pnpm local:artifacts
 ```
 
-打开 <http://127.0.0.1:8787>，在 `/login` 使用 `.state/local-fixtures/credentials.json` 中的 `tokens.admin.tokenId` 和 `tokens.admin.secret` 登录。本地样例包含公开、私有、停用仓库及具有不同权限的 service token。
+打开 <http://127.0.0.1:8787>，在 `/login` 使用 `.state/local-fixtures/credentials.json` 中的 `tokens.admin.tokenId` 和 `tokens.admin.secret` 登录。本地样例包含公开、私有、停用仓库及具有不同权限的 service token。本地 Worker 运行时执行 `local:artifacts`，可幂等添加用于前端测试的公开与私有 Maven artifact。
 
 本地准备使用 `wrangler.local.jsonc`，数据保存在 `.state/dev`，本地初始化密钥保存在 `.dev.vars`。这些文件应保持私有，云环境需要重新创建凭据。
 

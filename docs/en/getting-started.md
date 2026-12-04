@@ -33,9 +33,11 @@ Run from the repository root:
 pnpm local:prepare
 pnpm local:seed
 pnpm dev
+# In another terminal after the Worker is ready:
+pnpm local:artifacts
 ```
 
-`local:prepare` checks Node.js, pnpm, and Wrangler, generates or preserves `.dev.vars`, and applies local D1 migrations. `local:seed` checks the same runtime tools and creates sample repositories and token credentials, preserving existing valid credentials. `dev` builds the web assets and starts the local Worker at <http://127.0.0.1:8787>.
+`local:prepare` checks Node.js, pnpm, and Wrangler, generates or preserves `.dev.vars`, and applies local D1 migrations. `local:seed` checks the same runtime tools and creates sample repositories and token credentials, preserving existing valid credentials. After starting the Worker, `pnpm local:artifacts` adds idempotent public and private Maven artifacts for frontend testing. `dev` builds the web assets and starts the local Worker at <http://127.0.0.1:8787>.
 
 | Local file | Purpose |
 | --- | --- |
