@@ -141,8 +141,9 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(mainHtml).not.toContain("section-heading");
     expect(mainHtml).toContain("data-code-tabs");
     expect(mainHtml).toContain('data-code-tab="maven"');
-    expect(mainHtml).toContain('data-code-tab="gradle"');
-    expect(mainHtml).toContain('id="home-maven-import"');
+    expect(mainHtml).toContain('data-code-tab="groovy"');
+    expect(mainHtml).toContain('data-code-tab="kotlin"');
+    expect(mainHtml).toContain('id="maven-import-code"');
     expect(mainHtml).not.toContain('href="/upload"');
     expect(mainHtml.indexOf('class="site-identity"')).toBeLessThan(
       mainHtml.indexOf('class="workspace-navigation"'),
@@ -188,11 +189,19 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(fileHtml).toContain("&lt;version&gt;1.0-SNAPSHOT&lt;/version&gt;");
     expect(fileHtml).not.toContain("MAVEN_REPO_TOKEN_ID");
     expect(fileHtml).not.toContain("MAVEN_REPO_SECRET");
-    const repositorySnippet = /<code id="maven-repository">([\s\S]*?)<\/code>/u.exec(fileHtml)?.[1];
+    expect(fileHtml).toContain('class="home-workspace file-workspace"');
+    expect(fileHtml).toContain('class="repository-directory details-panel"');
+    expect(fileHtml).toContain('<dl class="detail-list">');
+    expect(fileHtml).toContain('<span aria-current="page">demo-1.0-SNAPSHOT.jar</span>');
+    const repositorySnippet = /<code id="maven-import-code">([\s\S]*?)<\/code>/u.exec(
+      fileHtml,
+    )?.[1];
     expect(repositorySnippet).toBeDefined();
     expect(repositorySnippet).not.toContain("&lt;servers&gt;");
-    expect(fileHtml).not.toContain('id="maven-credentials"');
-    expect(fileHtml).toContain('id="gradle-repository"');
+    expect(fileHtml).not.toContain('id="maven-settings-code"');
+    expect(fileHtml).toContain('id="groovy-import-code"');
+    expect(fileHtml).toContain('id="kotlin-import-code"');
+    expect(fileHtml).not.toContain("BasicAuthentication");
     expect(fileHtml).not.toContain(fixture.token.secret);
 
     const scripts = [...fileHtml.matchAll(/<script[^>]+src="([^"]+)"/gu)]
@@ -272,8 +281,7 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     );
     expect(classifier.status).toBe(200);
     const classifierHtml = await classifier.text();
-    expect(classifierHtml).toContain("Coordinate could not be inferred safely");
-    expect(classifierHtml).not.toContain("&lt;dependency&gt;");
+    expect(classifierHtml).toContain("dependency coordinate could not be inferred safely");
 
     const allowedFile = await requestUrl(
       app,
@@ -282,7 +290,7 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     );
     expect(allowedFile.status).toBe(200);
     const allowedFileHtml = await allowedFile.text();
-    expect(allowedFileHtml).toContain('id="maven-credentials"');
+    expect(allowedFileHtml).toContain('id="maven-settings-code"');
     expect(allowedFileHtml).toContain("MAVEN_REPO_TOKEN_ID");
     expect(allowedFileHtml).toContain("MAVEN_REPO_SECRET");
     expect(allowedFileHtml).toContain("BasicAuthentication");

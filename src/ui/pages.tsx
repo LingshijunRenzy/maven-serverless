@@ -1,4 +1,4 @@
-import { FileText, Folder, LibraryBig } from "lucide";
+import { ClipboardCopy, FileText, Folder, LibraryBig } from "lucide";
 import type { VisibleFileInfo } from "../application/browse";
 import type { RepositoryRecord } from "../application/repositories";
 import { classifyMavenPath } from "../domain/maven-path";
@@ -34,8 +34,6 @@ export function HomePage({
 }: RepositoryPageOptions) {
   const primaryRepository = selectedDirectory?.repository ?? repositories.at(0) ?? null;
   const dependency = selectedDirectory === null ? null : directoryDependency(selectedDirectory);
-  const mavenImport = mavenImportSnippet(primaryRepository, appOrigin, dependency);
-  const gradleImport = gradleImportSnippet(primaryRepository, appOrigin, dependency);
   return (
     <Page
       title={
@@ -56,111 +54,45 @@ export function HomePage({
                 Repositories
               </h2>
               {selectedDirectory === null ? (
-                <>
-                  {repositories.length === 0 ? (
-                    <div class="empty-state compact" role="status">
-                      <h3>No repositories are visible</h3>
-                      <p>
-                        Ask an administrator for access, or create a repository after signing in.
-                      </p>
-                    </div>
-                  ) : (
-                    <ul class="repository-list">
-                      {repositories.map((repository) => (
-                        <li>
-                          <a
-                            class="repository-link"
-                            href={`/browse/${repository.slug}/`}
-                            data-content-navigation
-                          >
-                            <span class="repository-icon">
-                              <LucideIcon icon={LibraryBig} />
-                            </span>
-                            <span class="repository-copy">
-                              <strong>{repository.displayName}</strong>
-                              <span class="muted">{repository.slug}</span>
-                            </span>
-                            <span class="badge">{repository.visibility}</span>
-                            <span class="chevron" aria-hidden="true">
-                              ›
-                            </span>
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <p class="repository-hint">
-                    Select a repository to browse its artifact tree without leaving this page.
-                  </p>
-                </>
+                repositories.length === 0 ? (
+                  <div class="empty-state compact" role="status">
+                    <h3>No repositories are visible</h3>
+                    <p>Ask an administrator for access, or create a repository after signing in.</p>
+                  </div>
+                ) : (
+                  <ul class="repository-list">
+                    {repositories.map((repository) => (
+                      <li>
+                        <a
+                          class="repository-link"
+                          href={`/browse/${repository.slug}/`}
+                          data-content-navigation
+                        >
+                          <span class="repository-icon">
+                            <LucideIcon icon={LibraryBig} />
+                          </span>
+                          <span class="repository-copy">
+                            <strong>{repository.displayName}</strong>
+                            <span class="muted">{repository.slug}</span>
+                          </span>
+                          <span class="badge">{repository.visibility}</span>
+                          <span class="chevron" aria-hidden="true">
+                            ›
+                          </span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )
               ) : (
                 <RepositoryDirectory selection={selectedDirectory} />
               )}
             </section>
-            <aside class="panel quickstart-panel" aria-labelledby="quickstart-heading">
-              <h2 id="quickstart-heading">Import dependencies</h2>
-              <p class="muted">
-                {primaryRepository === null
-                  ? "Choose a repository, then replace the example coordinates with an artifact from the browser."
-                  : `Use ${primaryRepository.displayName} from Maven or Gradle, then replace the example coordinate with an artifact from the browser.`}
-              </p>
-              <div class="code-tabs" data-code-tabs>
-                <div class="code-tab-list" role="tablist" aria-label="Build tool">
-                  <button
-                    class="code-tab"
-                    type="button"
-                    role="tab"
-                    id="maven-import-tab"
-                    aria-controls="maven-import-panel"
-                    aria-selected="true"
-                    data-code-tab="maven"
-                  >
-                    Maven
-                  </button>
-                  <button
-                    class="code-tab"
-                    type="button"
-                    role="tab"
-                    id="gradle-import-tab"
-                    aria-controls="gradle-import-panel"
-                    aria-selected="false"
-                    tabindex={-1}
-                    data-code-tab="gradle"
-                  >
-                    Gradle
-                  </button>
-                </div>
-                <section
-                  id="maven-import-panel"
-                  role="tabpanel"
-                  aria-labelledby="maven-import-tab"
-                  data-code-panel="maven"
-                >
-                  <CopyBlock
-                    id="home-maven-import"
-                    label="settings.xml + dependency"
-                    value={mavenImport}
-                  />
-                </section>
-                <section
-                  id="gradle-import-panel"
-                  role="tabpanel"
-                  aria-labelledby="gradle-import-tab"
-                  data-code-panel="gradle"
-                  hidden
-                >
-                  <CopyBlock
-                    id="home-gradle-import"
-                    label="build.gradle.kts"
-                    value={gradleImport}
-                  />
-                </section>
-              </div>
-              <p class="quickstart-note">
-                Private repositories use your scoped token ID and secret. Open a JAR or POM to copy
-                the matching <code>&lt;dependency&gt;</code> block.
-              </p>
-            </aside>
+            <ImportCard
+              repository={primaryRepository}
+              appOrigin={appOrigin}
+              dependency={dependency}
+            />
           </div>
           {selectedDirectory === null && nextCursor !== null ? (
             <nav aria-label="Repository pages" class="pagination">
@@ -176,6 +108,118 @@ export function HomePage({
         </div>
       </section>
     </Page>
+  );
+}
+
+function ImportCard({
+  repository,
+  appOrigin,
+  dependency,
+}: {
+  readonly repository: RepositoryRecord | null;
+  readonly appOrigin: string;
+  readonly dependency: ImportCoordinate | null;
+}) {
+  return (
+    <aside class="panel quickstart-panel" aria-labelledby="quickstart-heading">
+      <h2 id="quickstart-heading">Import dependencies</h2>
+      <p class="muted">
+        {repository === null
+          ? "Choose a repository, then replace the example coordinates with an artifact from the browser."
+          : dependency === null
+            ? `Use ${repository.displayName} from Maven or Gradle. Open a standard artifact to fill in its exact coordinate.`
+            : `Use the selected ${dependency.groupId}:${dependency.artifactId}:${dependency.version} artifact from Maven or Gradle.`}
+      </p>
+      <div class="code-tabs" data-code-tabs>
+        <div class="code-tab-list" role="tablist" aria-label="Build tool">
+          <button
+            class="code-tab"
+            type="button"
+            role="tab"
+            id="maven-import-tab"
+            aria-controls="maven-import-panel"
+            aria-selected="true"
+            data-code-tab="maven"
+          >
+            Maven
+          </button>
+          <button
+            class="code-tab"
+            type="button"
+            role="tab"
+            id="groovy-import-tab"
+            aria-controls="groovy-import-panel"
+            aria-selected="false"
+            tabindex={-1}
+            data-code-tab="groovy"
+          >
+            Gradle Groovy
+          </button>
+          <button
+            class="code-tab"
+            type="button"
+            role="tab"
+            id="kotlin-import-tab"
+            aria-controls="kotlin-import-panel"
+            aria-selected="false"
+            tabindex={-1}
+            data-code-tab="kotlin"
+          >
+            Gradle Kotlin
+          </button>
+        </div>
+        <section
+          id="maven-import-panel"
+          role="tabpanel"
+          aria-labelledby="maven-import-tab"
+          data-code-panel="maven"
+        >
+          <CopyBlock
+            id="maven-import-code"
+            label="pom.xml"
+            value={mavenImportSnippet(repository, appOrigin, dependency)}
+          />
+          {repository?.visibility === "private" ? (
+            <CopyBlock
+              id="maven-settings-code"
+              label="settings.xml"
+              value={mavenSettingsSnippet(repository)}
+            />
+          ) : null}
+        </section>
+        <section
+          id="groovy-import-panel"
+          role="tabpanel"
+          aria-labelledby="groovy-import-tab"
+          data-code-panel="groovy"
+          hidden
+        >
+          <CopyBlock
+            id="groovy-import-code"
+            label="build.gradle"
+            value={gradleGroovyImportSnippet(repository, appOrigin, dependency)}
+          />
+        </section>
+        <section
+          id="kotlin-import-panel"
+          role="tabpanel"
+          aria-labelledby="kotlin-import-tab"
+          data-code-panel="kotlin"
+          hidden
+        >
+          <CopyBlock
+            id="kotlin-import-code"
+            label="build.gradle.kts"
+            value={gradleKotlinImportSnippet(repository, appOrigin, dependency)}
+          />
+        </section>
+      </div>
+      <p class="quickstart-note">
+        {repository?.visibility === "private"
+          ? "Credentials are included because this repository is private."
+          : "No credentials are required because this repository is public."}
+      </p>
+    </aside>
   );
 }
 
@@ -295,14 +339,22 @@ function breadcrumbs(slug: string, path: CanonicalPath): readonly Breadcrumb[] {
   ];
 }
 
-function Breadcrumbs({ slug, path }: { readonly slug: string; readonly path: CanonicalPath }) {
+function Breadcrumbs({
+  slug,
+  path,
+  currentLabel,
+}: {
+  readonly slug: string;
+  readonly path: CanonicalPath;
+  readonly currentLabel?: string;
+}) {
   const items = breadcrumbs(slug, path);
   return (
     <nav aria-label="Breadcrumb" class="breadcrumbs">
       <ol>
         {items.map((item, index) => (
           <li>
-            {index === items.length - 1 ? (
+            {currentLabel === undefined && index === items.length - 1 ? (
               <span aria-current="page">{item.label}</span>
             ) : (
               <a href={item.href} data-content-navigation>
@@ -311,6 +363,11 @@ function Breadcrumbs({ slug, path }: { readonly slug: string; readonly path: Can
             )}
           </li>
         ))}
+        {currentLabel === undefined ? null : (
+          <li>
+            <span aria-current="page">{currentLabel}</span>
+          </li>
+        )}
       </ol>
     </nav>
   );
@@ -398,6 +455,18 @@ function mavenCredentialsSnippet(repository: RepositoryRecord): string {
   ].join("\n");
 }
 
+function mavenSettingsSnippet(repository: RepositoryRecord): string {
+  return [
+    `<settings>`,
+    `  <servers>`,
+    ...mavenCredentialsSnippet(repository)
+      .split("\n")
+      .map((line) => `    ${line}`),
+    `  </servers>`,
+    `</settings>`,
+  ].join("\n");
+}
+
 function gradleRepositorySnippet(repository: RepositoryRecord, appOrigin: string): string {
   const url = `${appOrigin}/maven/${repository.slug}`;
   const lines: string[] = [];
@@ -424,7 +493,51 @@ function gradleRepositorySnippet(repository: RepositoryRecord, appOrigin: string
   return lines.join("\n");
 }
 
-function gradleImportSnippet(
+function gradleGroovyRepositorySnippet(
+  repository: RepositoryRecord | null,
+  appOrigin: string,
+): string {
+  const url =
+    repository === null ? `${appOrigin}/maven/REPOSITORY` : `${appOrigin}/maven/${repository.slug}`;
+  const lines: string[] = [];
+  if (repository?.visibility === "private") {
+    lines.push(`import org.gradle.authentication.http.BasicAuthentication`, ``);
+  }
+  lines.push(
+    `repositories {`,
+    `  maven {`,
+    `    name = 'mavenServerless'`,
+    `    url = uri('${url}')`,
+    ...(repository?.visibility === "private"
+      ? [
+          `    credentials {`,
+          `      username = providers.environmentVariable('MAVEN_REPO_TOKEN_ID').get()`,
+          `      password = providers.environmentVariable('MAVEN_REPO_SECRET').get()`,
+          `    }`,
+          `    authentication { basic(BasicAuthentication) }`,
+        ]
+      : []),
+    `  }`,
+    `}`,
+  );
+  return lines.join("\n");
+}
+
+function gradleGroovyImportSnippet(
+  repository: RepositoryRecord | null,
+  appOrigin: string,
+  dependency: ImportCoordinate | null,
+): string {
+  return [
+    gradleGroovyRepositorySnippet(repository, appOrigin),
+    ``,
+    `dependencies {`,
+    `  implementation '${dependency?.groupId ?? "com.example"}:${dependency?.artifactId ?? "demo"}:${dependency?.version ?? "1.0.0"}'`,
+    `}`,
+  ].join("\n");
+}
+
+function gradleKotlinImportSnippet(
   repository: RepositoryRecord | null,
   appOrigin: string,
   dependency: ImportCoordinate | null,
@@ -479,7 +592,7 @@ function xmlText(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-function dependencySnippet(file: VisibleFileInfo): string | null {
+function fileImportCoordinate(file: VisibleFileInfo): ImportCoordinate | null {
   const classification = classifyMavenPath(file.path);
   if (
     classification.kind !== "artifact" ||
@@ -500,14 +613,7 @@ function dependencySnippet(file: VisibleFileInfo): string | null {
   if (type === "module") {
     return null;
   }
-  return [
-    `<dependency>`,
-    `  <groupId>${xmlText(groupId)}</groupId>`,
-    `  <artifactId>${xmlText(artifactId)}</artifactId>`,
-    `  <version>${xmlText(baseVersion)}</version>`,
-    `  <type>${xmlText(type)}</type>`,
-    `</dependency>`,
-  ].join("\n");
+  return { groupId, artifactId, version: baseVersion };
 }
 
 function CopyBlock({
@@ -521,15 +627,24 @@ function CopyBlock({
 }) {
   return (
     <section class="snippet-block" aria-labelledby={`${id}-label`}>
-      <div class="snippet-heading">
-        <h3 id={`${id}-label`}>{label}</h3>
-        <button class="button button-secondary" type="button" data-copy data-copy-target={id}>
-          Copy
+      <h3 id={`${id}-label`} class="snippet-label">
+        {label}
+      </h3>
+      <div class="code-frame">
+        <button
+          class="icon-button copy-button"
+          type="button"
+          data-copy
+          data-copy-target={id}
+          aria-label={`Copy ${label}`}
+          title={`Copy ${label}`}
+        >
+          <LucideIcon icon={ClipboardCopy} />
         </button>
+        <pre>
+          <code id={id}>{value}</code>
+        </pre>
       </div>
-      <pre>
-        <code id={id}>{value}</code>
-      </pre>
       <p class="copy-status" data-copy-status aria-live="polite"></p>
     </section>
   );
@@ -538,133 +653,114 @@ function CopyBlock({
 export function FilePage({ repository, file, appOrigin, canDelete, site }: FilePageOptions) {
   const parent = parentCanonicalPath(file.path);
   const downloadUrl = `/maven/${repository.slug}/${canonicalPathToUrlPath(file.path)}`;
-  const dependency = dependencySnippet(file);
+  const dependency = fileImportCoordinate(file);
   return (
-    <Page
-      title={`${file.name} · ${repository.displayName}`}
-      site={site}
-      currentSection="repositories"
-    >
-      <Breadcrumbs slug={repository.slug} path={parent} />
-      <section class="page-intro">
-        <p class="eyebrow">{repository.displayName} · File</p>
-        <h1 class="file-title">{file.name}</h1>
-        <p class="lede path-display">{file.path}</p>
-      </section>
-      <section class="panel details-panel" aria-labelledby="details-heading">
-        <div class="panel-heading">
-          <h2 id="details-heading">File details</h2>
-        </div>
-        <dl class="detail-grid">
-          <div>
-            <dt>Repository</dt>
-            <dd>{repository.slug}</dd>
-          </div>
-          <div>
-            <dt>Size</dt>
-            <dd>{formatSize(file.size)}</dd>
-          </div>
-          <div>
-            <dt>SHA-256</dt>
-            <dd class="digest">{file.digests.sha256}</dd>
-          </div>
-          <div>
-            <dt>SHA-1</dt>
-            <dd class="digest">{file.digests.sha1}</dd>
-          </div>
-        </dl>
-        <a class="button button-primary download-button" href={downloadUrl}>
-          Download file
-        </a>
-        {canDelete ? (
-          <div class="file-actions">
-            <button
-              class="button button-danger"
-              type="button"
-              data-delete-file
-              aria-haspopup="dialog"
-              aria-controls="file-delete-dialog"
-            >
-              Delete file
-            </button>
-            <dialog
-              id="file-delete-dialog"
-              class="panel delete-dialog"
-              data-delete-dialog
-              data-delete-repository-id={repository.id}
-              aria-labelledby="file-delete-heading"
-              aria-describedby="file-delete-description"
-            >
-              <div class="panel-heading">
-                <h2 id="file-delete-heading">Delete this file?</h2>
+    <Page title={`${file.name} · ${repository.displayName}`} site={site} showNavigation={false}>
+      <SiteIdentity site={site} />
+      <section class="tab-shell repository-tab-shell">
+        <WorkspaceNavigation />
+        <div class="tab-content" data-workspace-content tabindex={-1}>
+          <Breadcrumbs slug={repository.slug} path={parent} currentLabel={file.name} />
+          <div class="home-workspace file-workspace">
+            <section class="repository-directory details-panel" aria-labelledby="details-heading">
+              <div class="detail-card-heading">
+                <p class="muted">{repository.displayName}</p>
+                <h1 id="details-heading" class="file-title">
+                  {file.name}
+                </h1>
               </div>
-              <p id="file-delete-description">
-                This removes only the exact file shown below. It does not delete its version
-                directory, metadata, POM, sources, signatures, or other attachments. Checksum
-                sidecars for this file disappear with it, and any metadata that references the file
-                is left unchanged.
-              </p>
-              <dl class="detail-grid">
+              <dl class="detail-list">
                 <div>
-                  <dt>Repository path</dt>
-                  <dd>
-                    <code data-delete-path>{file.path}</code>
-                  </dd>
+                  <dt>Repository</dt>
+                  <dd>{repository.slug}</dd>
                 </div>
                 <div>
-                  <dt>Current ETag</dt>
-                  <dd>
-                    <code data-delete-etag>{file.etag}</code>
-                  </dd>
+                  <dt>Size</dt>
+                  <dd>{formatSize(file.size)}</dd>
+                </div>
+                <div>
+                  <dt>SHA-256</dt>
+                  <dd class="digest">{file.digests.sha256}</dd>
+                </div>
+                <div>
+                  <dt>SHA-1</dt>
+                  <dd class="digest">{file.digests.sha1}</dd>
                 </div>
               </dl>
-              <div class="dialog-actions">
-                <button
-                  class="button button-secondary"
-                  type="button"
-                  data-cancel-file-delete
-                  autofocus
-                >
-                  Cancel
-                </button>
-                <button class="button button-danger" type="button" data-confirm-file-delete>
-                  Confirm delete
-                </button>
+              <div class="file-actions">
+                <a class="button button-primary download-button" href={downloadUrl}>
+                  Download file
+                </a>
+                {canDelete ? (
+                  <>
+                    <button
+                      class="button button-danger"
+                      type="button"
+                      data-delete-file
+                      aria-haspopup="dialog"
+                      aria-controls="file-delete-dialog"
+                    >
+                      Delete file
+                    </button>
+                    <dialog
+                      id="file-delete-dialog"
+                      class="panel delete-dialog"
+                      data-delete-dialog
+                      data-delete-repository-id={repository.id}
+                      aria-labelledby="file-delete-heading"
+                      aria-describedby="file-delete-description"
+                    >
+                      <div class="panel-heading">
+                        <h2 id="file-delete-heading">Delete this file?</h2>
+                      </div>
+                      <p id="file-delete-description">
+                        This removes only the exact file shown below. It does not delete its version
+                        directory, metadata, POM, sources, signatures, or other attachments.
+                        Checksum sidecars for this file disappear with it, and any metadata that
+                        references the file is left unchanged.
+                      </p>
+                      <dl class="detail-list">
+                        <div>
+                          <dt>Repository path</dt>
+                          <dd>
+                            <code data-delete-path>{file.path}</code>
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Current ETag</dt>
+                          <dd>
+                            <code data-delete-etag>{file.etag}</code>
+                          </dd>
+                        </div>
+                      </dl>
+                      <div class="dialog-actions">
+                        <button
+                          class="button button-secondary"
+                          type="button"
+                          data-cancel-file-delete
+                          autofocus
+                        >
+                          Cancel
+                        </button>
+                        <button class="button button-danger" type="button" data-confirm-file-delete>
+                          Confirm delete
+                        </button>
+                      </div>
+                      <p data-delete-status role="status" aria-live="polite" aria-atomic="true"></p>
+                    </dialog>
+                  </>
+                ) : null}
               </div>
-              <p data-delete-status role="status" aria-live="polite" aria-atomic="true"></p>
-            </dialog>
+              {dependency === null ? (
+                <p class="note" role="note">
+                  The dependency coordinate could not be inferred safely for this file. Use the
+                  exact path shown in the breadcrumb.
+                </p>
+              ) : null}
+            </section>
+            <ImportCard repository={repository} appOrigin={appOrigin} dependency={dependency} />
           </div>
-        ) : null}
-      </section>
-      <section class="panel snippets-panel" aria-labelledby="snippets-heading">
-        <div class="panel-heading">
-          <h2 id="snippets-heading">Use this repository</h2>
         </div>
-        <CopyBlock
-          id="maven-repository"
-          label="Maven POM repository block"
-          value={mavenRepositorySnippet(repository, appOrigin)}
-        />
-        {repository.visibility === "private" ? (
-          <CopyBlock
-            id="maven-credentials"
-            label="Maven settings.xml server entry"
-            value={mavenCredentialsSnippet(repository)}
-          />
-        ) : null}
-        <CopyBlock
-          id="gradle-repository"
-          label="Gradle Kotlin DSL repository block"
-          value={gradleRepositorySnippet(repository, appOrigin)}
-        />
-        {dependency === null ? (
-          <div class="note" role="note">
-            <h3>Coordinate could not be inferred safely</h3>
-            <p>Use the exact file path above. Classifier names are not guessed.</p>
-          </div>
-        ) : (
-          <CopyBlock id="maven-dependency" label="Maven dependency" value={dependency} />
-        )}
       </section>
     </Page>
   );

@@ -676,6 +676,52 @@ test("browser download matches the server-projected SHA-256", async ({ browser }
 test("file delete shows path and ETag and requires explicit confirmation", async ({ browser }) => {
   const { context, page } = await contextWithState(browser, seeded.adminStorageState);
   await page.goto(`${origin}${browsePath(seeded.repositorySlug, seeded.filePath)}`);
+  await expect(page.locator(".home-workspace.file-workspace")).toBeVisible();
+  await expect(page.locator(".details-panel > .detail-list")).toBeVisible();
+  await expect(page.locator('nav[aria-label="Breadcrumb"] [aria-current="page"]')).toHaveText(
+    seeded.filePath.split("/").at(-1) ?? "",
+  );
+  const metadataLayout = await page
+    .locator(".details-panel > .detail-list > div")
+    .first()
+    .evaluate((row) => {
+      const key = row.querySelector("dt");
+      const value = row.querySelector("dd");
+      if (!(key instanceof HTMLElement) || !(value instanceof HTMLElement)) {
+        return null;
+      }
+      return {
+        display: getComputedStyle(row).display,
+        keyLeft: key.getBoundingClientRect().left,
+        valueLeft: value.getBoundingClientRect().left,
+      };
+    });
+  expect(metadataLayout?.display).toBe("grid");
+  expect(metadataLayout?.valueLeft).toBeGreaterThan(metadataLayout?.keyLeft ?? 0);
+
+  const actionLayout = await page.locator(".file-actions").evaluate((actions) => {
+    const download = actions.querySelector("a");
+    const remove = actions.querySelector("[data-delete-file]");
+    if (!(download instanceof HTMLElement) || !(remove instanceof HTMLElement)) {
+      return null;
+    }
+    return {
+      justify: getComputedStyle(actions).justifyContent,
+      downloadCenter:
+        download.getBoundingClientRect().top + download.getBoundingClientRect().height / 2,
+      removeCenter: remove.getBoundingClientRect().top + remove.getBoundingClientRect().height / 2,
+    };
+  });
+  expect(actionLayout?.justify).toMatch(/^(?:flex-end|flow-end)$/u);
+  expect(
+    Math.abs((actionLayout?.downloadCenter ?? 0) - (actionLayout?.removeCenter ?? 1)),
+  ).toBeLessThan(2);
+  const copy = page.getByRole("button", { name: /^Copy /u }).first();
+  await expect(copy.locator("svg")).toBeVisible();
+  await copy.hover();
+  expect(await copy.evaluate((element) => getComputedStyle(element).position)).toBe("absolute");
+  await expect(copy).toHaveCSS("opacity", "1");
+
   const expectedMarkup =
     "File delete confirmation must show the exact path and current ETag before explicit confirmation.";
   await expect(page.locator(DELETE_UI.trigger), expectedMarkup).toBeVisible();
@@ -906,13 +952,18 @@ test("repository navigation updates only the workspace and keeps the page shell"
   expect(design?.iconRadius).toBe("50%");
   expect(design?.iconWidth).toBeGreaterThanOrEqual(100);
   expect(design?.repositoryBackground).not.toBe("rgba(0, 0, 0, 0)");
-  expect(design?.repositoryRadius).toBe("999px");
+  expect(design?.repositoryRadius).toBe("16px");
   await expect(page.locator("section.tab-shell > nav.workspace-navigation")).toBeVisible();
   await expect(page.getByRole("tab", { name: "Maven" })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("tab", { name: "Gradle" }).click();
-  await expect(page.getByRole("tab", { name: "Gradle" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator('[data-code-panel="gradle"]')).toBeVisible();
+  await page.getByRole("tab", { name: "Gradle Groovy" }).click();
+  await expect(page.getByRole("tab", { name: "Gradle Groovy" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.locator('[data-code-panel="groovy"]')).toBeVisible();
   await expect(page.locator('[data-code-panel="maven"]')).toBeHidden();
+  await page.getByRole("tab", { name: "Gradle Kotlin" }).click();
+  await expect(page.locator('[data-code-panel="kotlin"]')).toBeVisible();
 
   const selectedRepository = page.locator(".repository-link").first();
   const selectedRepositoryHref = await selectedRepository.getAttribute("href");
@@ -932,7 +983,6 @@ test("repository navigation updates only the workspace and keeps the page shell"
   await expect(page).toHaveURL(`${origin}/`);
   await expect(page.locator(".repository-list")).toBeVisible();
   await expect(page.locator("section.repository-directory")).toHaveCount(0);
-  await expect(page.locator(".repository-hint")).toBeVisible();
   expect(await page.evaluate(() => Reflect.get(window, "__contentNavigationMarker"))).toBe("kept");
   await page.getByRole("link", { name: "Tokens", exact: true }).click();
   await expect(page).toHaveURL(`${origin}/admin/tokens`);
