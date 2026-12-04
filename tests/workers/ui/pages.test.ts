@@ -139,11 +139,8 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(mainHtml).toContain("data-workspace-content");
     expect(mainHtml).not.toContain("Artifact hosting");
     expect(mainHtml).not.toContain("section-heading");
-    expect(mainHtml).toContain("data-code-tabs");
-    expect(mainHtml).toContain('data-code-tab="maven"');
-    expect(mainHtml).toContain('data-code-tab="groovy"');
-    expect(mainHtml).toContain('data-code-tab="kotlin"');
-    expect(mainHtml).toContain('id="maven-import-code"');
+    expect(mainHtml).not.toContain("data-code-tabs");
+    expect(mainHtml).not.toContain("quickstart-panel");
     expect(mainHtml).not.toContain('href="/upload"');
     expect(mainHtml.indexOf('class="site-identity"')).toBeLessThan(
       mainHtml.indexOf('class="workspace-navigation"'),
@@ -161,6 +158,15 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(directoryHtml).toContain('class="workspace-navigation"');
     expect(directoryHtml).toContain('data-content-navigation="true"');
     expect(directoryHtml).not.toContain('class="repository-list"');
+    expect(directoryHtml).toContain("data-code-tabs");
+    expect(directoryHtml).toContain('data-code-tab="groovy"');
+    expect(directoryHtml).toContain('data-code-tab="kotlin"');
+    expect(directoryHtml).toContain("No credentials are required");
+    expect(directoryHtml).toContain('<th scope="col">Last Changed</th>');
+    expect(directoryHtml).toContain("data-local-time=");
+    expect(directoryHtml).toMatch(/>\s*\.\s*<\/a>/u);
+    expect(directoryHtml).toMatch(/>\s*\.\.\s*<\/a>/u);
+    expect(directoryHtml).not.toContain("Up one level");
     expect(directoryHtml).toContain('<nav aria-label="Breadcrumb" class="breadcrumbs">');
     expect(directoryHtml).toMatch(/<a href="\/" data-content-navigation="true">Repositories<\/a>/u);
     expect(directoryHtml).toContain('<svg class="lucide-icon entry-icon"');
@@ -175,6 +181,7 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     );
     expect(artifactDirectory.status).toBe(200);
     const artifactDirectoryHtml = await artifactDirectory.text();
+    expect(artifactDirectoryHtml).toContain("data-code-tabs");
     expect(artifactDirectoryHtml).toContain("&lt;groupId&gt;com.acme&lt;/groupId&gt;");
     expect(artifactDirectoryHtml).toContain("&lt;artifactId&gt;demo&lt;/artifactId&gt;");
     expect(artifactDirectoryHtml).toContain("&lt;version&gt;1.0-SNAPSHOT&lt;/version&gt;");

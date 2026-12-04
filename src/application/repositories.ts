@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseDecodedLogicalPath } from "../domain/path";
 import {
   REPOSITORY_STATUSES,
   REPOSITORY_VISIBILITIES,
@@ -84,6 +85,11 @@ export interface RepositoryStore {
 
 export interface UploadRepositoryStore {
   listUploadable(input: ListUploadRepositoriesInput): Promise<RepositoryPage>;
+  canUploadUnder(input: {
+    readonly principal: Principal;
+    readonly repositoryId: string;
+    readonly prefix: string;
+  }): Promise<boolean>;
 }
 
 export const REPOSITORY_ERROR_CODES = [
@@ -334,6 +340,37 @@ export class UploadRepositoryService {
         cursor = page.nextCursor;
       } while (cursor !== null);
       return items;
+    } catch (error) {
+      rethrowStoreError(error);
+    }
+  }
+
+  async canUploadUnder(
+    principal: Principal,
+    repositoryId: string,
+    prefix: string,
+  ): Promise<boolean> {
+    if (principal.kind === "anonymous") {
+      return false;
+    }
+    if (!REPOSITORY_ID_PATTERN.test(repositoryId)) {
+      throw new RepositoryServiceError("INVALID_INPUT");
+    }
+    let canonicalPrefix: string;
+    try {
+      canonicalPrefix = parseDecodedLogicalPath(prefix, { allowRoot: true });
+    } catch {
+      throw new RepositoryServiceError("INVALID_INPUT");
+    }
+    if (canonicalPrefix !== prefix) {
+      throw new RepositoryServiceError("INVALID_INPUT");
+    }
+    try {
+      return await this.#store.canUploadUnder({
+        principal,
+        repositoryId,
+        prefix: canonicalPrefix,
+      });
     } catch (error) {
       rethrowStoreError(error);
     }

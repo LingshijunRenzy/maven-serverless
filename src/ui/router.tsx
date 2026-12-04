@@ -337,11 +337,10 @@ async function renderBrowse(context: UiContext) {
       return errorPage(context, 404, "Directory not found", "This directory is unavailable.");
     }
     const uploadRepositories =
-      principal.kind === "anonymous" || prefix !== ""
-        ? []
-        : (await uploadRepositoryService(context.env).list(principal)).filter(
-            (candidate) => candidate.id === repository.id,
-          );
+      principal.kind !== "anonymous" &&
+      (await uploadRepositoryService(context.env).canUploadUnder(principal, repository.id, prefix))
+        ? [repository]
+        : [];
     const repositories = await repositoryService(context.env).list(principal, { limit: 50 });
     const repositoryItems = repositories.items.some((candidate) => candidate.id === repository.id)
       ? repositories.items

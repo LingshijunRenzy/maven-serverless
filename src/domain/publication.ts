@@ -139,6 +139,7 @@ export interface DirectoryEntry {
   readonly kind: "directory";
   readonly name: string;
   readonly path: CanonicalPath;
+  readonly updatedAt: number;
 }
 
 export interface FileEntry {
@@ -147,6 +148,7 @@ export interface FileEntry {
   readonly path: CanonicalPath;
   readonly size: number;
   readonly etag: string;
+  readonly updatedAt: number;
 }
 
 export type CatalogEntry = DirectoryEntry | FileEntry;

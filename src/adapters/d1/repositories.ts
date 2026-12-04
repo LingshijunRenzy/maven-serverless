@@ -9,8 +9,8 @@ import {
   type RepositoryRecord,
   RepositoryServiceError,
   type RepositoryStore,
-  type UploadRepositoryStore,
   type UpdateRepositoryStoreInput,
+  type UploadRepositoryStore,
 } from "../../application/repositories";
 import type { Principal } from "../../application/tokens";
 import type { RepositoryStatus, RepositoryVisibility, VersionPolicy } from "../../domain/types";
@@ -67,6 +67,98 @@ export class D1Repositories implements RepositoryStore, UploadRepositoryStore {
 
   async listUploadable(input: ListUploadRepositoriesInput): Promise<RepositoryPage> {
     return this.#list({ ...input, includeInactive: false }, true);
+  }
+
+  async canUploadUnder(input: {
+    readonly principal: Principal;
+    readonly repositoryId: string;
+    readonly prefix: string;
+  }): Promise<boolean> {
+    try {
+      const role = viewerRole(input.principal);
+      if (role === "admin") {
+        const row = await this.#db
+          .prepare(`
+            SELECT EXISTS (
+              SELECT 1
+              FROM repositories
+              WHERE id = ? AND status = 'active'
+            ) AS allowed
+          `)
+          .bind(input.repositoryId)
+          .first<{ allowed: number }>();
+        return row?.allowed === 1;
+      }
+      if (role !== "service") {
+        return false;
+      }
+
+      const tokenId = input.principal.tokenId ?? "";
+      const row = await this.#db
+        .prepare(`
+          SELECT EXISTS (
+            SELECT 1
+            FROM repositories r
+            JOIN grants read_grant
+              ON read_grant.repository_id = r.id
+              AND read_grant.token_id = ?
+              AND read_grant.capability = 'read'
+            JOIN grants deploy_grant
+              ON deploy_grant.repository_id = r.id
+              AND deploy_grant.token_id = read_grant.token_id
+              AND deploy_grant.capability = 'deploy'
+            WHERE r.id = ?
+              AND r.status = 'active'
+              AND (
+                read_grant.prefix = ''
+                OR deploy_grant.prefix = ''
+                OR read_grant.prefix = deploy_grant.prefix
+                OR substr(
+                  read_grant.prefix,
+                  1,
+                  length(deploy_grant.prefix) + 1
+                ) = deploy_grant.prefix || '/'
+                OR substr(
+                  deploy_grant.prefix,
+                  1,
+                  length(read_grant.prefix) + 1
+                ) = read_grant.prefix || '/'
+              )
+              AND (
+                ? = ''
+                OR read_grant.prefix = ''
+                OR read_grant.prefix = ?
+                OR substr(read_grant.prefix, 1, length(?) + 1) = ? || '/'
+                OR substr(?, 1, length(read_grant.prefix) + 1) = read_grant.prefix || '/'
+              )
+              AND (
+                ? = ''
+                OR deploy_grant.prefix = ''
+                OR deploy_grant.prefix = ?
+                OR substr(deploy_grant.prefix, 1, length(?) + 1) = ? || '/'
+                OR substr(?, 1, length(deploy_grant.prefix) + 1) = deploy_grant.prefix || '/'
+              )
+          ) AS allowed
+        `)
+        .bind(
+          tokenId,
+          input.repositoryId,
+          input.prefix,
+          input.prefix,
+          input.prefix,
+          input.prefix,
+          input.prefix,
+          input.prefix,
+          input.prefix,
+          input.prefix,
+          input.prefix,
+          input.prefix,
+        )
+        .first<{ allowed: number }>();
+      return row?.allowed === 1;
+    } catch (error) {
+      rethrowRepositoryError(error);
+    }
   }
 
   async #list(input: ListRepositoriesInput, requireUploadGrants: boolean): Promise<RepositoryPage> {

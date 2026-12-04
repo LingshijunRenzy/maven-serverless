@@ -1,4 +1,4 @@
-import { ClipboardCopy, FileText, Folder, LibraryBig } from "lucide";
+import { ClipboardCopy, CornerUpLeft, FileText, Folder, LibraryBig } from "lucide";
 import type { VisibleFileInfo } from "../application/browse";
 import type { RepositoryRecord } from "../application/repositories";
 import { classifyMavenPath } from "../domain/maven-path";
@@ -32,7 +32,7 @@ export function HomePage({
   appOrigin,
   selectedDirectory = null,
 }: RepositoryPageOptions) {
-  const primaryRepository = selectedDirectory?.repository ?? repositories.at(0) ?? null;
+  const primaryRepository = selectedDirectory?.repository ?? null;
   const dependency = selectedDirectory === null ? null : directoryDependency(selectedDirectory);
   return (
     <Page
@@ -48,7 +48,11 @@ export function HomePage({
       <section class="tab-shell repository-tab-shell">
         <WorkspaceNavigation />
         <div class="tab-content" data-workspace-content tabindex={-1}>
-          <div class="home-workspace">
+          <div
+            class={
+              selectedDirectory === null ? "home-workspace repository-list-only" : "home-workspace"
+            }
+          >
             <section aria-labelledby="repository-heading" class="repository-browser">
               <h2 id="repository-heading" class="visually-hidden">
                 Repositories
@@ -88,11 +92,13 @@ export function HomePage({
                 <RepositoryDirectory selection={selectedDirectory} />
               )}
             </section>
-            <ImportCard
-              repository={primaryRepository}
-              appOrigin={appOrigin}
-              dependency={dependency}
-            />
+            {primaryRepository === null ? null : (
+              <ImportCard
+                repository={primaryRepository}
+                appOrigin={appOrigin}
+                dependency={dependency}
+              />
+            )}
           </div>
           {selectedDirectory === null && nextCursor !== null ? (
             <nav aria-label="Repository pages" class="pagination">
@@ -226,7 +232,8 @@ function ImportCard({
 function RepositoryDirectory({ selection }: { readonly selection: RepositoryDirectorySelection }) {
   const { repository, prefix, entries, uploadRepositories } = selection;
   const parent = parentCanonicalPath(prefix);
-  const parentHref = `/browse/${repository.slug}/${canonicalPathToUrlPath(parent)}`;
+  const currentHref = currentBrowsePath(repository.slug, prefix);
+  const parentHref = prefix === "" ? "/" : currentBrowsePath(repository.slug, parent);
   const nextHref =
     entries.nextCursor === null
       ? null
@@ -235,24 +242,6 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
     <section class="repository-directory" aria-labelledby="contents-heading">
       <div class="repository-directory-heading">
         <Breadcrumbs slug={repository.slug} path={prefix} />
-        <div class="panel-actions">
-          {prefix === "" ? null : (
-            <a class="text-link" href={parentHref} data-content-navigation>
-              Up one level
-            </a>
-          )}
-          {uploadRepositories.length === 0 ? null : (
-            <button
-              class="button button-primary"
-              type="button"
-              data-upload-open
-              data-upload-repository={repository.slug}
-              aria-controls="upload-dialog"
-            >
-              Upload here
-            </button>
-          )}
-        </div>
       </div>
       <div class="directory-title">
         <h2 id="contents-heading">
@@ -260,23 +249,46 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
         </h2>
         <span class="badge">{repository.visibility}</span>
       </div>
-      {entries.items.length === 0 ? (
-        <div class="empty-state compact" role="status">
-          <h3>No visible entries</h3>
-          <p>This directory is empty or has no entries available to your identity.</p>
-        </div>
-      ) : (
-        <div class="table-scroll">
-          <table>
-            <thead>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Type</th>
+              <th scope="col">Last Changed</th>
+              <th scope="col">Size</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="directory-navigation-row">
+              <td>
+                <a class="entry-link" href={currentHref} data-content-navigation>
+                  <LucideIcon icon={Folder} className="entry-icon" />.
+                </a>
+              </td>
+              <td class="muted">Directory</td>
+              <td class="muted">—</td>
+              <td class="numeric">—</td>
+            </tr>
+            <tr class="directory-navigation-row">
+              <td>
+                <a class="entry-link" href={parentHref} data-content-navigation>
+                  <LucideIcon icon={CornerUpLeft} className="entry-icon" />
+                  ..
+                </a>
+              </td>
+              <td class="muted">Directory</td>
+              <td class="muted">—</td>
+              <td class="numeric">—</td>
+            </tr>
+            {entries.items.length === 0 ? (
               <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Type</th>
-                <th scope="col">Size</th>
+                <td colspan={4} class="muted">
+                  No visible entries
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {entries.items.map((entry) => (
+            ) : (
+              entries.items.map((entry) => (
                 <tr>
                   <td>
                     <a
@@ -294,19 +306,35 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
                   <td>
                     <span class="muted">{entry.kind === "directory" ? "Directory" : "File"}</span>
                   </td>
+                  <td>
+                    <LocalTimestamp value={entry.updatedAt} />
+                  </td>
                   <td class="numeric">{entry.kind === "file" ? formatSize(entry.size) : "—"}</td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
       {nextHref === null ? null : (
         <nav class="pagination" aria-label="Directory pages">
           <a class="button button-secondary" href={nextHref} data-content-navigation>
             Next entries
           </a>
         </nav>
+      )}
+      {uploadRepositories.length === 0 ? null : (
+        <div class="repository-directory-footer">
+          <button
+            class="button button-info"
+            type="button"
+            data-upload-open
+            data-upload-repository={repository.slug}
+            aria-controls="upload-dialog"
+          >
+            Upload here
+          </button>
+        </div>
       )}
       {uploadRepositories.length === 0 ? null : (
         <UploadDialog
@@ -391,6 +419,22 @@ function formatSize(size: number): string {
   return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unitIndex]}`;
 }
 
+function LocalTimestamp({ value }: { readonly value: number }) {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    return <span>—</span>;
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return <span>—</span>;
+  }
+  const iso = date.toISOString();
+  return (
+    <time datetime={iso} data-local-time={value}>
+      {iso}
+    </time>
+  );
+}
+
 export interface FilePageOptions {
   readonly repository: RepositoryRecord;
   readonly file: VisibleFileInfo;
@@ -432,14 +476,17 @@ function mavenImportSnippet(
           `</repositories>`,
         ].join("\n")
       : mavenRepositorySnippet(repository, appOrigin);
+  if (dependency === null) {
+    return repositoryConfiguration;
+  }
   return [
     repositoryConfiguration,
     ``,
     `<dependencies>`,
     `  <dependency>`,
-    `    <groupId>${xmlText(dependency?.groupId ?? "com.example")}</groupId>`,
-    `    <artifactId>${xmlText(dependency?.artifactId ?? "demo")}</artifactId>`,
-    `    <version>${xmlText(dependency?.version ?? "1.0.0")}</version>`,
+    `    <groupId>${xmlText(dependency.groupId)}</groupId>`,
+    `    <artifactId>${xmlText(dependency.artifactId)}</artifactId>`,
+    `    <version>${xmlText(dependency.version)}</version>`,
     `  </dependency>`,
     `</dependencies>`,
   ].join("\n");
@@ -528,11 +575,15 @@ function gradleGroovyImportSnippet(
   appOrigin: string,
   dependency: ImportCoordinate | null,
 ): string {
+  const repositoryConfiguration = gradleGroovyRepositorySnippet(repository, appOrigin);
+  if (dependency === null) {
+    return repositoryConfiguration;
+  }
   return [
-    gradleGroovyRepositorySnippet(repository, appOrigin),
+    repositoryConfiguration,
     ``,
     `dependencies {`,
-    `  implementation '${dependency?.groupId ?? "com.example"}:${dependency?.artifactId ?? "demo"}:${dependency?.version ?? "1.0.0"}'`,
+    `  implementation '${dependency.groupId}:${dependency.artifactId}:${dependency.version}'`,
     `}`,
   ].join("\n");
 }
@@ -552,11 +603,14 @@ function gradleKotlinImportSnippet(
           `}`,
         ].join("\n")
       : gradleRepositorySnippet(repository, appOrigin);
+  if (dependency === null) {
+    return repositoryConfiguration;
+  }
   return [
     repositoryConfiguration,
     ``,
     `dependencies {`,
-    `  implementation("${dependency?.groupId ?? "com.example"}:${dependency?.artifactId ?? "demo"}:${dependency?.version ?? "1.0.0"}")`,
+    `  implementation("${dependency.groupId}:${dependency.artifactId}:${dependency.version}")`,
     `}`,
   ].join("\n");
 }
@@ -660,11 +714,10 @@ export function FilePage({ repository, file, appOrigin, canDelete, site }: FileP
       <section class="tab-shell repository-tab-shell">
         <WorkspaceNavigation />
         <div class="tab-content" data-workspace-content tabindex={-1}>
-          <Breadcrumbs slug={repository.slug} path={parent} currentLabel={file.name} />
           <div class="home-workspace file-workspace">
             <section class="repository-directory details-panel" aria-labelledby="details-heading">
+              <Breadcrumbs slug={repository.slug} path={parent} currentLabel={file.name} />
               <div class="detail-card-heading">
-                <p class="muted">{repository.displayName}</p>
                 <h1 id="details-heading" class="file-title">
                   {file.name}
                 </h1>
@@ -688,13 +741,13 @@ export function FilePage({ repository, file, appOrigin, canDelete, site }: FileP
                 </div>
               </dl>
               <div class="file-actions">
-                <a class="button button-primary download-button" href={downloadUrl}>
+                <a class="button button-info download-button" href={downloadUrl}>
                   Download file
                 </a>
                 {canDelete ? (
                   <>
                     <button
-                      class="button button-danger"
+                      class="button button-error"
                       type="button"
                       data-delete-file
                       aria-haspopup="dialog"
@@ -742,7 +795,7 @@ export function FilePage({ repository, file, appOrigin, canDelete, site }: FileP
                         >
                           Cancel
                         </button>
-                        <button class="button button-danger" type="button" data-confirm-file-delete>
+                        <button class="button button-error" type="button" data-confirm-file-delete>
                           Confirm delete
                         </button>
                       </div>

@@ -13,8 +13,14 @@
   --accent-soft: #dbeafe;
   --accent-contrast: #ffffff;
   --focus: #2563eb;
-  --danger: #b42318;
-  --danger-soft: #fee4e2;
+  --success: #067647;
+  --success-soft: #dcfae6;
+  --info: #175cd3;
+  --info-soft: #eff8ff;
+  --warning: #b54708;
+  --warning-soft: #fef0c7;
+  --error: #b42318;
+  --error-soft: #fee4e2;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -32,6 +38,8 @@
   --size-control-compact: 2.25rem;
   --size-icon: 1rem;
   --size-icon-control: 1.25rem;
+  --size-table-min: 40rem;
+  --size-manage-table-min: 56rem;
   --size-sticky-action-min: 9rem;
   --card-padding: clamp(var(--space-4), 3vw, var(--space-6));
   --section-gap: var(--space-5);
@@ -49,8 +57,14 @@
   --accent-soft: #dbeafe;
   --accent-contrast: #ffffff;
   --focus: #2563eb;
-  --danger: #b42318;
-  --danger-soft: #fee4e2;
+  --success: #067647;
+  --success-soft: #dcfae6;
+  --info: #175cd3;
+  --info-soft: #eff8ff;
+  --warning: #b54708;
+  --warning-soft: #fef0c7;
+  --error: #b42318;
+  --error-soft: #fee4e2;
 }
 
 :root[data-theme="dark"] {
@@ -65,8 +79,14 @@
   --accent-soft: #172554;
   --accent-contrast: #0b1220;
   --focus: #93c5fd;
-  --danger: #f97066;
-  --danger-soft: #451a1a;
+  --success: #75e0a7;
+  --success-soft: #054f31;
+  --info: #84caff;
+  --info-soft: #194185;
+  --warning: #fec84b;
+  --warning-soft: #4e1d09;
+  --error: #f97066;
+  --error-soft: #55160c;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -81,8 +101,14 @@
     --accent-soft: #172554;
     --accent-contrast: #0b1220;
     --focus: #93c5fd;
-    --danger: #f97066;
-    --danger-soft: #451a1a;
+    --success: #75e0a7;
+    --success-soft: #054f31;
+    --info: #84caff;
+    --info-soft: #194185;
+    --warning: #fec84b;
+    --warning-soft: #4e1d09;
+    --error: #f97066;
+    --error-soft: #55160c;
   }
 }
 
@@ -216,6 +242,10 @@ body {
   padding: 0;
 }
 
+:where(.tab-content) > * + * {
+  margin-block-start: var(--section-gap);
+}
+
 .page-shell {
   flex: 1;
 }
@@ -285,6 +315,10 @@ main > * + * {
   grid-template-columns: minmax(0, 1.45fr) minmax(18rem, 0.8fr);
   align-items: start;
   gap: clamp(1.5rem, 4vw, 3rem);
+}
+
+.home-workspace.repository-list-only {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .repository-browser {
@@ -569,6 +603,14 @@ nav ol {
   margin: 0;
 }
 
+.repository-directory-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-start: var(--space-4);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--border);
+}
+
 .repository-icon,
 .entry-icon {
   color: var(--accent);
@@ -785,7 +827,7 @@ tbody tr:hover {
   position: sticky;
   z-index: 1;
   inset-inline-end: 0;
-  min-inline-size: 9rem;
+  min-inline-size: var(--size-sticky-action-min);
   background: var(--surface);
   box-shadow: -1px 0 0 var(--border);
 }
@@ -806,9 +848,18 @@ tbody tr:hover {
   overflow-wrap: anywhere;
 }
 
+.directory-navigation-row .entry-link {
+  font-weight: 650;
+}
+
 .entry-icon {
   inline-size: 1rem;
   block-size: 1rem;
+}
+
+[data-local-time] {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .numeric {
@@ -929,9 +980,14 @@ tbody tr:hover {
 
 .button {
   display: inline-flex;
+  min-block-size: var(--size-control);
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   font-weight: 650;
   text-decoration: none;
 }
@@ -946,14 +1002,28 @@ tbody tr:hover {
   color: var(--text);
 }
 
-.button-danger {
-  border-color: var(--danger);
-  background: var(--danger-soft);
-  color: var(--danger);
+.button-success {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
 }
 
-.button-danger:hover {
-  border-color: var(--danger);
+.button-info {
+  border-color: var(--info);
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.button-warning {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.button-error {
+  border-color: var(--error);
+  background: var(--error-soft);
+  color: var(--error);
 }
 
 .site-footer {
@@ -1122,12 +1192,12 @@ form .form-check-row input[type="checkbox"] {
   }
 
   .table-scroll > table {
-    min-inline-size: 34rem;
+    min-inline-size: var(--size-table-min);
   }
 
   .manage-table > table {
-    inline-size: max(100%, 56rem);
-    min-inline-size: 56rem;
+    inline-size: max(100%, var(--size-manage-table-min));
+    min-inline-size: var(--size-manage-table-min);
   }
 
   th,

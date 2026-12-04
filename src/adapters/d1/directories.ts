@@ -39,6 +39,7 @@ interface DirectoryRow {
   readonly path: string;
   readonly size: number | null;
   readonly etag: string | null;
+  readonly updated_at: number;
 }
 
 const textEncoder = new TextEncoder();
@@ -289,13 +290,25 @@ export class D1Directories {
 
     const result = await this.#db
       .prepare(`
-      SELECT kind, name, path, size, etag
+      SELECT kind, name, path, size, etag, updated_at
       FROM (
-        SELECT 'directory' AS kind, name, path, NULL AS size, NULL AS etag
+        SELECT
+          'directory' AS kind,
+          name,
+          path,
+          NULL AS size,
+          NULL AS etag,
+          created_at AS updated_at
         FROM directories
         WHERE repository_id = ? AND parent_path = ? AND path <> ''
         UNION ALL
-        SELECT 'file' AS kind, name, path, size, '"' || sha256 || '"' AS etag
+        SELECT
+          'file' AS kind,
+          name,
+          path,
+          size,
+          '"' || sha256 || '"' AS etag,
+          committed_at AS updated_at
         FROM files
         WHERE repository_id = ? AND parent_path = ?
       ) AS entries
@@ -314,6 +327,7 @@ export class D1Directories {
           kind: "directory",
           name: row.name,
           path: row.path as CanonicalPath,
+          updatedAt: row.updated_at,
         };
       }
       if (row.size === null || row.etag === null) {
@@ -325,6 +339,7 @@ export class D1Directories {
         path: row.path as CanonicalPath,
         size: row.size,
         etag: row.etag,
+        updatedAt: row.updated_at,
       };
     });
 

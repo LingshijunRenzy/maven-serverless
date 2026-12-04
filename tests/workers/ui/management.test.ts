@@ -232,6 +232,10 @@ describe("CP10 management SSR and browser identity boundaries", { concurrent: fa
       grantPrefix: "",
     });
     const app = createApplication();
+    expect(
+      (await uploadBytes(app, fixture, "com/acme/demo/1.0.0/demo-1.0.0.jar", new Uint8Array([1])))
+        .status,
+    ).toBe(201);
     const session = await login(app, fixture.token);
     const headers = { Cookie: session.cookie };
 
@@ -251,6 +255,14 @@ describe("CP10 management SSR and browser identity boundaries", { concurrent: fa
     expect(browseHtml).toContain(`data-upload-repository="${fixture.slug}"`);
     expect(browseHtml).toContain(`data-repository-id="${fixture.repositoryId}" selected`);
     expect(browseHtml).not.toContain('href="/upload"');
+
+    const nestedBrowse = await requestUrl(
+      app,
+      `https://maven.test/browse/${fixture.slug}/com/acme/`,
+      { headers },
+    );
+    expect(nestedBrowse.status).toBe(200);
+    expect(await nestedBrowse.text()).toContain("data-upload-open");
 
     const denied = await requestUrl(app, "https://maven.test/admin/tokens", { headers });
     expect(denied.status).toBe(403);
@@ -307,6 +319,12 @@ describe("CP10 management SSR and browser identity boundaries", { concurrent: fa
       });
       expect(upload.status).toBe(403);
       expect(await upload.text()).not.toContain("data-upload-form");
+
+      const browse = await requestUrl(app, `https://maven.test/browse/${fixture.slug}/`, {
+        headers: { Cookie: session.cookie },
+      });
+      expect(browse.status).toBe(200);
+      expect(await browse.text()).not.toContain("data-upload-open");
     });
   }
 

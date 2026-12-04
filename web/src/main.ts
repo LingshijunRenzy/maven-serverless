@@ -9,6 +9,7 @@ const COPY_STATUS_SELECTOR = "[data-copy-status]";
 const CONTENT_NAVIGATION_SELECTOR = "[data-content-navigation]";
 const WORKSPACE_CONTENT_SELECTOR = "[data-workspace-content]";
 const initializedCodeTabs = new WeakSet<HTMLElement>();
+const initializedLocalTimes = new WeakSet<HTMLTimeElement>();
 const root = document.documentElement;
 root.dataset.runtime = "ready";
 
@@ -263,9 +264,33 @@ function initCodeTabs(): void {
   }
 }
 
+function initLocalTimes(): void {
+  const formatter = new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  for (const element of document.querySelectorAll<HTMLTimeElement>("[data-local-time]")) {
+    if (initializedLocalTimes.has(element)) {
+      continue;
+    }
+    initializedLocalTimes.add(element);
+    const milliseconds = Number(element.dataset.localTime);
+    if (!Number.isSafeInteger(milliseconds) || milliseconds < 0) {
+      continue;
+    }
+    const date = new Date(milliseconds);
+    if (Number.isNaN(date.getTime())) {
+      continue;
+    }
+    element.textContent = formatter.format(date);
+    element.title = date.toString();
+  }
+}
+
 function initializeDynamicContent(): void {
   initCopyButtons();
   initCodeTabs();
+  initLocalTimes();
   initManagementForms();
   initFileDelete();
 }
@@ -426,6 +451,7 @@ window.addEventListener("popstate", () => {
 
 initCopyButtons();
 initCodeTabs();
+initLocalTimes();
 initSessionForms();
 initManagementForms();
 initFileDelete();

@@ -363,7 +363,7 @@ export class D1Browse implements BrowseRepositoryPort {
             NULL AS sha256,
             NULL AS sha512,
             NULL AS content_type,
-            NULL AS committed_at,
+            d.created_at AS committed_at,
             NULL AS revision
           FROM directories d
           JOIN repositories r ON r.id = d.repository_id
@@ -429,11 +429,15 @@ export class D1Browse implements BrowseRepositoryPort {
     const visible = result.results.slice(0, input.limit);
     const hasMore = result.results.length > input.limit;
     const items = visible.map((row) => {
+      if (row.committed_at === null) {
+        throw new CatalogError("DATABASE_ERROR");
+      }
       if (row.kind === "directory") {
         return {
           kind: "directory" as const,
           name: row.name,
           path: row.path as CanonicalPath,
+          updatedAt: row.committed_at,
         };
       }
       if (row.size === null || row.etag === null) {
@@ -445,6 +449,7 @@ export class D1Browse implements BrowseRepositoryPort {
         path: row.path as CanonicalPath,
         size: row.size,
         etag: row.etag,
+        updatedAt: row.committed_at,
       };
     });
     const last = visible.at(-1);

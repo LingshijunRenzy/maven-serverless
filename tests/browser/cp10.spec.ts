@@ -574,6 +574,16 @@ test("scoped publisher sees the eligible upload UI", async ({ browser }) => {
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
+
+  await page.getByRole("link", { name: "com", exact: true }).click();
+  await expect(page).toHaveURL(`${origin}/browse/${seeded.repositorySlug}/com/`);
+  const nestedUpload = page.getByRole("button", { name: "Upload here" });
+  await expect(nestedUpload).toBeVisible();
+  expect(
+    await nestedUpload.evaluate((element) =>
+      element.parentElement?.classList.contains("repository-directory-footer"),
+    ),
+  ).toBe(true);
   await context.close();
 });
 
@@ -655,6 +665,41 @@ test("cancelled upload checks the current ETag without claiming rollback", async
   await context.close();
 });
 
+test("directory timestamps and file workspace adapt to each viewport", async ({ browser }) => {
+  for (const viewport of RESPONSIVE_VIEWPORTS) {
+    const { context, page } = await contextWithState(browser, seeded.adminStorageState, viewport);
+    await page.goto(`${origin}/browse/${seeded.repositorySlug}/`);
+    const localTime = page.locator("[data-local-time]").first();
+    await expect(localTime).toBeVisible();
+    const milliseconds = await localTime.getAttribute("data-local-time");
+    expect(milliseconds).toMatch(/^[0-9]+$/u);
+    const expectedLocalTime = await page.evaluate(
+      (value) =>
+        new Intl.DateTimeFormat(undefined, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        }).format(new Date(Number(value))),
+      milliseconds,
+    );
+    await expect(localTime).toHaveText(expectedLocalTime);
+
+    await page.goto(`${origin}${browsePath(seeded.repositorySlug, seeded.filePath)}`);
+    const fileLayout = await page.locator(".file-workspace").evaluate((element) => {
+      const columns = getComputedStyle(element)
+        .gridTemplateColumns.split(" ")
+        .filter((value) => value.length > 0);
+      return {
+        columns: columns.length,
+        clientWidth: document.documentElement.clientWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+      };
+    });
+    expect(fileLayout.columns).toBe(viewport.width <= 768 ? 1 : 2);
+    expect(fileLayout.scrollWidth).toBeLessThanOrEqual(fileLayout.clientWidth);
+    await context.close();
+  }
+});
+
 test("browser download matches the server-projected SHA-256", async ({ browser }) => {
   const { context, page } = await contextWithState(browser, seeded.adminStorageState);
   await page.goto(`${origin}${browsePath(seeded.repositorySlug, seeded.filePath)}`);
@@ -677,6 +722,8 @@ test("file delete shows path and ETag and requires explicit confirmation", async
   const { context, page } = await contextWithState(browser, seeded.adminStorageState);
   await page.goto(`${origin}${browsePath(seeded.repositorySlug, seeded.filePath)}`);
   await expect(page.locator(".home-workspace.file-workspace")).toBeVisible();
+  await expect(page.locator(".details-panel > nav.breadcrumbs")).toBeVisible();
+  await expect(page.locator(".details-panel .detail-card-heading > p.muted")).toHaveCount(0);
   await expect(page.locator(".details-panel > .detail-list")).toBeVisible();
   await expect(page.locator('nav[aria-label="Breadcrumb"] [aria-current="page"]')).toHaveText(
     seeded.filePath.split("/").at(-1) ?? "",
@@ -707,12 +754,16 @@ test("file delete shows path and ETag and requires explicit confirmation", async
     }
     return {
       justify: getComputedStyle(actions).justifyContent,
+      downloadClass: download.className,
+      removeClass: remove.className,
       downloadCenter:
         download.getBoundingClientRect().top + download.getBoundingClientRect().height / 2,
       removeCenter: remove.getBoundingClientRect().top + remove.getBoundingClientRect().height / 2,
     };
   });
   expect(actionLayout?.justify).toMatch(/^(?:flex-end|flow-end)$/u);
+  expect(actionLayout?.downloadClass).toContain("button-info");
+  expect(actionLayout?.removeClass).toContain("button-error");
   expect(
     Math.abs((actionLayout?.downloadCenter ?? 0) - (actionLayout?.removeCenter ?? 1)),
   ).toBeLessThan(2);
@@ -911,6 +962,7 @@ test("header is limited to session controls and uses an icon theme toggle", asyn
   await expect(toggle).toHaveAttribute("aria-label", /Switch to (dark|light) theme/u);
   await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "maven-serverless" })).toBeVisible();
+  await expect(page.locator(".quickstart-panel")).toHaveCount(0);
 });
 
 test("repository navigation updates only the workspace and keeps the page shell", async ({
@@ -954,6 +1006,17 @@ test("repository navigation updates only the workspace and keeps the page shell"
   expect(design?.repositoryBackground).not.toBe("rgba(0, 0, 0, 0)");
   expect(design?.repositoryRadius).toBe("16px");
   await expect(page.locator("section.tab-shell > nav.workspace-navigation")).toBeVisible();
+  await expect(page.locator(".quickstart-panel")).toHaveCount(0);
+
+  const selectedRepository = page.locator(".repository-link").first();
+  const selectedRepositoryHref = await selectedRepository.getAttribute("href");
+  expect(selectedRepositoryHref).toMatch(/^\/browse\/[a-z0-9-]+\/$/u);
+  const selectedRepositoryPath = selectedRepositoryHref ?? "";
+  await selectedRepository.click();
+  await expect(page).toHaveURL(`${origin}${selectedRepositoryPath}`);
+  await expect(page.locator(".repository-list")).toHaveCount(0);
+  await expect(page.locator("section.repository-directory")).toBeVisible();
+  await expect(page.locator(".quickstart-panel")).toBeVisible();
   await expect(page.getByRole("tab", { name: "Maven" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "Gradle Groovy" }).click();
   await expect(page.getByRole("tab", { name: "Gradle Groovy" })).toHaveAttribute(
@@ -964,17 +1027,13 @@ test("repository navigation updates only the workspace and keeps the page shell"
   await expect(page.locator('[data-code-panel="maven"]')).toBeHidden();
   await page.getByRole("tab", { name: "Gradle Kotlin" }).click();
   await expect(page.locator('[data-code-panel="kotlin"]')).toBeVisible();
-
-  const selectedRepository = page.locator(".repository-link").first();
-  const selectedRepositoryHref = await selectedRepository.getAttribute("href");
-  expect(selectedRepositoryHref).toMatch(/^\/browse\/[a-z0-9-]+\/$/u);
-  const selectedRepositoryPath = selectedRepositoryHref ?? "";
-  await selectedRepository.click();
-  await expect(page).toHaveURL(`${origin}${selectedRepositoryPath}`);
-  await expect(page.locator(".repository-list")).toHaveCount(0);
-  await expect(page.locator("section.repository-directory")).toBeVisible();
   await expect(page.locator('nav[aria-label="Breadcrumb"] a').first()).toHaveText("Repositories");
   await expect(page.locator("[data-workspace-content] #contents-heading")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Up one level" })).toHaveCount(0);
+  await expect(page.locator(".directory-navigation-row")).toHaveCount(2);
+  await expect(page.locator(".directory-navigation-row").first()).toContainText(".");
+  await expect(page.locator(".directory-navigation-row").nth(1)).toContainText("..");
+  await expect(page.getByRole("columnheader", { name: "Last Changed" })).toBeVisible();
   expect(await page.evaluate(() => Reflect.get(window, "__contentNavigationMarker"))).toBe("kept");
   await expect(page.locator('[data-retained-shell="identity"]')).toHaveCount(1);
   await expect(page.locator('[data-retained-shell="header"]')).toHaveCount(1);
@@ -1001,6 +1060,11 @@ test("management cards and rows use the compact shared layout", async ({ browser
 
   await expect(page.locator("section.form-card .card-heading")).toHaveCount(1);
   await expect(page.locator("section.panel .card-heading")).toHaveCount(1);
+  expect(
+    await page
+      .locator("section.panel")
+      .evaluate((element) => getComputedStyle(element).marginBlockStart),
+  ).toBe("20px");
   const checkRow = page.locator(".form-check-row");
   const checkAlignment = await checkRow.evaluate((element) => {
     const text = element.querySelector("span");

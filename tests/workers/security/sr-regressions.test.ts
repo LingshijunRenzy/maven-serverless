@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { D1Catalog } from "../../../src/adapters/d1/catalog";
 import { R2ArtifactStore } from "../../../src/adapters/r2/store";
 import type { ApplicationBindings } from "../../../src/application/tokens";
-import type { AuthorizedUpload } from "../../../src/domain/publication";
 import { parseDecodedLogicalPath } from "../../../src/domain/path";
+import type { AuthorizedUpload } from "../../../src/domain/publication";
 import { createApplication } from "../../../src/index";
 import {
   addMavenToken,
@@ -109,7 +109,14 @@ describe("permanent SR security regressions", { concurrent: false }, () => {
     );
     expect(ancestor.status).toBe(200);
     expect(await ancestor.json()).toEqual({
-      items: [{ kind: "directory", name: "1.0", path: "com/secret/private/1.0" }],
+      items: [
+        {
+          kind: "directory",
+          name: "1.0",
+          path: "com/secret/private/1.0",
+          updatedAt: expect.any(Number),
+        },
+      ],
       nextCursor: null,
     });
 

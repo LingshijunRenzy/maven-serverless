@@ -10,9 +10,9 @@ import {
 } from "../../../src/adapters/d1/directories";
 import { parseDecodedLogicalPath } from "../../../src/domain/path";
 import {
-  DEFAULT_NOW,
   authorizedUpload,
   cleanupCatalog,
+  DEFAULT_NOW,
   seedCatalogFixture,
   storedObject,
 } from "./fixtures";
@@ -222,6 +222,7 @@ describe("CP02 directory indexing", { concurrent: false }, () => {
         path,
         size: 128,
         etag: `"${"1".repeat(64)}"`,
+        updatedAt: expect.any(Number),
       },
     ]);
   });
