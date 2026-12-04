@@ -12,6 +12,23 @@ const REPOSITORY_STATUSES = ["active", "disabled", "archived"] as const;
 const TOKEN_ROLES = ["service", "admin"] as const;
 const CAPABILITIES: readonly Capability[] = ["read", "deploy", "delete"];
 
+function AdminCardHeading({
+  id,
+  title,
+  description,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+}) {
+  return (
+    <header class="card-heading">
+      <h2 id={id}>{title}</h2>
+      <p>{description}</p>
+    </header>
+  );
+}
+
 export interface AdminRepositoriesPageProps {
   readonly repositories: readonly RepositoryRecord[];
   readonly nextCursor: string | null;
@@ -24,7 +41,7 @@ export function AdminRepositoriesPage({
   site,
 }: AdminRepositoriesPageProps) {
   return (
-    <Page title="Repository administration" site={site}>
+    <Page title="Repository administration" site={site} currentSection="admin-repositories">
       <section class="page-intro">
         <p class="eyebrow">Administration</p>
         <h1>Repositories</h1>
@@ -32,7 +49,11 @@ export function AdminRepositoriesPage({
       </section>
 
       <section class="form-card" aria-labelledby="repository-create-heading">
-        <h2 id="repository-create-heading">Create a repository</h2>
+        <AdminCardHeading
+          id="repository-create-heading"
+          title="Create a repository"
+          description="Set the permanent identity and access policy for a new repository."
+        />
         <form
           action="/api/v1/repositories"
           method="post"
@@ -79,9 +100,9 @@ export function AdminRepositoriesPage({
               </option>
             </select>
           </label>
-          <label>
+          <label class="form-check-row">
+            <span>Allow replacing different file contents at the same path</span>
             <input type="checkbox" name="allowRedeploy" value="true" />
-            Allow replacing different file contents at the same path
           </label>
           <p id="repository-create-help" class="muted">
             New repositories are private by default. A slug cannot be changed after creation.
@@ -94,9 +115,11 @@ export function AdminRepositoriesPage({
       </section>
 
       <section class="panel" aria-labelledby="repository-list-heading">
-        <div class="panel-heading">
-          <h2 id="repository-list-heading">Repository settings</h2>
-        </div>
+        <AdminCardHeading
+          id="repository-list-heading"
+          title="Repository settings"
+          description="Review status and access controls. Changes require the current revision."
+        />
         {repositories.length === 0 ? (
           <div class="empty-state compact" role="status">
             <p>No repositories are available to manage.</p>
@@ -133,9 +156,10 @@ export function AdminRepositoriesPage({
                       data-redeploy={String(repository.allowRedeploy)}
                     >
                       <th scope="row">
-                        <strong>{repository.displayName}</strong>
-                        <br />
-                        <code>{repository.slug}</code>
+                        <div class="manage-row-identity">
+                          <strong>{repository.displayName}</strong>
+                          <code>{repository.slug}</code>
+                        </div>
                       </th>
                       <td>
                         <label class="visually-hidden" for={`${formId}-status`}>
@@ -268,7 +292,7 @@ function repositoryLabel(repositoryId: string, repositories: readonly Repository
 
 export function AdminTokensPage({ tokens, repositories, site }: AdminTokensPageProps) {
   return (
-    <Page title="Token administration" site={site}>
+    <Page title="Token administration" site={site} currentSection="tokens">
       <section class="page-intro">
         <p class="eyebrow">Administration</p>
         <h1>Access tokens</h1>
@@ -276,7 +300,11 @@ export function AdminTokensPage({ tokens, repositories, site }: AdminTokensPageP
       </section>
 
       <section class="form-card" aria-labelledby="token-issue-heading">
-        <h2 id="token-issue-heading">Issue a token</h2>
+        <AdminCardHeading
+          id="token-issue-heading"
+          title="Issue a token"
+          description="Create a scoped credential with a fixed role, expiry, and repository grants."
+        />
         <form
           action="/api/v1/tokens"
           method="post"
@@ -391,9 +419,11 @@ export function AdminTokensPage({ tokens, repositories, site }: AdminTokensPageP
       </section>
 
       <section class="panel" aria-labelledby="token-list-heading">
-        <div class="panel-heading">
-          <h2 id="token-list-heading">Issued tokens</h2>
-        </div>
+        <AdminCardHeading
+          id="token-list-heading"
+          title="Issued tokens"
+          description="Review active and inactive credentials without exposing stored secrets."
+        />
         {tokens.length === 0 ? (
           <div class="empty-state compact" role="status">
             <p>No tokens have been issued.</p>
@@ -409,7 +439,7 @@ export function AdminTokensPage({ tokens, repositories, site }: AdminTokensPageP
               <thead>
                 <tr>
                   <th scope="col">Token</th>
-                  <th scope="col">Role and status</th>
+                  <th scope="col">Role</th>
                   <th scope="col">Expires</th>
                   <th scope="col">Grants</th>
                   <th scope="col">Action</th>
@@ -419,15 +449,15 @@ export function AdminTokensPage({ tokens, repositories, site }: AdminTokensPageP
                 {tokens.map((token) => (
                   <tr>
                     <th scope="row">
-                      <strong>{token.label}</strong>
-                      <br />
-                      <code>{token.tokenId}</code>
+                      <div class="manage-row-identity">
+                        <div class="manage-row-name">
+                          <strong>{token.label}</strong>
+                          <span class="badge">{token.status}</span>
+                        </div>
+                        <code>{token.tokenId}</code>
+                      </div>
                     </th>
-                    <td>
-                      {token.role}
-                      <br />
-                      <span class="badge">{token.status}</span>
-                    </td>
+                    <td>{token.role}</td>
                     <td>
                       <Timestamp value={token.expiresAt} />
                     </td>
@@ -496,16 +526,18 @@ function Timestamp({ value }: { readonly value: number }) {
 
 export function AdminAuditPage({ events, nextCursor, site }: AdminAuditPageProps) {
   return (
-    <Page title="Audit events" site={site}>
+    <Page title="Audit events" site={site} currentSection="audit">
       <section class="page-intro">
         <p class="eyebrow">Administration</p>
         <h1>Audit events</h1>
         <p class="lede">Review sanitized write, management, and recovery events.</p>
       </section>
       <section class="panel" aria-labelledby="audit-events-heading">
-        <div class="panel-heading">
-          <h2 id="audit-events-heading">Recent events</h2>
-        </div>
+        <AdminCardHeading
+          id="audit-events-heading"
+          title="Recent events"
+          description="Review sanitized management and publication activity."
+        />
         {events.length === 0 ? (
           <div class="empty-state compact" role="status">
             <p>No audit events are available.</p>

@@ -86,8 +86,7 @@ body {
   min-block-size: 3.5rem;
   align-items: center;
   justify-content: flex-end;
-  border-block-end: 1px solid var(--border);
-  background: var(--surface);
+  background: transparent;
   padding-inline: max(1rem, calc((100% - 70rem) / 2));
   padding-block: 0.5rem;
 }
@@ -104,7 +103,10 @@ body {
   display: inline-flex;
   min-block-size: 2.75rem;
   align-items: center;
-  padding-inline: 0.65rem;
+  padding-inline: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
   color: var(--text-muted);
   text-decoration: none;
 }
@@ -112,6 +114,7 @@ body {
 .header-action,
 .icon-button {
   min-block-size: 2.75rem;
+  border-radius: 999px;
 }
 
 .icon-button {
@@ -149,15 +152,19 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 0.5rem;
-  padding-block-start: 0.35rem;
+  padding-inline: 0.25rem;
+  border-block-end: 1px solid var(--border);
 }
 
 :where(.workspace-navigation) a {
   display: inline-flex;
   min-block-size: 2.75rem;
   align-items: center;
-  padding: 0.25rem 0.75rem;
-  border-radius: 0.45rem;
+  margin-block-end: -1px;
+  padding: 0.25rem 0.9rem;
+  border: 1px solid transparent;
+  border-block-end: 0;
+  border-radius: 0.75rem 0.75rem 0 0;
   color: var(--text-muted);
   font-weight: 650;
   text-decoration: none;
@@ -165,6 +172,20 @@ body {
 
 :where(.workspace-navigation a:hover) {
   background: var(--surface-muted);
+}
+
+:where(.workspace-navigation) a[aria-current="page"] {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.tab-shell {
+  margin-block-start: clamp(1.25rem, 3vw, 2rem);
+}
+
+.tab-content {
+  padding-block: clamp(1rem, 2.5vw, 1.5rem) 0;
 }
 
 .page-shell {
@@ -188,22 +209,22 @@ main > * + * {
 .site-identity {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
+  align-items: center;
   gap: clamp(1rem, 3vw, 2rem);
   padding-block: clamp(0.5rem, 2vw, 1.5rem);
 }
 
 .site-icon {
   display: grid;
-  inline-size: 5.5rem;
-  block-size: 5.5rem;
+  inline-size: 7rem;
+  block-size: 7rem;
   place-items: center;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 1.25rem;
+  border: 0;
+  border-radius: 50%;
   background: var(--accent);
   color: var(--accent-contrast);
-  font-size: 2.8rem;
+  font-size: 3.5rem;
   font-weight: 750;
   line-height: 1;
   object-fit: contain;
@@ -231,11 +252,6 @@ main > * + * {
   font-weight: 650;
 }
 
-.workspace-lede {
-  margin-block-start: 1.15rem;
-  font-size: 1rem;
-}
-
 .home-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(18rem, 0.8fr);
@@ -247,27 +263,11 @@ main > * + * {
   min-inline-size: 0;
 }
 
-.section-heading,
 .panel-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
-}
-
-.section-heading {
-  justify-content: space-between;
-  padding-block-end: 0.75rem;
-  border-block-end: 1px solid var(--border);
-}
-
-:where(.section-heading) :where(h2, p) {
-  margin: 0;
-}
-
-.repository-count {
-  color: var(--text-muted);
-  font-size: 0.875rem;
 }
 
 :where(.quickstart-panel) h2 {
@@ -393,11 +393,46 @@ nav ol {
   margin: 0;
 }
 
+.card-heading {
+  margin-block-end: 1rem;
+}
+
+.card-heading h2,
+.card-heading p {
+  margin: 0;
+}
+
+.card-heading p {
+  max-inline-size: 65ch;
+  margin-block-start: 0.3rem;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+
 .panel-actions {
   justify-content: flex-end;
 }
 
+.manage-row-identity,
+.manage-row-name {
+  min-inline-size: 0;
+}
+
+.manage-row-identity {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.manage-row-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .repository-list {
+  display: grid;
+  gap: 0.65rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -408,14 +443,60 @@ nav ol {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.95rem 0.25rem;
-  border-block-end: 1px solid var(--border);
+  min-block-size: 4.25rem;
+  padding: 0.85rem 1.1rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--surface);
   color: var(--text);
   text-decoration: none;
 }
 
 .repository-link:hover {
+  border-color: var(--border);
   color: var(--accent);
+}
+
+.repository-link[aria-current="page"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.repository-hint {
+  margin-block: 1rem 0;
+  color: var(--text-muted);
+}
+
+.repository-directory {
+  margin-block-start: 1rem;
+  padding: clamp(1rem, 2.5vw, 1.35rem);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+
+.repository-directory-heading,
+.directory-title,
+.card-heading,
+.token-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.repository-directory-heading {
+  flex-wrap: wrap;
+  margin-block-end: 0.85rem;
+}
+
+.directory-title {
+  margin-block-end: 0.75rem;
+}
+
+.directory-title h2,
+.directory-title p {
+  margin: 0;
 }
 
 .repository-icon,
@@ -606,6 +687,29 @@ tbody tr:hover {
   background: var(--surface-muted);
 }
 
+.manage-table tbody th,
+.manage-table tbody td {
+  padding-block: 0.5rem;
+  background-color: transparent;
+  vertical-align: middle;
+}
+
+.manage-table tbody ul {
+  margin: 0;
+  padding-inline-start: 1rem;
+}
+
+.manage-table [data-repository-save-status],
+.manage-table [data-token-revoke-status] {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.manage-table [data-repository-save-status]:empty,
+.manage-table [data-token-revoke-status]:empty {
+  display: none;
+}
+
 .manage-table th:last-child,
 .manage-table td:last-child {
   position: sticky;
@@ -777,6 +881,33 @@ form label {
   gap: 0.35rem;
 }
 
+form .form-check-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  min-block-size: 2.75rem;
+}
+
+form .form-check-row span {
+  text-align: start;
+}
+
+form .form-check-row input[type="checkbox"] {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  margin: 0;
+}
+
+.manage-table tbody select,
+.manage-table tbody button {
+  min-block-size: 2.25rem;
+  padding-block: 0.35rem;
+}
+
+.manage-table tbody form {
+  gap: 0.3rem;
+}
+
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
@@ -814,17 +945,17 @@ form label {
 
   .site-identity {
     grid-template-columns: 1fr;
+    justify-items: start;
   }
 
   .site-identity-icon {
-    inline-size: 4.5rem;
-    block-size: 4.5rem;
-    border-radius: 1rem;
-    font-size: 2.25rem;
+    inline-size: 5.5rem;
+    block-size: 5.5rem;
+    font-size: 2.8rem;
   }
 
   .home-workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .table-scroll > table {

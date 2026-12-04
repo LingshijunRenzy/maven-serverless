@@ -126,21 +126,38 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(headerHtml).not.toContain("https://example.com/platform");
     expect(headerHtml).not.toContain("Primary navigation");
 
-    const mainHtml = /<main id="main-content">([\s\S]*?)<\/main>/u.exec(customizedHtml)?.[1];
-    expect(mainHtml).toBeDefined();
+    const mainHtml =
+      /<main id="main-content"[^>]*>([\s\S]*?)<\/main>/u.exec(customizedHtml)?.[1] ?? "";
+    expect(mainHtml).not.toBe("");
     expect(mainHtml).toContain('class="site-identity"');
     expect(mainHtml).toContain("<h1>Acme Maven</h1>");
     expect(mainHtml).toContain("Internal artifacts for platform teams");
     expect(mainHtml).toContain('href="https://example.com/platform"');
     expect(mainHtml).toContain('src="https://cdn.example.com/acme.svg"');
     expect(mainHtml).toContain('class="workspace-navigation"');
+    expect(mainHtml).toContain("data-workspace-content");
+    expect(mainHtml).not.toContain("Artifact hosting");
+    expect(mainHtml).not.toContain("section-heading");
     expect(mainHtml).toContain('id="home-maven-repository"');
     expect(mainHtml).not.toContain('href="/upload"');
+    expect(mainHtml.indexOf('class="site-identity"')).toBeLessThan(
+      mainHtml.indexOf('class="workspace-navigation"'),
+    );
+    expect(mainHtml.indexOf('class="workspace-navigation"')).toBeLessThan(
+      mainHtml.indexOf('class="tab-content"'),
+    );
 
     const directory = await requestUrl(app, `https://maven.test/browse/${fixture.slug}/com/acme/`);
     expect(directory.status).toBe(200);
     expect(directory.headers.get("Cache-Control")).toBe("no-store");
-    expect(await directory.text()).toContain("demo");
+    const directoryHtml = await directory.text();
+    expect(directoryHtml).toContain("demo");
+    expect(directoryHtml).toContain('class="site-identity"');
+    expect(directoryHtml).toContain('class="workspace-navigation"');
+    expect(directoryHtml).toContain('data-content-navigation="true"');
+    expect(directoryHtml).toMatch(
+      new RegExp(`href="/browse/${fixture.slug}/" aria-current="page"`, "u"),
+    );
 
     const file = await requestUrl(app, `https://maven.test/browse/${fixture.slug}/${filePath}`);
     expect(file.status).toBe(200);

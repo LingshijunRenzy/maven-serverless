@@ -28,7 +28,7 @@ import {
 } from "../http/middleware/api-auth";
 import { AdminAuditPage, AdminRepositoriesPage, AdminTokensPage, UploadPage } from "./admin-pages";
 import { secureHtmlHeaders } from "./layout";
-import { DirectoryPage, ErrorPage, FilePage, HomePage, LoginPage, SetupPage } from "./pages";
+import { ErrorPage, FilePage, HomePage, LoginPage, SetupPage } from "./pages";
 
 type UiEnvironment = {
   readonly Bindings: ApplicationBindings;
@@ -342,14 +342,23 @@ async function renderBrowse(context: UiContext) {
         : (await uploadRepositoryService(context.env).list(principal)).filter(
             (candidate) => candidate.id === repository.id,
           );
+    const repositories = await repositoryService(context.env).list(principal, { limit: 50 });
+    const repositoryItems = repositories.items.some((candidate) => candidate.id === repository.id)
+      ? repositories.items
+      : [repository, ...repositories.items];
     return html(
       context,
-      <DirectoryPage
-        repository={repository}
-        prefix={prefix}
-        entries={entries}
+      <HomePage
+        repositories={repositoryItems}
+        nextCursor={repositories.nextCursor}
         site={config.site}
-        uploadRepositories={uploadRepositories}
+        appOrigin={config.appOrigin}
+        selectedDirectory={{
+          repository,
+          prefix,
+          entries,
+          uploadRepositories,
+        }}
       />,
     );
   } catch (error) {

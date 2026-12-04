@@ -5,18 +5,32 @@ import { canonicalPathToUrlPath, parentCanonicalPath } from "../domain/path";
 import type { EntryPage } from "../domain/publication";
 import type { CanonicalPath } from "../domain/types";
 import type { SiteSettings } from "../env";
-import { Page, SiteIcon, WorkspaceNavigation } from "./layout";
+import { Page, SiteIdentity, WorkspaceNavigation } from "./layout";
 import { UploadDialog } from "./upload-form";
+
+export interface RepositoryDirectorySelection {
+  readonly repository: RepositoryRecord;
+  readonly prefix: CanonicalPath;
+  readonly entries: EntryPage;
+  readonly uploadRepositories: readonly RepositoryRecord[];
+}
 
 export interface RepositoryPageOptions {
   readonly repositories: readonly RepositoryRecord[];
   readonly nextCursor: string | null;
   readonly site: SiteSettings;
   readonly appOrigin: string;
+  readonly selectedDirectory?: RepositoryDirectorySelection | null;
 }
 
-export function HomePage({ repositories, nextCursor, site, appOrigin }: RepositoryPageOptions) {
-  const primaryRepository = repositories.at(0) ?? null;
+export function HomePage({
+  repositories,
+  nextCursor,
+  site,
+  appOrigin,
+  selectedDirectory = null,
+}: RepositoryPageOptions) {
+  const primaryRepository = selectedDirectory?.repository ?? repositories.at(0) ?? null;
   const setupSnippet =
     primaryRepository === null
       ? [
@@ -29,90 +43,193 @@ export function HomePage({ repositories, nextCursor, site, appOrigin }: Reposito
         ].join("\n")
       : mavenRepositorySnippet(primaryRepository, appOrigin);
   return (
-    <Page title="Repositories" site={site} showNavigation={false}>
-      <section class="site-identity">
-        <SiteIcon site={site} className="site-identity-icon" />
-        <div class="site-identity-copy">
-          <p class="eyebrow">Private Maven repository</p>
-          <h1>{site.title}</h1>
-          {site.subtitle === "" ? null : <p class="lede">{site.subtitle}</p>}
-          {site.link === "" ? null : (
-            <a
-              class="site-identity-link"
-              href={site.link}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Organization website <span aria-hidden="true">↗</span>
-            </a>
+    <Page
+      title={
+        selectedDirectory === null
+          ? "Repositories"
+          : `${selectedDirectory.repository.displayName} · Browse`
+      }
+      site={site}
+      showNavigation={false}
+    >
+      <SiteIdentity site={site} />
+      <section class="tab-shell repository-tab-shell">
+        <WorkspaceNavigation />
+        <div class="tab-content" data-workspace-content tabindex={-1}>
+          <div class="home-workspace">
+            <section aria-labelledby="repository-heading" class="repository-browser">
+              <h2 id="repository-heading" class="visually-hidden">
+                Repositories
+              </h2>
+              {repositories.length === 0 ? (
+                <div class="empty-state compact" role="status">
+                  <h3>No repositories are visible</h3>
+                  <p>Ask an administrator for access, or create a repository after signing in.</p>
+                </div>
+              ) : (
+                <ul class="repository-list">
+                  {repositories.map((repository) => {
+                    const selected = selectedDirectory?.repository.id === repository.id;
+                    return (
+                      <li>
+                        <a
+                          class="repository-link"
+                          href={`/browse/${repository.slug}/`}
+                          aria-current={selected ? "page" : undefined}
+                          data-content-navigation
+                        >
+                          <span class="repository-icon" aria-hidden="true">
+                            ▦
+                          </span>
+                          <span class="repository-copy">
+                            <strong>{repository.displayName}</strong>
+                            <span class="muted">{repository.slug}</span>
+                          </span>
+                          <span class="badge">{repository.visibility}</span>
+                          <span class="chevron" aria-hidden="true">
+                            ›
+                          </span>
+                        </a>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {selectedDirectory === null ? (
+                <p class="repository-hint">
+                  Select a repository to browse its artifact tree without leaving this page.
+                </p>
+              ) : (
+                <RepositoryDirectory selection={selectedDirectory} />
+              )}
+            </section>
+            <aside class="panel quickstart-panel" aria-labelledby="quickstart-heading">
+              <p class="eyebrow">Maven setup</p>
+              <h2 id="quickstart-heading">Connect Maven</h2>
+              <p class="muted">
+                {primaryRepository === null
+                  ? "Choose a repository to build a ready-to-paste Maven configuration."
+                  : `Add ${primaryRepository.displayName} to your Maven settings, then open any artifact for its exact dependency coordinates.`}
+              </p>
+              <CopyBlock id="home-maven-repository" label="settings.xml" value={setupSnippet} />
+              <p class="quickstart-note">
+                Private repositories use your scoped token ID and secret. Open a JAR or POM to copy
+                the matching <code>&lt;dependency&gt;</code> block.
+              </p>
+            </aside>
+          </div>
+          {nextCursor === null ? null : (
+            <nav aria-label="Repository pages" class="pagination">
+              <a
+                class="button button-secondary"
+                href={`/?cursor=${encodeURIComponent(nextCursor)}`}
+                data-content-navigation
+              >
+                Next repositories
+              </a>
+            </nav>
           )}
-          <p class="lede workspace-lede">
-            Browse Maven artifacts available to your current identity.
-          </p>
-          <WorkspaceNavigation />
         </div>
       </section>
-      <div class="home-workspace">
-        <section aria-labelledby="repository-heading" class="repository-browser">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">Artifact hosting</p>
-              <h2 id="repository-heading">Available repositories</h2>
-            </div>
-            <span class="repository-count">
-              {repositories.length} {repositories.length === 1 ? "repository" : "repositories"}
-            </span>
-          </div>
-          {repositories.length === 0 ? (
-            <div class="empty-state compact" role="status">
-              <h3>No repositories are visible</h3>
-              <p>Ask an administrator for access, or create a repository after signing in.</p>
-            </div>
-          ) : (
-            <ul class="repository-list">
-              {repositories.map((repository) => (
-                <li>
-                  <a class="repository-link" href={`/browse/${repository.slug}/`}>
-                    <span class="repository-icon" aria-hidden="true">
-                      ▦
-                    </span>
-                    <span class="repository-copy">
-                      <strong>{repository.displayName}</strong>
-                      <span class="muted">{repository.slug}</span>
-                    </span>
-                    <span class="badge">{repository.visibility}</span>
-                    <span class="chevron" aria-hidden="true">
-                      ›
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
+    </Page>
+  );
+}
+
+function RepositoryDirectory({ selection }: { readonly selection: RepositoryDirectorySelection }) {
+  const { repository, prefix, entries, uploadRepositories } = selection;
+  const parent = parentCanonicalPath(prefix);
+  const parentHref = `/browse/${repository.slug}/${canonicalPathToUrlPath(parent)}`;
+  const nextHref =
+    entries.nextCursor === null
+      ? null
+      : `${currentBrowsePath(repository.slug, prefix)}?cursor=${encodeURIComponent(entries.nextCursor)}`;
+  return (
+    <section class="repository-directory" aria-labelledby="contents-heading">
+      <div class="repository-directory-heading">
+        <Breadcrumbs slug={repository.slug} path={prefix} />
+        <div class="panel-actions">
+          {prefix === "" ? null : (
+            <a class="text-link" href={parentHref} data-content-navigation>
+              Up one level
+            </a>
           )}
-        </section>
-        <aside class="panel quickstart-panel" aria-labelledby="quickstart-heading">
-          <p class="eyebrow">Maven setup</p>
-          <h2 id="quickstart-heading">Connect Maven</h2>
-          <p class="muted">
-            {primaryRepository === null
-              ? "Choose a repository to build a ready-to-paste Maven configuration."
-              : `Add ${primaryRepository.displayName} to your Maven settings, then open any artifact for its exact dependency coordinates.`}
-          </p>
-          <CopyBlock id="home-maven-repository" label="settings.xml" value={setupSnippet} />
-          <p class="quickstart-note">
-            Private repositories use your scoped token ID and secret. Open a JAR or POM to copy the
-            matching <code>&lt;dependency&gt;</code> block.
-          </p>
-        </aside>
+          {uploadRepositories.length === 0 ? null : (
+            <button
+              class="button button-primary"
+              type="button"
+              data-upload-open
+              data-upload-repository={repository.slug}
+              aria-controls="upload-dialog"
+            >
+              Upload here
+            </button>
+          )}
+        </div>
       </div>
-      {nextCursor !== null ? (
-        <nav aria-label="Repository pages" class="pagination">
-          <a class="button button-secondary" href={`/?cursor=${encodeURIComponent(nextCursor)}`}>
-            Next repositories
+      <div class="directory-title">
+        <div>
+          <p class="eyebrow">{repository.slug}</p>
+          <h2 id="contents-heading">
+            {prefix === "" ? repository.displayName : prefix.split("/").at(-1)}
+          </h2>
+        </div>
+        <span class="badge">{repository.visibility}</span>
+      </div>
+      {entries.items.length === 0 ? (
+        <div class="empty-state compact" role="status">
+          <h3>No visible entries</h3>
+          <p>This directory is empty or has no entries available to your identity.</p>
+        </div>
+      ) : (
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Type</th>
+                <th scope="col">Size</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entries.items.map((entry) => (
+                <tr>
+                  <td>
+                    <a
+                      class="entry-link"
+                      href={`/browse/${repository.slug}/${canonicalPathToUrlPath(entry.path)}${entry.kind === "directory" ? "/" : ""}`}
+                      data-content-navigation={entry.kind === "directory" ? true : undefined}
+                    >
+                      <span aria-hidden="true" class="entry-icon">
+                        {entry.kind === "directory" ? "▸" : "·"}
+                      </span>
+                      {entry.name}
+                    </a>
+                  </td>
+                  <td>
+                    <span class="muted">{entry.kind === "directory" ? "Directory" : "File"}</span>
+                  </td>
+                  <td class="numeric">{entry.kind === "file" ? formatSize(entry.size) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {nextHref === null ? null : (
+        <nav class="pagination" aria-label="Directory pages">
+          <a class="button button-secondary" href={nextHref} data-content-navigation>
+            Next entries
           </a>
         </nav>
-      ) : null}
-    </Page>
+      )}
+      {uploadRepositories.length === 0 ? null : (
+        <UploadDialog
+          repositories={uploadRepositories}
+          fixedRepository={repository}
+          pathPrefix={prefix}
+        />
+      )}
+    </section>
   );
 }
 
@@ -145,121 +262,14 @@ function Breadcrumbs({ slug, path }: { readonly slug: string; readonly path: Can
             {index === items.length - 1 ? (
               <span aria-current="page">{item.label}</span>
             ) : (
-              <a href={item.href}>{item.label}</a>
+              <a href={item.href} data-content-navigation>
+                {item.label}
+              </a>
             )}
           </li>
         ))}
       </ol>
     </nav>
-  );
-}
-
-export interface DirectoryPageOptions {
-  readonly repository: RepositoryRecord;
-  readonly prefix: CanonicalPath;
-  readonly entries: EntryPage;
-  readonly site: SiteSettings;
-  readonly uploadRepositories: readonly RepositoryRecord[];
-}
-
-export function DirectoryPage({
-  repository,
-  prefix,
-  entries,
-  site,
-  uploadRepositories,
-}: DirectoryPageOptions) {
-  const parent = parentCanonicalPath(prefix);
-  const parentHref = `/browse/${repository.slug}/${canonicalPathToUrlPath(parent)}`;
-  const nextHref =
-    entries.nextCursor === null
-      ? null
-      : `${currentBrowsePath(repository.slug, prefix)}?cursor=${encodeURIComponent(entries.nextCursor)}`;
-  return (
-    <Page title={`${repository.displayName} · Browse`} site={site}>
-      <Breadcrumbs slug={repository.slug} path={prefix} />
-      <section class="page-intro">
-        <p class="eyebrow">Maven repository · {repository.visibility}</p>
-        <h1>{prefix === "" ? repository.displayName : prefix.split("/").at(-1)}</h1>
-        <p class="lede path-display">{prefix === "" ? repository.slug : prefix}</p>
-      </section>
-      <section class="panel file-panel" aria-labelledby="contents-heading">
-        <div class="panel-heading">
-          <h2 id="contents-heading">Contents</h2>
-          <div class="panel-actions">
-            {prefix !== "" ? (
-              <a class="text-link" href={parentHref}>
-                Up one level
-              </a>
-            ) : null}
-            {uploadRepositories.length === 0 ? null : (
-              <button
-                class="button button-primary"
-                type="button"
-                data-upload-open
-                data-upload-repository={repository.slug}
-                aria-controls="upload-dialog"
-              >
-                Upload here
-              </button>
-            )}
-          </div>
-        </div>
-        {entries.items.length === 0 ? (
-          <div class="empty-state compact" role="status">
-            <h3>No visible entries</h3>
-            <p>This directory is empty or has no entries available to your identity.</p>
-          </div>
-        ) : (
-          <div class="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Type</th>
-                  <th scope="col">Size</th>
-                </tr>
-              </thead>
-              <tbody>
-                {entries.items.map((entry) => (
-                  <tr>
-                    <td>
-                      <a
-                        class="entry-link"
-                        href={`/browse/${repository.slug}/${canonicalPathToUrlPath(entry.path)}${entry.kind === "directory" ? "/" : ""}`}
-                      >
-                        <span aria-hidden="true" class="entry-icon">
-                          {entry.kind === "directory" ? "▸" : "·"}
-                        </span>
-                        {entry.name}
-                      </a>
-                    </td>
-                    <td>
-                      <span class="muted">{entry.kind === "directory" ? "Directory" : "File"}</span>
-                    </td>
-                    <td class="numeric">{entry.kind === "file" ? formatSize(entry.size) : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-      {nextHref === null ? null : (
-        <nav class="pagination" aria-label="Directory pages">
-          <a class="button button-secondary" href={nextHref}>
-            Next entries
-          </a>
-        </nav>
-      )}
-      {uploadRepositories.length === 0 ? null : (
-        <UploadDialog
-          repositories={uploadRepositories}
-          fixedRepository={repository}
-          pathPrefix={prefix}
-        />
-      )}
-    </Page>
   );
 }
 
@@ -407,7 +417,11 @@ export function FilePage({ repository, file, appOrigin, canDelete, site }: FileP
   const downloadUrl = `/maven/${repository.slug}/${canonicalPathToUrlPath(file.path)}`;
   const dependency = dependencySnippet(file);
   return (
-    <Page title={`${file.name} · ${repository.displayName}`} site={site}>
+    <Page
+      title={`${file.name} · ${repository.displayName}`}
+      site={site}
+      currentSection="repositories"
+    >
       <Breadcrumbs slug={repository.slug} path={parent} />
       <section class="page-intro">
         <p class="eyebrow">{repository.displayName} · File</p>

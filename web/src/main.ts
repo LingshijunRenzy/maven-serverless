@@ -6,6 +6,8 @@ type Theme = "light" | "dark";
 
 const THEME_STORAGE_KEY = "maven-serverless-theme-v1";
 const COPY_STATUS_SELECTOR = "[data-copy-status]";
+const CONTENT_NAVIGATION_SELECTOR = "[data-content-navigation]";
+const WORKSPACE_CONTENT_SELECTOR = "[data-workspace-content]";
 const root = document.documentElement;
 root.dataset.runtime = "ready";
 
@@ -177,30 +179,196 @@ async function copyText(button: HTMLButtonElement, status: HTMLElement): Promise
   }
 }
 
-for (const element of document.querySelectorAll("[data-copy]")) {
-  if (!(element instanceof HTMLButtonElement)) {
-    continue;
+const initializedCopyButtons = new WeakSet<HTMLButtonElement>();
+
+function initCopyButtons(): void {
+  for (const element of document.querySelectorAll("[data-copy]")) {
+    if (!(element instanceof HTMLButtonElement) || initializedCopyButtons.has(element)) {
+      continue;
+    }
+
+    const button = element;
+    initializedCopyButtons.add(button);
+    button.type = "button";
+    const hasAccessibleName =
+      button.getAttribute("aria-label")?.trim() ||
+      button.getAttribute("aria-labelledby")?.trim() ||
+      button.textContent?.trim();
+    if (!hasAccessibleName) {
+      button.setAttribute("aria-label", "Copy");
+    }
+
+    const status = findCopyStatus(button);
+    prepareCopyStatus(status);
+
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      void copyText(button, status);
+    });
   }
-
-  const button = element;
-  button.type = "button";
-  const hasAccessibleName =
-    button.getAttribute("aria-label")?.trim() ||
-    button.getAttribute("aria-labelledby")?.trim() ||
-    button.textContent?.trim();
-  if (!hasAccessibleName) {
-    button.setAttribute("aria-label", "Copy");
-  }
-
-  const status = findCopyStatus(button);
-  prepareCopyStatus(status);
-
-  button.addEventListener("click", (event) => {
-    event.preventDefault();
-    void copyText(button, status);
-  });
 }
 
+function initializeDynamicContent(): void {
+  initCopyButtons();
+  initManagementForms();
+  initFileDelete();
+}
+
+function shouldHandleContentNavigation(
+  event: MouseEvent,
+  link: HTMLAnchorElement,
+  url: URL,
+): boolean {
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey &&
+    link.target === "" &&
+    !link.hasAttribute("download") &&
+    url.origin === window.location.origin &&
+    url.pathname !== "/login" &&
+    url.pathname !== "/setup"
+  );
+}
+
+let contentRequestId = 0;
+let contentRequestController: AbortController | null = null;
+
+function hasUnfinishedUpload(): boolean {
+  return Array.from(document.querySelectorAll<HTMLElement>("[data-upload-item]")).some(
+    (item) => item.dataset.uploadState !== "succeeded",
+  );
+}
+
+async function navigateContent(
+  url: URL,
+  updateHistory: boolean,
+  scrollTarget: number | null = null,
+): Promise<void> {
+  const currentWorkspace = document.querySelector<HTMLElement>(WORKSPACE_CONTENT_SELECTOR);
+  if (currentWorkspace === null) {
+    window.location.assign(url.href);
+    return;
+  }
+
+  contentRequestController?.abort();
+  const requestController = new AbortController();
+  contentRequestController = requestController;
+  contentRequestId += 1;
+  const requestId = contentRequestId;
+  currentWorkspace.setAttribute("aria-busy", "true");
+  if (updateHistory) {
+    const currentHistoryState =
+      typeof window.history.state === "object" && window.history.state !== null
+        ? window.history.state
+        : {};
+    window.history.replaceState(
+      { ...currentHistoryState, scrollY: window.scrollY },
+      "",
+      window.location.href,
+    );
+  }
+  try {
+    const response = await fetch(url.href, {
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { Accept: "text/html" },
+      signal: requestController.signal,
+    });
+    const finalUrl = new URL(response.url);
+    if (
+      !response.ok ||
+      finalUrl.origin !== window.location.origin ||
+      finalUrl.pathname === "/login" ||
+      finalUrl.pathname === "/setup"
+    ) {
+      window.location.assign(finalUrl.href);
+      return;
+    }
+
+    const documentText = await response.text();
+    if (requestId !== contentRequestId) {
+      return;
+    }
+    const nextDocument = new DOMParser().parseFromString(documentText, "text/html");
+    const nextWorkspace = nextDocument.querySelector<HTMLElement>(WORKSPACE_CONTENT_SELECTOR);
+    if (nextWorkspace === null) {
+      window.location.assign(finalUrl.href);
+      return;
+    }
+
+    if (updateHistory) {
+      window.history.pushState({ contentNavigation: true, scrollY: 0 }, "", finalUrl.href);
+    }
+    currentWorkspace.replaceWith(nextWorkspace);
+    const activeNavigationHref = nextDocument
+      .querySelector<HTMLAnchorElement>(".workspace-navigation a[aria-current='page']")
+      ?.getAttribute("href");
+    for (const link of document.querySelectorAll<HTMLAnchorElement>(
+      ".workspace-navigation a[data-content-navigation]",
+    )) {
+      if (link.getAttribute("href") === activeNavigationHref) {
+        link.setAttribute("aria-current", "page");
+      } else {
+        link.removeAttribute("aria-current");
+      }
+    }
+    document.title = nextDocument.title;
+    initializeDynamicContent();
+    nextWorkspace.focus({ preventScroll: true });
+    window.scrollTo({ top: scrollTarget ?? 0, behavior: "auto" });
+  } catch {
+    if (requestController.signal.aborted) {
+      return;
+    }
+    window.location.assign(url.href);
+  } finally {
+    if (requestId === contentRequestId) {
+      contentRequestController = null;
+      document.querySelector<HTMLElement>(WORKSPACE_CONTENT_SELECTOR)?.removeAttribute("aria-busy");
+    }
+  }
+}
+
+document.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) {
+    return;
+  }
+  const link = event.target.closest<HTMLAnchorElement>(CONTENT_NAVIGATION_SELECTOR);
+  if (link === null) {
+    return;
+  }
+  const url = new URL(link.href, window.location.href);
+  if (!shouldHandleContentNavigation(event, link, url)) {
+    return;
+  }
+  event.preventDefault();
+  if (
+    url.pathname === window.location.pathname &&
+    url.search === window.location.search &&
+    url.hash === window.location.hash
+  ) {
+    return;
+  }
+  if (
+    hasUnfinishedUpload() &&
+    !window.confirm("Leaving this repository will discard the current upload queue. Continue?")
+  ) {
+    return;
+  }
+  void navigateContent(url, true);
+});
+
+window.addEventListener("popstate", () => {
+  const scrollY =
+    typeof window.history.state?.scrollY === "number" ? window.history.state.scrollY : 0;
+  void navigateContent(new URL(window.location.href), false, scrollY);
+});
+
+initCopyButtons();
 initSessionForms();
 initManagementForms();
 initFileDelete();

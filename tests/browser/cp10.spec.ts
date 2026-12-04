@@ -867,6 +867,112 @@ test("header is limited to session controls and uses an icon theme toggle", asyn
   await expect(page.getByRole("heading", { level: 1, name: "maven-serverless" })).toBeVisible();
 });
 
+test("repository navigation updates only the workspace and keeps the page shell", async ({
+  browser,
+}) => {
+  const { context, page } = await contextWithState(browser, seeded.adminStorageState);
+  await page.goto(`${origin}/`);
+  await page.evaluate(() => {
+    Reflect.set(window, "__contentNavigationMarker", "kept");
+    document.querySelector(".site-identity")?.setAttribute("data-retained-shell", "identity");
+    document.querySelector("header.site-header")?.setAttribute("data-retained-shell", "header");
+  });
+
+  const design = await page.evaluate(() => {
+    const header = document.querySelector("header.site-header");
+    const signIn = header?.querySelector("a");
+    const icon = document.querySelector(".site-identity-icon");
+    const repository = document.querySelector(".repository-link");
+    if (
+      !(header instanceof HTMLElement) ||
+      !(signIn instanceof HTMLElement) ||
+      !(icon instanceof HTMLElement) ||
+      !(repository instanceof HTMLElement)
+    ) {
+      return null;
+    }
+    return {
+      headerBackground: getComputedStyle(header).backgroundColor,
+      signInRadius: getComputedStyle(signIn).borderRadius,
+      iconRadius: getComputedStyle(icon).borderRadius,
+      iconWidth: icon.getBoundingClientRect().width,
+      repositoryBackground: getComputedStyle(repository).backgroundColor,
+      repositoryRadius: getComputedStyle(repository).borderRadius,
+    };
+  });
+  expect(design).not.toBeNull();
+  expect(design?.headerBackground).toBe("rgba(0, 0, 0, 0)");
+  expect(design?.signInRadius).toBe("999px");
+  expect(design?.iconRadius).toBe("50%");
+  expect(design?.iconWidth).toBeGreaterThanOrEqual(100);
+  expect(design?.repositoryBackground).not.toBe("rgba(0, 0, 0, 0)");
+  expect(design?.repositoryRadius).toBe("999px");
+  await expect(page.locator("section.tab-shell > nav.workspace-navigation")).toBeVisible();
+
+  const selectedRepository = page.locator(".repository-link").first();
+  const selectedRepositoryHref = await selectedRepository.getAttribute("href");
+  expect(selectedRepositoryHref).toMatch(/^\/browse\/[a-z0-9-]+\/$/u);
+  const selectedRepositoryPath = selectedRepositoryHref ?? "";
+  await selectedRepository.click();
+  await expect(page).toHaveURL(`${origin}${selectedRepositoryPath}`);
+  await expect(
+    page.locator(`.repository-link[aria-current='page'][href='${selectedRepositoryPath}']`),
+  ).toBeVisible();
+  await expect(page.locator("[data-workspace-content] #contents-heading")).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "__contentNavigationMarker"))).toBe("kept");
+  await expect(page.locator('[data-retained-shell="identity"]')).toHaveCount(1);
+  await expect(page.locator('[data-retained-shell="header"]')).toHaveCount(1);
+
+  await page.goBack();
+  await expect(page).toHaveURL(`${origin}/`);
+  await expect(page.locator(".repository-hint")).toBeVisible();
+  expect(await page.evaluate(() => Reflect.get(window, "__contentNavigationMarker"))).toBe("kept");
+  await page.getByRole("link", { name: "Tokens", exact: true }).click();
+  await expect(page).toHaveURL(`${origin}/admin/tokens`);
+  await expect(page.locator("[data-token-form]")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Tokens", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(await page.evaluate(() => Reflect.get(window, "__contentNavigationMarker"))).toBe("kept");
+  await context.close();
+});
+
+test("management cards and rows use the compact shared layout", async ({ browser }) => {
+  const { context, page } = await contextWithState(browser, seeded.adminStorageState);
+  await page.goto(`${origin}/admin/repositories`);
+
+  await expect(page.locator("section.form-card .card-heading")).toHaveCount(1);
+  await expect(page.locator("section.panel .card-heading")).toHaveCount(1);
+  const checkRow = page.locator(".form-check-row");
+  const checkAlignment = await checkRow.evaluate((element) => {
+    const text = element.querySelector("span");
+    const input = element.querySelector("input");
+    if (!(text instanceof HTMLElement) || !(input instanceof HTMLElement)) {
+      return null;
+    }
+    return {
+      display: getComputedStyle(element).display,
+      textLeft: text.getBoundingClientRect().left,
+      inputLeft: input.getBoundingClientRect().left,
+    };
+  });
+  expect(checkAlignment?.display).toBe("grid");
+  expect(checkAlignment?.inputLeft).toBeGreaterThan(checkAlignment?.textLeft ?? 0);
+
+  const cells = page.locator("[data-repository-edit]").first().locator("th, td");
+  const alignments = await cells.evaluateAll((elements) =>
+    elements.map((element) => getComputedStyle(element).verticalAlign),
+  );
+  expect(alignments.every((alignment) => alignment === "middle")).toBe(true);
+
+  await page.goto(`${origin}/admin/tokens`);
+  const tokenRow = page.locator("tbody tr").first();
+  await expect(tokenRow.locator("th .manage-row-name .badge")).toBeVisible();
+  await expect(tokenRow.locator("td").first()).toHaveText(/^(admin|service)$/u);
+  await context.close();
+});
+
 for (const viewport of RESPONSIVE_VIEWPORTS) {
   test(`role-aware navigation and management actions are usable at ${viewport.label}`, async ({
     browser,

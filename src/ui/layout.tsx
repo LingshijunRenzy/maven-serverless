@@ -8,7 +8,10 @@ export interface PageOptions {
   readonly children: Child;
   readonly site: SiteSettings;
   readonly showNavigation?: boolean;
+  readonly currentSection?: NavigationSection;
 }
+
+export type NavigationSection = "repositories" | "admin-repositories" | "tokens" | "audit";
 
 export function SiteIcon({
   site,
@@ -35,17 +38,63 @@ export function SiteIcon({
   );
 }
 
-export function WorkspaceNavigation() {
+export function SiteIdentity({ site }: { readonly site: SiteSettings }) {
+  return (
+    <section class="site-identity">
+      <SiteIcon site={site} className="site-identity-icon" />
+      <div class="site-identity-copy">
+        <p class="eyebrow">Private Maven repository</p>
+        <h1>{site.title}</h1>
+        {site.subtitle === "" ? null : <p class="lede">{site.subtitle}</p>}
+        {site.link === "" ? null : (
+          <a class="site-identity-link" href={site.link} target="_blank" rel="noopener noreferrer">
+            Organization website <span aria-hidden="true">↗</span>
+          </a>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function WorkspaceNavigation({
+  current = "repositories",
+}: {
+  readonly current?: NavigationSection;
+}) {
   return (
     <nav aria-label="Primary navigation" class="workspace-navigation">
-      <a href="/">Repositories</a>
-      <a href="/admin/repositories" data-session-admin hidden>
+      <a
+        href="/"
+        aria-current={current === "repositories" ? "page" : undefined}
+        data-content-navigation
+      >
+        Repositories
+      </a>
+      <a
+        href="/admin/repositories"
+        aria-current={current === "admin-repositories" ? "page" : undefined}
+        data-content-navigation
+        data-session-admin
+        hidden
+      >
         Manage repositories
       </a>
-      <a href="/admin/tokens" data-session-admin hidden>
+      <a
+        href="/admin/tokens"
+        aria-current={current === "tokens" ? "page" : undefined}
+        data-content-navigation
+        data-session-admin
+        hidden
+      >
         Tokens
       </a>
-      <a href="/admin/audit" data-session-admin hidden>
+      <a
+        href="/admin/audit"
+        aria-current={current === "audit" ? "page" : undefined}
+        data-content-navigation
+        data-session-admin
+        hidden
+      >
         Audit
       </a>
     </nav>
@@ -67,7 +116,13 @@ function ThemeIcon() {
   );
 }
 
-export function Page({ title, children, site, showNavigation = true }: PageOptions) {
+export function Page({
+  title,
+  children,
+  site,
+  showNavigation = true,
+  currentSection,
+}: PageOptions) {
   return (
     <html lang="en" data-theme="system">
       <head>
@@ -112,9 +167,17 @@ export function Page({ title, children, site, showNavigation = true }: PageOptio
             </div>
           </header>
           <div class="page-shell">
-            <main id="main-content">
-              {showNavigation ? <WorkspaceNavigation /> : null}
-              {children}
+            <main id="main-content" tabindex={-1}>
+              {showNavigation ? (
+                <section class="tab-shell">
+                  <WorkspaceNavigation current={currentSection ?? "repositories"} />
+                  <div class="tab-content" data-workspace-content tabindex={-1}>
+                    {children}
+                  </div>
+                </section>
+              ) : (
+                children
+              )}
             </main>
           </div>
           <footer class="site-footer">Private by default. Maven compatible by design.</footer>
