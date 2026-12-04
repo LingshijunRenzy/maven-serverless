@@ -97,6 +97,46 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(homeHtml).toContain(fixture.slug);
     expect(homeHtml).toContain(`/browse/${fixture.slug}/`);
 
+    const customized = await app.request(
+      "https://maven.test/",
+      {},
+      {
+        ...env,
+        SITE_TITLE: "Acme Maven",
+        SITE_SUBTITLE: "Internal artifacts for platform teams",
+        SITE_LINK: "https://example.com/platform",
+        SITE_ICON: "https://cdn.example.com/acme.svg",
+      },
+    );
+    expect(customized.status).toBe(200);
+    expect(customized.headers.get("Content-Security-Policy")).toContain(
+      "img-src 'self' data: https:",
+    );
+    const customizedHtml = await customized.text();
+    expect(customizedHtml).toContain("<title>Repositories · Acme Maven</title>");
+    const headerHtml = /<header class="site-header">([\s\S]*?)<\/header>/u.exec(
+      customizedHtml,
+    )?.[1];
+    expect(headerHtml).toBeDefined();
+    expect(headerHtml).toContain("data-session-sign-in");
+    expect(headerHtml).toContain("data-session-sign-out");
+    expect(headerHtml).toContain("data-theme-toggle");
+    expect(headerHtml).not.toContain("Acme Maven");
+    expect(headerHtml).not.toContain("Internal artifacts for platform teams");
+    expect(headerHtml).not.toContain("https://example.com/platform");
+    expect(headerHtml).not.toContain("Primary navigation");
+
+    const mainHtml = /<main id="main-content">([\s\S]*?)<\/main>/u.exec(customizedHtml)?.[1];
+    expect(mainHtml).toBeDefined();
+    expect(mainHtml).toContain('class="site-identity"');
+    expect(mainHtml).toContain("<h1>Acme Maven</h1>");
+    expect(mainHtml).toContain("Internal artifacts for platform teams");
+    expect(mainHtml).toContain('href="https://example.com/platform"');
+    expect(mainHtml).toContain('src="https://cdn.example.com/acme.svg"');
+    expect(mainHtml).toContain('class="workspace-navigation"');
+    expect(mainHtml).toContain('id="home-maven-repository"');
+    expect(mainHtml).not.toContain('href="/upload"');
+
     const directory = await requestUrl(app, `https://maven.test/browse/${fixture.slug}/com/acme/`);
     expect(directory.status).toBe(200);
     expect(directory.headers.get("Cache-Control")).toBe("no-store");

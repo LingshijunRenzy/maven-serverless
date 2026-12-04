@@ -53,14 +53,11 @@ function applyTheme(theme: Theme): void {
   for (const toggle of themeToggles) {
     toggle.type = "button";
     toggle.setAttribute("aria-pressed", String(theme === "dark"));
-
-    const hasAccessibleName =
-      toggle.getAttribute("aria-label")?.trim() ||
-      toggle.getAttribute("aria-labelledby")?.trim() ||
-      toggle.textContent?.trim();
-    if (!hasAccessibleName) {
-      toggle.setAttribute("aria-label", "Dark theme");
-    }
+    toggle.setAttribute(
+      "aria-label",
+      theme === "dark" ? "Switch to light theme" : "Switch to dark theme",
+    );
+    toggle.title = theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
   }
 }
 

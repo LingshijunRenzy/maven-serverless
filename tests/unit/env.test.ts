@@ -20,6 +20,12 @@ interface ExpectedRuntimeConfig {
   readonly runtimeConfigVersion: 1;
   readonly environment: EnvironmentName;
   readonly appOrigin: string;
+  readonly site: {
+    readonly title: string;
+    readonly subtitle: string;
+    readonly link: string;
+    readonly icon: string;
+  };
   readonly maxArtifactBytes: number;
   readonly maxMetadataBytes: number;
   readonly sessionTtlSeconds: number;
@@ -175,6 +181,12 @@ describe("parseRuntimeConfig", () => {
     expect(config.environment).toBe("local");
     expect(config.runtimeConfigVersion).toBe(1);
     expect(config.appOrigin).toBe("http://127.0.0.1:8787");
+    expect(config.site).toEqual({
+      title: "maven-serverless",
+      subtitle: "A private Maven repository with D1 metadata and R2 artifact storage.",
+      link: "https://developers.cloudflare.com/workers/",
+      icon: "",
+    });
     expect(typeof config.maxArtifactBytes).toBe("number");
     expect(typeof config.maxMetadataBytes).toBe("number");
     expect(typeof config.sessionTtlSeconds).toBe("number");
@@ -210,6 +222,37 @@ describe("parseRuntimeConfig", () => {
       expect(config.appOrigin).toBe(appOrigin);
     },
   );
+
+  it("parses and normalizes custom title, subtitle, link, and icon settings", () => {
+    const config: ExpectedRuntimeConfig = parseRuntimeConfig({
+      ...VALID_VARS,
+      SITE_TITLE: "Acme Maven",
+      SITE_SUBTITLE: "Internal artifacts\nfor platform teams",
+      SITE_LINK: "https://docs.example.com/portal",
+      SITE_ICON: "logo.png",
+    });
+
+    expect(config.site).toEqual({
+      title: "Acme Maven",
+      subtitle: "Internal artifacts\nfor platform teams",
+      link: "https://docs.example.com/portal",
+      icon: "http://127.0.0.1:8787/logo.png",
+    });
+  });
+
+  it.each([
+    ["empty title", { SITE_TITLE: "" }],
+    ["oversized title", { SITE_TITLE: "x".repeat(101) }],
+    ["oversized subtitle", { SITE_SUBTITLE: "x".repeat(501) }],
+    ["relative link", { SITE_LINK: "/portal" }],
+    ["unsafe link scheme", { SITE_LINK: "javascript:alert(1)" }],
+    ["link credentials", { SITE_LINK: "https://user:pass@example.com" }],
+    ["unsafe icon traversal", { SITE_ICON: "../secret.svg" }],
+    ["protocol-relative icon", { SITE_ICON: "//example.com/icon.svg" }],
+    ["control character", { SITE_SUBTITLE: "unsafe\u0000subtitle" }],
+  ] as const)("rejects an invalid site setting: %s", (_label, overrides) => {
+    expectInvalidConfig(() => parseRuntimeConfig({ ...VALID_VARS, ...overrides }));
+  });
 
   it.each(["staging", "production"] as const)("accepts an HTTPS origin for %s", (environment) => {
     const config: ExpectedRuntimeConfig = parseRuntimeConfig({

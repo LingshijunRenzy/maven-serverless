@@ -4,52 +4,107 @@ import { classifyMavenPath } from "../domain/maven-path";
 import { canonicalPathToUrlPath, parentCanonicalPath } from "../domain/path";
 import type { EntryPage } from "../domain/publication";
 import type { CanonicalPath } from "../domain/types";
-import { Page } from "./layout";
+import type { SiteSettings } from "../env";
+import { Page, SiteIcon, WorkspaceNavigation } from "./layout";
+import { UploadDialog } from "./upload-form";
 
 export interface RepositoryPageOptions {
   readonly repositories: readonly RepositoryRecord[];
   readonly nextCursor: string | null;
+  readonly site: SiteSettings;
+  readonly appOrigin: string;
 }
 
-export function HomePage({ repositories, nextCursor }: RepositoryPageOptions) {
+export function HomePage({ repositories, nextCursor, site, appOrigin }: RepositoryPageOptions) {
+  const primaryRepository = repositories.at(0) ?? null;
+  const setupSnippet =
+    primaryRepository === null
+      ? [
+          `<repositories>`,
+          `  <repository>`,
+          `    <id>maven-serverless</id>`,
+          `    <url>${appOrigin}/maven/REPOSITORY</url>`,
+          `  </repository>`,
+          `</repositories>`,
+        ].join("\n")
+      : mavenRepositorySnippet(primaryRepository, appOrigin);
   return (
-    <Page title="Repositories">
-      <section class="page-intro">
-        <p class="eyebrow">Artifact hosting</p>
-        <h1>Repositories</h1>
-        <p class="lede">Browse Maven artifacts available to your current identity.</p>
-      </section>
-      {repositories.length === 0 ? (
-        <div class="empty-state" role="status">
-          <h2>No repositories are visible</h2>
-          <p>Ask an administrator for access, or create a repository after signing in.</p>
+    <Page title="Repositories" site={site} showNavigation={false}>
+      <section class="site-identity">
+        <SiteIcon site={site} className="site-identity-icon" />
+        <div class="site-identity-copy">
+          <p class="eyebrow">Private Maven repository</p>
+          <h1>{site.title}</h1>
+          {site.subtitle === "" ? null : <p class="lede">{site.subtitle}</p>}
+          {site.link === "" ? null : (
+            <a
+              class="site-identity-link"
+              href={site.link}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Organization website <span aria-hidden="true">↗</span>
+            </a>
+          )}
+          <p class="lede workspace-lede">
+            Browse Maven artifacts available to your current identity.
+          </p>
+          <WorkspaceNavigation />
         </div>
-      ) : (
-        <section aria-labelledby="repository-heading" class="panel">
-          <h2 id="repository-heading" class="visually-hidden">
-            Available repositories
-          </h2>
-          <ul class="repository-list">
-            {repositories.map((repository) => (
-              <li>
-                <a class="repository-link" href={`/browse/${repository.slug}/`}>
-                  <span class="repository-icon" aria-hidden="true">
-                    ▦
-                  </span>
-                  <span class="repository-copy">
-                    <strong>{repository.displayName}</strong>
-                    <span class="muted">{repository.slug}</span>
-                  </span>
-                  <span class="badge">{repository.visibility}</span>
-                  <span class="chevron" aria-hidden="true">
-                    ›
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
+      </section>
+      <div class="home-workspace">
+        <section aria-labelledby="repository-heading" class="repository-browser">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Artifact hosting</p>
+              <h2 id="repository-heading">Available repositories</h2>
+            </div>
+            <span class="repository-count">
+              {repositories.length} {repositories.length === 1 ? "repository" : "repositories"}
+            </span>
+          </div>
+          {repositories.length === 0 ? (
+            <div class="empty-state compact" role="status">
+              <h3>No repositories are visible</h3>
+              <p>Ask an administrator for access, or create a repository after signing in.</p>
+            </div>
+          ) : (
+            <ul class="repository-list">
+              {repositories.map((repository) => (
+                <li>
+                  <a class="repository-link" href={`/browse/${repository.slug}/`}>
+                    <span class="repository-icon" aria-hidden="true">
+                      ▦
+                    </span>
+                    <span class="repository-copy">
+                      <strong>{repository.displayName}</strong>
+                      <span class="muted">{repository.slug}</span>
+                    </span>
+                    <span class="badge">{repository.visibility}</span>
+                    <span class="chevron" aria-hidden="true">
+                      ›
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
-      )}
+        <aside class="panel quickstart-panel" aria-labelledby="quickstart-heading">
+          <p class="eyebrow">Maven setup</p>
+          <h2 id="quickstart-heading">Connect Maven</h2>
+          <p class="muted">
+            {primaryRepository === null
+              ? "Choose a repository to build a ready-to-paste Maven configuration."
+              : `Add ${primaryRepository.displayName} to your Maven settings, then open any artifact for its exact dependency coordinates.`}
+          </p>
+          <CopyBlock id="home-maven-repository" label="settings.xml" value={setupSnippet} />
+          <p class="quickstart-note">
+            Private repositories use your scoped token ID and secret. Open a JAR or POM to copy the
+            matching <code>&lt;dependency&gt;</code> block.
+          </p>
+        </aside>
+      </div>
       {nextCursor !== null ? (
         <nav aria-label="Repository pages" class="pagination">
           <a class="button button-secondary" href={`/?cursor=${encodeURIComponent(nextCursor)}`}>
@@ -103,9 +158,17 @@ export interface DirectoryPageOptions {
   readonly repository: RepositoryRecord;
   readonly prefix: CanonicalPath;
   readonly entries: EntryPage;
+  readonly site: SiteSettings;
+  readonly uploadRepositories: readonly RepositoryRecord[];
 }
 
-export function DirectoryPage({ repository, prefix, entries }: DirectoryPageOptions) {
+export function DirectoryPage({
+  repository,
+  prefix,
+  entries,
+  site,
+  uploadRepositories,
+}: DirectoryPageOptions) {
   const parent = parentCanonicalPath(prefix);
   const parentHref = `/browse/${repository.slug}/${canonicalPathToUrlPath(parent)}`;
   const nextHref =
@@ -113,7 +176,7 @@ export function DirectoryPage({ repository, prefix, entries }: DirectoryPageOpti
       ? null
       : `${currentBrowsePath(repository.slug, prefix)}?cursor=${encodeURIComponent(entries.nextCursor)}`;
   return (
-    <Page title={`${repository.displayName} · Browse`}>
+    <Page title={`${repository.displayName} · Browse`} site={site}>
       <Breadcrumbs slug={repository.slug} path={prefix} />
       <section class="page-intro">
         <p class="eyebrow">Maven repository · {repository.visibility}</p>
@@ -123,11 +186,24 @@ export function DirectoryPage({ repository, prefix, entries }: DirectoryPageOpti
       <section class="panel file-panel" aria-labelledby="contents-heading">
         <div class="panel-heading">
           <h2 id="contents-heading">Contents</h2>
-          {prefix !== "" ? (
-            <a class="text-link" href={parentHref}>
-              Up one level
-            </a>
-          ) : null}
+          <div class="panel-actions">
+            {prefix !== "" ? (
+              <a class="text-link" href={parentHref}>
+                Up one level
+              </a>
+            ) : null}
+            {uploadRepositories.length === 0 ? null : (
+              <button
+                class="button button-primary"
+                type="button"
+                data-upload-open
+                data-upload-repository={repository.slug}
+                aria-controls="upload-dialog"
+              >
+                Upload here
+              </button>
+            )}
+          </div>
         </div>
         {entries.items.length === 0 ? (
           <div class="empty-state compact" role="status">
@@ -176,6 +252,13 @@ export function DirectoryPage({ repository, prefix, entries }: DirectoryPageOpti
           </a>
         </nav>
       )}
+      {uploadRepositories.length === 0 ? null : (
+        <UploadDialog
+          repositories={uploadRepositories}
+          fixedRepository={repository}
+          pathPrefix={prefix}
+        />
+      )}
     </Page>
   );
 }
@@ -203,6 +286,7 @@ export interface FilePageOptions {
   readonly file: VisibleFileInfo;
   readonly appOrigin: string;
   readonly canDelete: boolean;
+  readonly site: SiteSettings;
 }
 
 function repositoryId(repository: RepositoryRecord): string {
@@ -318,12 +402,12 @@ function CopyBlock({
   );
 }
 
-export function FilePage({ repository, file, appOrigin, canDelete }: FilePageOptions) {
+export function FilePage({ repository, file, appOrigin, canDelete, site }: FilePageOptions) {
   const parent = parentCanonicalPath(file.path);
   const downloadUrl = `/maven/${repository.slug}/${canonicalPathToUrlPath(file.path)}`;
   const dependency = dependencySnippet(file);
   return (
-    <Page title={`${file.name} · ${repository.displayName}`}>
+    <Page title={`${file.name} · ${repository.displayName}`} site={site}>
       <Breadcrumbs slug={repository.slug} path={parent} />
       <section class="page-intro">
         <p class="eyebrow">{repository.displayName} · File</p>
@@ -449,9 +533,9 @@ export function FilePage({ repository, file, appOrigin, canDelete }: FilePageOpt
   );
 }
 
-export function LoginPage() {
+export function LoginPage({ site }: { readonly site: SiteSettings }) {
   return (
-    <Page title="Sign in">
+    <Page title="Sign in" site={site}>
       <section class="form-card">
         <p class="eyebrow">Browser access</p>
         <h1>Sign in</h1>
@@ -471,9 +555,9 @@ export function LoginPage() {
   );
 }
 
-export function SetupPage() {
+export function SetupPage({ site }: { readonly site: SiteSettings }) {
   return (
-    <Page title="Initial setup">
+    <Page title="Initial setup" site={site}>
       <section class="form-card">
         <p class="eyebrow">One-time initialization</p>
         <h1>Set up this service</h1>
@@ -497,13 +581,15 @@ export function ErrorPage({
   title,
   message,
   status,
+  site,
 }: {
   readonly title: string;
   readonly message: string;
   readonly status: number;
+  readonly site: SiteSettings;
 }) {
   return (
-    <Page title={`${status} · ${title}`}>
+    <Page title={`${status} · ${title}`} site={site}>
       <section class="error-state" role="alert">
         <p class="eyebrow">Request could not be completed</p>
         <h1>{title}</h1>

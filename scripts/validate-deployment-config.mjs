@@ -40,6 +40,7 @@ const replacements = {
     host: "production.example.invalid",
   },
 };
+const defaultSiteSubtitle = "Public Maven repository hosted with Maven Serverless";
 const validationState = {
   templateSha256: null,
   mode: null,
@@ -106,6 +107,93 @@ function validUuid(value) {
   return (
     typeof value === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(value)
+  );
+}
+
+function validBoundedUtf8(value, maximumBytes, { nonempty = false } = {}) {
+  return (
+    typeof value === "string" &&
+    (!nonempty || value.length > 0) &&
+    Buffer.byteLength(value, "utf8") <= maximumBytes
+  );
+}
+
+function validAbsoluteHttpUrl(value) {
+  if (
+    !validBoundedUtf8(value, 2_048) ||
+    hasUnsafeControlCharacter(value) ||
+    !/^https?:\/\//iu.test(value)
+  ) {
+    return false;
+  }
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      url.username === "" &&
+      url.password === ""
+    );
+  } catch {
+    return false;
+  }
+}
+
+function hasUnsafeControlCharacter(value) {
+  return [...value].some((character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return (codePoint >= 0 && codePoint <= 31) || (codePoint >= 127 && codePoint <= 159);
+  });
+}
+
+function safeRelativeIconPath(value) {
+  if (
+    !validBoundedUtf8(value, 2_048) ||
+    value.length === 0 ||
+    value.startsWith("//") ||
+    value.includes("://") ||
+    value.includes("\\") ||
+    hasUnsafeControlCharacter(value)
+  ) {
+    return false;
+  }
+  const pathname = value.split(/[?#]/u, 1)[0];
+  return !pathname.split("/").includes("..");
+}
+
+function siteCustomizationValid(vars) {
+  return (
+    validBoundedUtf8(vars?.SITE_TITLE, 100, { nonempty: true }) &&
+    !hasUnsafeControlCharacter(vars.SITE_TITLE) &&
+    validBoundedUtf8(vars?.SITE_SUBTITLE, 500) &&
+    !hasUnsafeControlCharacter(vars.SITE_SUBTITLE) &&
+    validBoundedUtf8(vars?.SITE_LINK, 2_048) &&
+    (vars.SITE_LINK === "" || validAbsoluteHttpUrl(vars.SITE_LINK)) &&
+    validBoundedUtf8(vars?.SITE_ICON, 2_048) &&
+    (vars.SITE_ICON === "" ||
+      safeRelativeIconPath(vars.SITE_ICON) ||
+      validAbsoluteHttpUrl(vars.SITE_ICON))
+  );
+}
+
+function siteCustomizationsConsistent(environments) {
+  const values = environments.map((environment) => ({
+    title: environment?.vars?.SITE_TITLE,
+    subtitle: environment?.vars?.SITE_SUBTITLE,
+    link: environment?.vars?.SITE_LINK,
+    icon: environment?.vars?.SITE_ICON,
+  }));
+  return (
+    values.every(
+      (value) =>
+        typeof value.title === "string" &&
+        typeof value.subtitle === "string" &&
+        typeof value.link === "string" &&
+        typeof value.icon === "string",
+    ) &&
+    values[0].title === values[1].title &&
+    values[0].subtitle === values[1].subtitle &&
+    values[0].link === values[1].link &&
+    values[0].icon === values[1].icon
   );
 }
 
@@ -253,6 +341,12 @@ export function validateEnvironmentSet(generated, checks) {
     "uploadWriteBudgetsWithinGcCapacity",
     environments.every((environment) => uploadWriteBudgetsWithinGcCapacity(environment?.vars)),
   );
+  recordCheck(checks, "siteCustomizationsConsistent", siteCustomizationsConsistent(environments));
+  recordCheck(
+    checks,
+    "siteCustomizationValid",
+    environments.every((environment) => siteCustomizationValid(environment?.vars)),
+  );
 
   const workerNames = environments.map((environment) => environment?.name);
   const bucketNames = environments.map((environment) => environment?.r2_buckets?.[0]?.bucket_name);
@@ -378,6 +472,16 @@ async function main() {
       }
       if (environment.routes?.[0]) environment.routes[0].pattern = values.host;
       if (environment.vars) environment.vars.APP_ORIGIN = `https://${values.host}`;
+    }
+    const siteValues = {
+      SITE_TITLE: generated.name,
+      SITE_SUBTITLE: defaultSiteSubtitle,
+      SITE_LINK: `https://${replacements.production.host}`,
+      SITE_ICON: "",
+    };
+    for (const environmentName of ["staging", "production"]) {
+      const vars = generated.env?.[environmentName]?.vars;
+      if (vars) Object.assign(vars, siteValues);
     }
     for (const environment of Object.values(generated.env ?? {})) {
       if (environment?.d1_databases?.[0]) {

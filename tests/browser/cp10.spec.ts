@@ -548,17 +548,32 @@ test("audit page paginates sanitized management events", async ({ browser }) => 
 
 test("scoped publisher sees the eligible upload UI", async ({ browser }) => {
   const { context, page } = await contextWithState(browser, seeded.serviceStorageState);
-  await page.goto(`${origin}/upload`);
+  await page.goto(`${origin}/browse/${seeded.repositorySlug}/`);
 
-  await expect(page.getByRole("heading", { name: "Upload files" })).toBeVisible();
-  const repository = page.locator("[data-upload-repository]");
-  await expect(repository).toBeEnabled();
+  const trigger = page.getByRole("button", { name: "Upload here" });
+  const dialog = page.locator("[data-upload-dialog]");
+  await expect(trigger).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await trigger.click();
+  await expect(page.getByRole("heading", { name: "Upload here" })).toBeVisible();
+  await expect(dialog).toBeVisible();
+  const repository = dialog.locator("select[data-upload-repository]");
+  await expect(repository).toBeDisabled();
+  await expect(repository).toHaveValue(seeded.repositorySlug);
   await expect(repository.locator(`option[value="${seeded.repositorySlug}"]`)).toHaveText(
     /Browser .+ \(browser-[0-9a-f]{12}\)/u,
   );
   await expect(page.locator("[data-upload-files]")).toBeEnabled();
   await expect(page.getByRole("button", { name: "Add selected files to queue" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Upload queued files" })).toBeEnabled();
+  await page.getByRole("button", { name: "Close upload dialog" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
   await context.close();
 });
 
@@ -835,6 +850,23 @@ test("revoked session page navigation redirects to sign in and accepts a valid a
   await expect(publisher.page.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
 
+test("header is limited to session controls and uses an icon theme toggle", async ({ browser }) => {
+  const anonymous = trackContext(await browser.newContext({ baseURL: origin }));
+  const page = await anonymous.newPage();
+  await page.goto(`${origin}/`);
+
+  const header = page.locator("header.site-header");
+  await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(header.getByRole("link", { name: "Repositories" })).toHaveCount(0);
+  await expect(header.getByRole("navigation")).toHaveCount(0);
+  const toggle = header.locator("[data-theme-toggle]");
+  await expect(toggle).toBeVisible();
+  await expect(toggle.locator("svg")).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-label", /Switch to (dark|light) theme/u);
+  await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "maven-serverless" })).toBeVisible();
+});
+
 for (const viewport of RESPONSIVE_VIEWPORTS) {
   test(`role-aware navigation and management actions are usable at ${viewport.label}`, async ({
     browser,
@@ -847,7 +879,9 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
     );
     const anonymousPage = await anonymous.newPage();
     await anonymousPage.goto(`${origin}/`);
-    await expect(anonymousPage.getByRole("link", { name: "Repositories" })).toBeVisible();
+    await expect(
+      anonymousPage.getByRole("link", { name: "Repositories", exact: true }),
+    ).toBeVisible();
     await expect(anonymousPage.getByRole("link", { name: "Sign in" })).toBeVisible();
     await expect(anonymousPage.getByRole("link", { name: "Upload" })).toHaveCount(0);
     await expect(anonymousPage.getByRole("button", { name: "Sign out" })).toHaveCount(0);
@@ -857,18 +891,25 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
     await admin.page.goto(`${origin}/admin/repositories`);
     const serviceStorageState = await createFreshServiceStorageState(browser, admin.page);
     const service = await contextWithState(browser, serviceStorageState, viewport);
-    await service.page.goto(`${origin}/upload`);
+    await service.page.goto(`${origin}/browse/${seeded.repositorySlug}/`);
     await expect(service.page.getByRole("button", { name: "Sign out" })).toBeVisible();
-    await expect(service.page.getByRole("link", { name: "Repositories" })).toBeVisible();
-    await expect(service.page.getByRole("link", { name: "Upload" })).toBeVisible();
+    await expect(
+      service.page.getByRole("link", { name: "Repositories", exact: true }),
+    ).toBeVisible();
+    await expect(service.page.getByRole("link", { name: "Upload" })).toHaveCount(0);
     await expect(service.page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
     for (const inaccessible of ["Manage repositories", "Tokens", "Audit"]) {
       await expect(service.page.getByRole("link", { name: inaccessible })).toHaveCount(0);
     }
     await expectNavigationTargets(service.page);
+    await service.page.getByRole("button", { name: "Upload here" }).click();
+    await expect(service.page.locator("[data-upload-dialog]")).toBeVisible();
 
     const longFileName = `${"selected-".repeat(24)}${nonce}.jar`;
-    await service.page.locator("[data-upload-repository]").selectOption(seeded.repositorySlug);
+    await expect(service.page.locator("select[data-upload-repository]")).toHaveValue(
+      seeded.repositorySlug,
+    );
+    await expect(service.page.locator("select[data-upload-repository]")).toBeDisabled();
     await service.page.locator("[data-upload-files]").setInputFiles({
       name: longFileName,
       mimeType: "application/octet-stream",
@@ -889,9 +930,10 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
 
     await admin.page.goto(`${origin}/admin/repositories`);
     await expect(admin.page.getByRole("button", { name: "Sign out" })).toBeVisible();
-    for (const accessible of ["Repositories", "Upload", "Manage repositories", "Tokens", "Audit"]) {
+    for (const accessible of ["Repositories", "Manage repositories", "Tokens", "Audit"]) {
       await expect(admin.page.getByRole("link", { name: accessible, exact: true })).toBeVisible();
     }
+    await expect(admin.page.getByRole("link", { name: "Upload", exact: true })).toHaveCount(0);
     await expect(admin.page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
     await expectNavigationTargets(admin.page);
 
@@ -934,6 +976,8 @@ test("keyboard operation creates a repository without pointer input", async ({ b
   await expect(repositoryRow(page, slug)).toBeVisible();
 
   const toggle = page.locator("[data-theme-toggle]");
+  await expect(toggle.locator("svg")).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-label", /Switch to (dark|light) theme/u);
   await toggle.focus();
   const before = await page.locator("html").getAttribute("data-theme");
   await page.keyboard.press("Enter");

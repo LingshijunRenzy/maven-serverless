@@ -56,6 +56,9 @@ const SELECTORS = {
   uploadStart: "[data-upload-start]",
   uploadCancelStatus: "[data-upload-cancel-status]",
   uploadFormStatus: "[data-upload-form-status]",
+  uploadOpen: "[data-upload-open]",
+  uploadDialog: "[data-upload-dialog]",
+  uploadDialogClose: "[data-upload-dialog-close]",
 } as const;
 
 type JsonRecord = Record<string, unknown>;
@@ -105,6 +108,8 @@ const initializedForms = new WeakSet<HTMLFormElement>();
 const submittingForms = new WeakSet<HTMLFormElement>();
 const queuedFiles = new WeakMap<HTMLLIElement, File>();
 const activeUploads = new WeakMap<HTMLLIElement, ActiveUpload>();
+const initializedUploadOpeners = new WeakSet<HTMLButtonElement>();
+const dialogOpeners = new WeakMap<HTMLDialogElement, HTMLButtonElement>();
 
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -914,6 +919,7 @@ function addSelectedFiles(form: HTMLFormElement): void {
   }
 
   try {
+    const pathPrefix = form.dataset.uploadPathPrefix?.replace(/\/+$/u, "") ?? "";
     const clones = selected.map(
       (file) => new File([file], file.name, { type: file.type, lastModified: file.lastModified }),
     );
@@ -936,7 +942,7 @@ function addSelectedFiles(form: HTMLFormElement): void {
       }
       name.textContent = file.name;
       size.textContent = formatFileSize(file.size);
-      pathInput.value = "";
+      pathInput.value = pathPrefix === "" ? "" : `${pathPrefix}/${file.name}`;
       pathInput.required = true;
       pathInput.placeholder = "com/acme/demo/1.0.0/demo-1.0.0.jar";
       pathInput.addEventListener("input", () => {
@@ -1345,9 +1351,65 @@ function initUploadForms(): void {
   }
 }
 
+function initUploadDialogs(): void {
+  for (const element of document.querySelectorAll(SELECTORS.uploadDialog)) {
+    if (!(element instanceof HTMLDialogElement)) {
+      continue;
+    }
+    const dialog = element;
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) {
+        dialog.close();
+      }
+    });
+    dialog.addEventListener("close", () => {
+      const opener = dialogOpeners.get(dialog);
+      dialogOpeners.delete(dialog);
+      opener?.focus();
+    });
+    for (const close of dialog.querySelectorAll<HTMLButtonElement>(SELECTORS.uploadDialogClose)) {
+      close.addEventListener("click", () => {
+        dialog.close();
+      });
+    }
+  }
+
+  for (const element of document.querySelectorAll(SELECTORS.uploadOpen)) {
+    if (!(element instanceof HTMLButtonElement) || initializedUploadOpeners.has(element)) {
+      continue;
+    }
+    initializedUploadOpeners.add(element);
+    element.addEventListener("click", () => {
+      const dialogId = element.getAttribute("aria-controls");
+      const dialog = dialogId === null ? null : document.getElementById(dialogId);
+      if (!(dialog instanceof HTMLDialogElement)) {
+        return;
+      }
+      const form = dialog.querySelector<HTMLFormElement>(SELECTORS.uploadForm);
+      const repository = form?.querySelector<HTMLSelectElement>(SELECTORS.uploadRepository);
+      const requestedSlug = element.dataset.uploadRepository;
+      if (!(form instanceof HTMLFormElement) || !(repository instanceof HTMLSelectElement)) {
+        return;
+      }
+      if (requestedSlug !== undefined) {
+        const option = Array.from(repository.options).find(
+          (candidate) => candidate.value === requestedSlug,
+        );
+        if (option === undefined) {
+          return;
+        }
+        repository.value = option.value;
+      }
+      dialogOpeners.set(dialog, element);
+      dialog.showModal();
+    });
+  }
+}
+
 /** Attaches repository, token, and raw Maven upload controls to the SSR management pages. */
 export function initManagementForms(): void {
   initRepositoryForms();
   initTokenForms();
+  initUploadDialogs();
   initUploadForms();
 }

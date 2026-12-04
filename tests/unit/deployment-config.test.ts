@@ -16,6 +16,28 @@ function checksFor(template: Record<string, unknown>): Record<string, boolean> {
   return checks;
 }
 
+function applySiteCustomization(
+  template: Record<string, unknown>,
+  values = {
+    SITE_TITLE: "Acme Maven",
+    SITE_SUBTITLE: "Artifacts for Acme",
+    SITE_LINK: "https://docs.example.com/maven",
+    SITE_ICON: "/assets/maven.png",
+  },
+): void {
+  const environments = template.env as Record<string, { vars?: Record<string, string> }>;
+  for (const environmentName of ["staging", "production"]) {
+    const environment = environments[environmentName];
+    if (environment === undefined) {
+      throw new Error(`${environmentName} deployment environment is missing`);
+    }
+    environment.vars = {
+      ...environment.vars,
+      ...values,
+    };
+  }
+}
+
 describe("deployment transport security", () => {
   it("requires the reviewed HTTPS-only and HSTS policy in both deployment environments", async () => {
     const checks = checksFor(await deploymentTemplate());
@@ -83,6 +105,47 @@ describe("deployment transport security", () => {
       }
       expect(checksFor(template).environmentBindingsComplete, name).toBe(false);
     }
+  });
+
+  it("requires identical and valid site customization in both environments", async () => {
+    const template = await deploymentTemplate();
+    applySiteCustomization(template);
+
+    let checks = checksFor(template);
+    expect(checks.siteCustomizationsConsistent).toBe(true);
+    expect(checks.siteCustomizationValid).toBe(true);
+
+    const production = (template.env as Record<string, { vars?: Record<string, string> }>)
+      .production;
+    if (production?.vars === undefined) {
+      throw new Error("production deployment environment is missing");
+    }
+    production.vars.SITE_TITLE = "Different Maven";
+    checks = checksFor(template);
+    expect(checks.siteCustomizationsConsistent).toBe(false);
+    expect(checks.siteCustomizationValid).toBe(true);
+  });
+
+  it.each([
+    ["empty title", { SITE_TITLE: "" }],
+    ["oversized title", { SITE_TITLE: "a".repeat(101) }],
+    ["oversized subtitle", { SITE_SUBTITLE: "a".repeat(501) }],
+    ["link credentials", { SITE_LINK: "https://user:password@example.com/maven" }],
+    ["traversing icon", { SITE_ICON: "../assets/maven.png" }],
+    ["protocol-relative icon", { SITE_ICON: "//cdn.example.com/maven.png" }],
+  ])("rejects an identical but invalid site %s", async (_label, overrides) => {
+    const template = await deploymentTemplate();
+    applySiteCustomization(template, {
+      SITE_TITLE: "Acme Maven",
+      SITE_SUBTITLE: "Artifacts for Acme",
+      SITE_LINK: "https://docs.example.com/maven",
+      SITE_ICON: "/assets/maven.png",
+      ...overrides,
+    });
+
+    const checks = checksFor(template);
+    expect(checks.siteCustomizationsConsistent).toBe(true);
+    expect(checks.siteCustomizationValid).toBe(false);
   });
 
   it.each([

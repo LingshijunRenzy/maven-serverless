@@ -17,6 +17,16 @@ pnpm template:configure \\
 
 Optional: --account-id <32-hex-characters>, --force, --help
 
+Site customization:
+  --site-title <text>
+  --site-subtitle <text>
+  --site-link <https://example.com>
+  --site-icon </icon.svg or https://example.com/icon.svg>
+
+Defaults: title is --name, subtitle is
+"Public Maven repository hosted with Maven Serverless",
+link is https://<production-host>, and icon is empty.
+
 Updates wrangler.jsonc and package.json in the current repository.
 Resources use <name>-<environment>-artifacts / <name>-<environment>-db.
 Create those resources in your own Cloudflare account before configuring.
@@ -46,6 +56,84 @@ function databaseId(value) {
   return value.toLowerCase();
 }
 
+function utf8Length(value) {
+  return typeof value === "string" ? Buffer.byteLength(value, "utf8") : Number.NaN;
+}
+
+function absoluteHttpUrl(value) {
+  if (
+    typeof value !== "string" ||
+    utf8Length(value) > 2_048 ||
+    hasUnsafeControlCharacter(value) ||
+    !/^https?:\/\//iu.test(value)
+  ) {
+    return false;
+  }
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      url.username === "" &&
+      url.password === ""
+    );
+  } catch {
+    return false;
+  }
+}
+
+function hasUnsafeControlCharacter(value) {
+  return [...value].some((character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return (codePoint >= 0 && codePoint <= 31) || (codePoint >= 127 && codePoint <= 159);
+  });
+}
+
+function safeRelativeIconPath(value) {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.startsWith("//") ||
+    value.includes("://") ||
+    value.includes("\\") ||
+    hasUnsafeControlCharacter(value)
+  ) {
+    return false;
+  }
+  const pathname = value.split(/[?#]/u, 1)[0];
+  return !pathname.split("/").includes("..");
+}
+
+function validateSiteCustomization(site) {
+  if (
+    typeof site.title !== "string" ||
+    utf8Length(site.title) < 1 ||
+    utf8Length(site.title) > 100 ||
+    hasUnsafeControlCharacter(site.title)
+  ) {
+    throw new Error("Site title must contain 1-100 UTF-8 bytes");
+  }
+  if (
+    typeof site.subtitle !== "string" ||
+    utf8Length(site.subtitle) > 500 ||
+    hasUnsafeControlCharacter(site.subtitle)
+  ) {
+    throw new Error("Site subtitle must not exceed 500 UTF-8 bytes");
+  }
+  if (utf8Length(site.link) > 2_048 || (site.link !== "" && !absoluteHttpUrl(site.link))) {
+    throw new Error(
+      "Site link must be empty or an absolute HTTP(S) URL without credentials (maximum 2048 bytes)",
+    );
+  }
+  if (
+    utf8Length(site.icon) > 2_048 ||
+    (site.icon !== "" && !safeRelativeIconPath(site.icon) && !absoluteHttpUrl(site.icon))
+  ) {
+    throw new Error(
+      "Site icon must be empty, a safe relative or root-relative path, or an absolute HTTP(S) URL without credentials (maximum 2048 bytes)",
+    );
+  }
+}
+
 export function createTemplateConfiguration(template, settings) {
   if (
     typeof settings.name !== "string" ||
@@ -63,6 +151,13 @@ export function createTemplateConfiguration(template, settings) {
   if (settings.accountId !== undefined && !/^[0-9a-f]{32}$/iu.test(settings.accountId)) {
     throw new Error("Account ID must contain exactly 32 hexadecimal characters");
   }
+  const site = {
+    title: settings.siteTitle ?? settings.name,
+    subtitle: settings.siteSubtitle ?? "Public Maven repository hosted with Maven Serverless",
+    link: settings.siteLink ?? `https://${hosts[1]}`,
+    icon: settings.siteIcon ?? "",
+  };
+  validateSiteCustomization(site);
 
   const generated = structuredClone(template);
   generated.name = settings.name;
@@ -78,6 +173,10 @@ export function createTemplateConfiguration(template, settings) {
     environment.d1_databases[0].database_id = ids[index];
     environment.d1_databases[0].migrations_dir = "migrations";
     environment.vars.APP_ORIGIN = `https://${hosts[index]}`;
+    environment.vars.SITE_TITLE = site.title;
+    environment.vars.SITE_SUBTITLE = site.subtitle;
+    environment.vars.SITE_LINK = site.link;
+    environment.vars.SITE_ICON = site.icon;
     environment.routes = [{ pattern: hosts[index], custom_domain: true }];
   }
   const checks = {};
@@ -128,6 +227,10 @@ async function main() {
       "production-host": { type: "string" },
       "production-database-id": { type: "string" },
       "account-id": { type: "string" },
+      "site-title": { type: "string" },
+      "site-subtitle": { type: "string" },
+      "site-link": { type: "string" },
+      "site-icon": { type: "string" },
       force: { type: "boolean", default: false },
       help: { type: "boolean", short: "h" },
     },
@@ -154,6 +257,10 @@ async function main() {
     stagingDatabaseId: values["staging-database-id"],
     productionHost: values["production-host"],
     productionDatabaseId: values["production-database-id"],
+    siteTitle: values["site-title"],
+    siteSubtitle: values["site-subtitle"],
+    siteLink: values["site-link"],
+    siteIcon: values["site-icon"],
     ...(values["account-id"] === undefined ? {} : { accountId: values["account-id"] }),
   });
   const manifest = JSON.parse(packageBytes.toString("utf8"));

@@ -15,6 +15,17 @@
 
 staging 和 production 必须使用各自独立的 D1、R2、域名和秘密。关闭 R2 的公开开发 URL 和公开自定义域名，不能让下载绕过 Worker。本地 `.dev.vars` 是私有秘密文件。`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` 属于部署工具环境，不是应用运行时变量；不要把它们放入 Wrangler vars。
 
+## 站点身份
+
+可选的 `SITE_*` 变量分别对应 Reposilite 的 `title`、`description`、`organizationWebsite` 和 `organizationLogo` 配置。它们控制所有页面的页头与 Hero 区域，不改变仓库名称、制品 URL 或鉴权。
+
+- `SITE_TITLE` 对应 Reposilite `title`，显示在页头和浏览器标题中；不能为空，最多 100 个 UTF-8 字节。
+- `SITE_SUBTITLE` 对应 `description`，作为 Hero 文案和页面 description；可设为空字符串以隐藏 Hero 替代文案，最多 500 个 UTF-8 字节。
+- `SITE_LINK` 对应 `organizationWebsite`，提供 Hero 下方的组织链接；空字符串会隐藏链接，否则必须使用绝对 URL，并在 staging 和 production 使用 HTTPS（本地还允许 HTTP）。
+- `SITE_ICON` 对应 `organizationLogo`；空值保留内置字母标记，安全相对路径（例如 `icon.svg`）、根相对路径（例如 `/icon.svg`）或绝对 HTTP(S) URL 会显示图片。staging 和 production 的绝对 URL 必须使用 HTTPS。
+
+`SITE_LINK` 与 `SITE_ICON` 最多 2048 个 UTF-8 字节，拒绝包含内嵌凭据的 URL。`SITE_ICON` 还接受相对和根相对路径，这类路径不能包含 `..` 段。变量缺失时，标题、描述和链接使用 `maven-serverless`、默认 Maven/Worker 描述及 Cloudflare Workers 网站，icon 使用内置字母标记。每个部署环境分别保存运行时变量，但 `validate:deploy` 要求 staging 与 production 的站点身份值一致；修改后需要重新部署。
+
 ## 全部运行时变量
 
 除枚举、Origin 和固定值外，数值必须是正十进制整数字符串；不允许 0、负数、小数、空白或前导零。`APP_ORIGIN` 不能有凭据、路径、query 或 fragment；本地必须是回环 HTTP，部署必须是 HTTPS。部署配置中的域名占位符需要替换。
@@ -24,6 +35,10 @@ staging 和 production 必须使用各自独立的 D1、R2、域名和秘密。�
 | `RUNTIME_CONFIG_VERSION` | `1` | `1` | 配置格式版本 |
 | `ENVIRONMENT` | `local / staging / production` | `同左枚举` | 运行环境 |
 | `APP_ORIGIN` | `http://127.0.0.1:8787 （本地）` | `仅 origin` | 精确浏览器 Origin；部署环境要求 HTTPS |
+| `SITE_TITLE` | 缺失时使用 `maven-serverless` | `1–100 个 UTF-8 字节` | 页头与浏览器标题；Reposilite `title` |
+| `SITE_SUBTITLE` | 缺失时使用默认描述 | `≤ 500 个 UTF-8 字节；可为空` | Hero 与页面 description；Reposilite `description` |
+| `SITE_LINK` | 缺失时使用 Cloudflare Workers URL | `≤ 2048 个 UTF-8 字节；空或 HTTP(S)` | 组织网站；Reposilite `organizationWebsite` |
+| `SITE_ICON` | 空 | `≤ 2048 个 UTF-8 字节；空、相对/根相对路径或 HTTP(S)` | 组织 logo；Reposilite `organizationLogo` |
 | `HSTS_MAX_AGE_SECONDS` | `31536000 （部署环境）` | `必须为 31536000` | staging/production 必填，本地忽略 |
 | `MAX_ARTIFACT_BYTES` | `67108864` | `67108864` | 每个制品 64 MiB |
 | `MAX_METADATA_BYTES` | `1048576` | `1048576` | 每个精确元数据 XML 1 MiB |

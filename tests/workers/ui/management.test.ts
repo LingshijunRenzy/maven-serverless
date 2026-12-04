@@ -237,6 +237,15 @@ describe("CP10 management SSR and browser identity boundaries", { concurrent: fa
     expect(uploadHtml).not.toContain(publicDeployOnly.slug);
     expect(uploadHtml).toContain("data-upload-path");
 
+    const browse = await requestUrl(app, `https://maven.test/browse/${fixture.slug}/`, { headers });
+    expect(browse.status).toBe(200);
+    const browseHtml = await browse.text();
+    expect(browseHtml).toContain("data-upload-open");
+    expect(browseHtml).toContain("data-upload-dialog");
+    expect(browseHtml).toContain(`data-upload-repository="${fixture.slug}"`);
+    expect(browseHtml).toContain(`data-repository-id="${fixture.repositoryId}" selected`);
+    expect(browseHtml).not.toContain('href="/upload"');
+
     const denied = await requestUrl(app, "https://maven.test/admin/tokens", { headers });
     expect(denied.status).toBe(403);
     expect(await denied.text()).not.toContain("data-token-form");

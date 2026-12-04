@@ -12,6 +12,7 @@ const settings = {
   productionHost: "maven.example.com",
   productionDatabaseId: "22222222-2222-4222-8222-222222222222",
 };
+const defaultSiteSubtitle = "Public Maven repository hosted with Maven Serverless";
 
 async function template(): Promise<unknown> {
   return JSON.parse(await readFile("wrangler.jsonc", "utf8"));
@@ -30,12 +31,52 @@ describe("generated repository configuration", () => {
     );
     expect(generated.env.staging.d1_databases[0]?.database_id).toBe(settings.stagingDatabaseId);
     expect(generated.env.production.vars.APP_ORIGIN).toBe("https://maven.example.com");
+    expect(generated.env.staging.vars).toMatchObject({
+      SITE_TITLE: "acme-maven",
+      SITE_SUBTITLE: defaultSiteSubtitle,
+      SITE_LINK: "https://maven.example.com",
+      SITE_ICON: "",
+    });
+    expect(generated.env.production.vars).toMatchObject({
+      SITE_TITLE: "acme-maven",
+      SITE_SUBTITLE: defaultSiteSubtitle,
+      SITE_LINK: "https://maven.example.com",
+      SITE_ICON: "",
+    });
     expect(generated.env.production.workers_dev).toBe(false);
     expect(generated.env.production.preview_urls).toBe(false);
     const checks: Record<string, boolean> = {};
     validateEnvironmentSet(generated, checks);
     expect(Object.values(checks).every(Boolean)).toBe(true);
     expect(JSON.stringify(generated)).not.toContain("REPLACE_WITH_");
+  });
+
+  it.each([
+    ["relative icon", "assets/maven.png"],
+    ["root-relative icon", "/assets/maven.png"],
+    ["absolute icon", "http://cdn.example.com/maven.png"],
+  ])("applies valid custom site metadata to both environments with a %s", async (_label, icon) => {
+    const customizedSettings = {
+      ...settings,
+      siteTitle: "界".repeat(25),
+      siteSubtitle: "",
+      siteLink: "https://docs.example.com/maven?view=public",
+      siteIcon: icon,
+    };
+    const generated = createTemplateConfiguration(await template(), customizedSettings);
+
+    for (const environmentName of ["staging", "production"] as const) {
+      expect(generated.env[environmentName].vars).toMatchObject({
+        SITE_TITLE: customizedSettings.siteTitle,
+        SITE_SUBTITLE: customizedSettings.siteSubtitle,
+        SITE_LINK: customizedSettings.siteLink,
+        SITE_ICON: customizedSettings.siteIcon,
+      });
+    }
+    const checks: Record<string, boolean> = {};
+    validateEnvironmentSet(generated, checks);
+    expect(checks.siteCustomizationsConsistent).toBe(true);
+    expect(checks.siteCustomizationValid).toBe(true);
   });
 
   it.each([
@@ -52,5 +93,24 @@ describe("generated repository configuration", () => {
   ])("rejects invalid or shared deployment identities: %j", async (override) => {
     const original = await template();
     expect(() => createTemplateConfiguration(original, { ...settings, ...override })).toThrow();
+  });
+
+  it.each([
+    ["empty title", { siteTitle: "" }],
+    ["title over 100 UTF-8 bytes", { siteTitle: "界".repeat(34) }],
+    ["subtitle over 500 UTF-8 bytes", { siteSubtitle: "a".repeat(501) }],
+    ["relative link", { siteLink: "docs.example.com/maven" }],
+    ["non-HTTP link", { siteLink: "ftp://example.com/maven" }],
+    ["link credentials", { siteLink: "https://user:password@example.com/maven" }],
+    ["oversized link", { siteLink: `https://example.com/${"a".repeat(2_040)}` }],
+    ["traversing icon", { siteIcon: "../assets/maven.png" }],
+    ["protocol-relative icon", { siteIcon: "//cdn.example.com/maven.png" }],
+    ["non-HTTP icon", { siteIcon: "ftp://cdn.example.com/maven.png" }],
+    ["icon credentials", { siteIcon: "https://user:password@example.com/maven.png" }],
+    ["oversized icon", { siteIcon: `/${"a".repeat(2_048)}` }],
+  ])("rejects an invalid %s", async (_label, override) => {
+    const original = await template();
+    const customizedSettings = { ...settings, ...override };
+    expect(() => createTemplateConfiguration(original, customizedSettings)).toThrow();
   });
 });

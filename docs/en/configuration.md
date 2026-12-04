@@ -15,6 +15,17 @@
 
 Use separate D1 databases, R2 buckets, domains, and secrets for staging and production. Disable the R2 public development URL and public custom domains; downloads must pass through the Worker. Local `.dev.vars` is a private secrets file. `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` belong to deployment tooling, not application runtime configuration; do not put them in Wrangler vars.
 
+## Site identity
+
+The optional `SITE_*` variables provide the equivalent of Reposilite's `title`, `description`, `organizationWebsite`, and `organizationLogo` settings. They control the header and hero on every page; they do not change repository names, artifact URLs, or authentication.
+
+- `SITE_TITLE` maps to Reposilite `title`. It appears in the header and browser title and must be non-empty, at most 100 UTF-8 bytes.
+- `SITE_SUBTITLE` maps to `description`. It appears as the hero text and page description and may be empty to hide the hero replacement text; its maximum is 500 UTF-8 bytes.
+- `SITE_LINK` maps to `organizationWebsite`. It supplies the organization link shown below the hero. An empty value hides the link; otherwise use an absolute URL with HTTPS in staging and production (HTTP is additionally accepted locally).
+- `SITE_ICON` maps to `organizationLogo`. An empty value keeps the built-in monogram mark, while a safe relative path such as `icon.svg`, a root-relative path such as `/icon.svg`, or an absolute HTTP(S) URL displays an image. Staging and production require HTTPS for absolute URLs.
+
+`SITE_LINK` and `SITE_ICON` are limited to 2048 UTF-8 bytes and reject URLs containing embedded credentials. `SITE_ICON` also accepts relative and root-relative paths; such paths must not contain `..` segments. When these variables are absent, the application uses `maven-serverless`, the default Maven/Worker description, the Cloudflare Workers website, and the built-in monogram mark. Each deployment environment stores its own runtime vars, but `validate:deploy` requires staging and production site identity values to match; redeploy after changing them.
+
 ## All runtime variables
 
 Except enums, origins, and fixed values, numbers must be positive decimal integer strings, without zero, signs, fractions, whitespace, or leading zeroes. `APP_ORIGIN` cannot contain credentials, paths, queries, or fragments. Local origins require loopback HTTP; deployed origins require HTTPS. Replace deployment hostname placeholders.
@@ -24,6 +35,10 @@ Except enums, origins, and fixed values, numbers must be positive decimal intege
 | `RUNTIME_CONFIG_VERSION` | `1` | `1` | Configuration schema version |
 | `ENVIRONMENT` | `local / staging / production` | `same enum` | Runtime environment |
 | `APP_ORIGIN` | `http://127.0.0.1:8787 (local)` | `origin only` | Exact browser origin; deployment requires HTTPS |
+| `SITE_TITLE` | absent → `maven-serverless` | `1–100 UTF-8 bytes` | Header and browser title; Reposilite `title` |
+| `SITE_SUBTITLE` | absent → default description | `≤ 500 UTF-8 bytes; may be empty` | Hero and page description; Reposilite `description` |
+| `SITE_LINK` | absent → Cloudflare Workers URL | `≤ 2048 UTF-8 bytes; empty or HTTP(S)` | Organization website; Reposilite `organizationWebsite` |
+| `SITE_ICON` | empty | `≤ 2048 UTF-8 bytes; empty, relative/root-relative path, or HTTP(S)` | Organization logo; Reposilite `organizationLogo` |
 | `HSTS_MAX_AGE_SECONDS` | `31536000 (deployment)` | `exactly 31536000` | Required in staging/production; ignored locally |
 | `MAX_ARTIFACT_BYTES` | `67108864` | `67108864` | 64 MiB per artifact |
 | `MAX_METADATA_BYTES` | `1048576` | `1048576` | 1 MiB per exact metadata XML |

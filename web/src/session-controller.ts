@@ -4,7 +4,6 @@ const FORM_STATUS_SELECTOR = "[data-form-status]";
 const SESSION_PATH = "/api/v1/session";
 const BOOTSTRAP_PATH = "/api/v1/bootstrap";
 const ADMIN_PATH = "/admin/repositories";
-const UPLOAD_PATH = "/upload";
 const SETUP_DISMISS_PATH = "/login";
 const ANONYMOUS_PATH = "/";
 const SESSION_REFRESH_MARGIN_MS = 30_000;
@@ -480,7 +479,7 @@ async function submitLogin(form: HTMLFormElement): Promise<void> {
     }
 
     installSession(login.identity, login.csrfToken, login.expiresAt);
-    window.location.assign(login.identity.role === "admin" ? ADMIN_PATH : UPLOAD_PATH);
+    window.location.assign(login.identity.role === "admin" ? ADMIN_PATH : ANONYMOUS_PATH);
   } catch {
     setFormStatus(form, "Could not reach the service. Check the connection and try again.");
   } finally {

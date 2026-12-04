@@ -185,10 +185,15 @@ function routeSlug(context: UiContext): string {
 }
 
 function errorPage(context: UiContext, status: HtmlStatus, title: string, message: string) {
-  return html(context, <ErrorPage status={status} title={title} message={message} />, status);
+  const { site } = parseRuntimeConfig(context.env);
+  return html(
+    context,
+    <ErrorPage status={status} title={title} message={message} site={site} />,
+    status,
+  );
 }
 
-function loginNavigationPage(response: Response): Response {
+function loginNavigationPage(response: Response, siteTitle: string): Response {
   const headers = new Headers(response.headers);
   headers.set("Location", "/login");
   headers.set("Content-Type", "text/html; charset=UTF-8");
@@ -201,7 +206,7 @@ function loginNavigationPage(response: Response): Response {
   headers.set("Referrer-Policy", "no-referrer");
   headers.set("X-Frame-Options", "DENY");
   return new Response(
-    '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Sign in · maven-serverless</title></head><body><main><h1>Sign in</h1><p>Your session ended. Sign in again to continue.</p><a href="/login">Continue to sign in</a></main></body></html>',
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Sign in · ${siteTitle.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")}</title></head><body><main><h1>Sign in</h1><p>Your session ended. Sign in again to continue.</p><a href="/login">Continue to sign in</a></main></body></html>`,
     { status: 303, headers },
   );
 }
@@ -215,7 +220,7 @@ function createUiAuthMiddleware(options: ApiAuthOptions): MiddlewareHandler<UiEn
       response.status === 401 &&
       response.headers.has("Set-Cookie")
     ) {
-      return loginNavigationPage(response);
+      return loginNavigationPage(response, parseRuntimeConfig(context.env).site.title);
     }
     return response;
   };
@@ -257,7 +262,16 @@ async function renderHome(context: UiContext) {
     const principal = getApiPrincipal(context);
     const cursor = parseCursor(context.req.url);
     const page = await repositoryService(context.env).list(principal, { cursor, limit: 50 });
-    return html(context, <HomePage repositories={page.items} nextCursor={page.nextCursor} />);
+    const { appOrigin, site } = parseRuntimeConfig(context.env);
+    return html(
+      context,
+      <HomePage
+        repositories={page.items}
+        nextCursor={page.nextCursor}
+        site={site}
+        appOrigin={appOrigin}
+      />,
+    );
   } catch (error) {
     return mapError(context, error);
   }
@@ -269,6 +283,7 @@ async function renderBrowse(context: UiContext) {
     const prefix = browsePath(context, slug);
     const cursor = parseCursor(context.req.url);
     const principal = getApiPrincipal(context);
+    const config = parseRuntimeConfig(context.env);
     const repoService = repositoryService(context.env);
     const repository = await findVisibleRepository(repoService, principal, slug);
     if (repository === null) {
@@ -298,8 +313,9 @@ async function renderBrowse(context: UiContext) {
           <FilePage
             repository={repository}
             file={file}
-            appOrigin={parseRuntimeConfig(context.env).appOrigin}
+            appOrigin={config.appOrigin}
             canDelete={canDelete}
+            site={config.site}
           />,
         );
       }
@@ -320,9 +336,21 @@ async function renderBrowse(context: UiContext) {
     ) {
       return errorPage(context, 404, "Directory not found", "This directory is unavailable.");
     }
+    const uploadRepositories =
+      principal.kind === "anonymous" || prefix !== ""
+        ? []
+        : (await uploadRepositoryService(context.env).list(principal)).filter(
+            (candidate) => candidate.id === repository.id,
+          );
     return html(
       context,
-      <DirectoryPage repository={repository} prefix={prefix} entries={entries} />,
+      <DirectoryPage
+        repository={repository}
+        prefix={prefix}
+        entries={entries}
+        site={config.site}
+        uploadRepositories={uploadRepositories}
+      />,
     );
   } catch (error) {
     return mapError(context, error);
@@ -355,7 +383,11 @@ async function renderAdminRepositories(context: UiContext) {
     });
     return html(
       context,
-      <AdminRepositoriesPage repositories={page.items} nextCursor={page.nextCursor} />,
+      <AdminRepositoriesPage
+        repositories={page.items}
+        nextCursor={page.nextCursor}
+        site={parseRuntimeConfig(context.env).site}
+      />,
     );
   } catch (error) {
     return mapError(context, error);
@@ -392,7 +424,14 @@ async function renderAdminTokens(context: UiContext) {
       new TokenManagementService(new D1TokenManagementStore(context.env.DB)).list(),
       listAllAdminRepositories(repositoryListing, principal),
     ]);
-    return html(context, <AdminTokensPage tokens={tokens.items} repositories={repositories} />);
+    return html(
+      context,
+      <AdminTokensPage
+        tokens={tokens.items}
+        repositories={repositories}
+        site={parseRuntimeConfig(context.env).site}
+      />,
+    );
   } catch {
     return errorPage(
       context,
@@ -414,7 +453,14 @@ async function renderAdminAudit(context: UiContext) {
       cursorCodec: new HmacAuditCursorCodec(new D1CursorSigningKeyStore(context.env.DB)),
     });
     const page = await service.listPage({ cursor: parseCursor(context.req.url), limit: 50 });
-    return html(context, <AdminAuditPage events={page.items} nextCursor={page.nextCursor} />);
+    return html(
+      context,
+      <AdminAuditPage
+        events={page.items}
+        nextCursor={page.nextCursor}
+        site={parseRuntimeConfig(context.env).site}
+      />,
+    );
   } catch (error) {
     return mapError(context, error);
   }
@@ -435,7 +481,8 @@ async function renderUpload(context: UiContext) {
         "No active repository has overlapping read and deploy grants for this token.",
       );
     }
-    return html(context, <UploadPage repositories={repositories} />);
+    const { site } = parseRuntimeConfig(context.env);
+    return html(context, <UploadPage repositories={repositories} site={site} />);
   } catch (error) {
     return mapError(context, error);
   }
@@ -449,8 +496,12 @@ export function createUiRouter(options: ApiAuthOptions = {}): Hono<UiEnvironment
   router.get("/browse/:slug", optionalAuth, renderBrowse);
   router.get("/browse/:slug/", optionalAuth, renderBrowse);
   router.get("/browse/:slug/*", optionalAuth, renderBrowse);
-  router.get("/login", (context) => html(context, <LoginPage />));
-  router.get("/setup", (context) => html(context, <SetupPage />));
+  router.get("/login", (context) =>
+    html(context, <LoginPage site={parseRuntimeConfig(context.env).site} />),
+  );
+  router.get("/setup", (context) =>
+    html(context, <SetupPage site={parseRuntimeConfig(context.env).site} />),
+  );
   router.get("/upload", optionalAuth, renderUpload);
   router.get("/admin/repositories", optionalAuth, renderAdminRepositories);
   router.get("/admin/tokens", optionalAuth, renderAdminTokens);
@@ -463,6 +514,7 @@ export function createUiRouter(options: ApiAuthOptions = {}): Hono<UiEnvironment
         status={404}
         title="Page not found"
         message="The requested page is unavailable."
+        site={parseRuntimeConfig(context.env).site}
       />,
       404,
     ),

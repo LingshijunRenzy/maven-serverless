@@ -1,8 +1,16 @@
 export type RuntimeEnvironment = "local" | "staging" | "production";
 
+export interface SiteSettings {
+  readonly title: string;
+  readonly subtitle: string;
+  readonly link: string;
+  readonly icon: string;
+}
+
 interface RuntimeConfigBase {
   runtimeConfigVersion: 1;
   appOrigin: string;
+  site: SiteSettings;
   maxArtifactBytes: number;
   maxMetadataBytes: number;
   sessionTtlSeconds: number;
@@ -62,6 +70,13 @@ const MAX_GC_BATCH_LIMIT = 49;
 const MAX_GC_CONCURRENCY = 4;
 const MAX_GC_BACKLOG_LIMIT = 10_000;
 const MAX_CLEANUP_BATCH_LIMIT = 100;
+const MAX_SITE_TITLE_BYTES = 100;
+const MAX_SITE_SUBTITLE_BYTES = 500;
+const MAX_SITE_URL_BYTES = 2_048;
+const DEFAULT_SITE_TITLE = "maven-serverless";
+const DEFAULT_SITE_SUBTITLE =
+  "A private Maven repository with D1 metadata and R2 artifact storage.";
+const DEFAULT_SITE_LINK = "https://developers.cloudflare.com/workers/";
 export const HSTS_MAX_AGE_SECONDS = 31_536_000;
 
 const environments = new Set<RuntimeEnvironment>(["local", "staging", "production"]);
@@ -94,6 +109,128 @@ function requireInteger(input: Record<string, unknown>, key: string, maximum: nu
     throw new RuntimeConfigError();
   }
   return parsed;
+}
+
+function utf8Length(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+function hasUnsafeControlCharacter(value: string): boolean {
+  return [...value].some((character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return (
+      (codePoint >= 0 && codePoint <= 8) ||
+      codePoint === 11 ||
+      codePoint === 12 ||
+      (codePoint >= 14 && codePoint <= 31) ||
+      (codePoint >= 127 && codePoint <= 159)
+    );
+  });
+}
+
+function optionalBoundedText(
+  input: Record<string, unknown>,
+  key: string,
+  defaultValue: string,
+  maximumBytes: number,
+  allowEmpty: boolean,
+): string {
+  const raw = input[key];
+  if (raw === undefined) {
+    return defaultValue;
+  }
+  if (
+    typeof raw !== "string" ||
+    utf8Length(raw) > maximumBytes ||
+    hasUnsafeControlCharacter(raw) ||
+    (!allowEmpty && raw.length === 0)
+  ) {
+    throw new RuntimeConfigError();
+  }
+  return raw;
+}
+
+function parseAbsoluteHttpUrl(value: string, environment: RuntimeEnvironment): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new RuntimeConfigError();
+  }
+  if (
+    (url.protocol !== "https:" && !(environment === "local" && url.protocol === "http:")) ||
+    url.username !== "" ||
+    url.password !== ""
+  ) {
+    throw new RuntimeConfigError();
+  }
+  return url.href;
+}
+
+function parseSiteLink(value: string, environment: RuntimeEnvironment): string {
+  if (value === "") {
+    return "";
+  }
+  if (value.includes("\\")) {
+    throw new RuntimeConfigError();
+  }
+  return parseAbsoluteHttpUrl(value, environment);
+}
+
+function normalizeSiteIcon(
+  value: string,
+  appOrigin: string,
+  environment: RuntimeEnvironment,
+): string {
+  if (value === "") {
+    return "";
+  }
+  if (value.includes("\\")) {
+    throw new RuntimeConfigError();
+  }
+  if (!value.includes("://") && !value.startsWith("//")) {
+    const segments = value.split("/");
+    if (segments.includes("..")) {
+      throw new RuntimeConfigError();
+    }
+    return new URL(value.startsWith("/") ? value : `/${value}`, appOrigin).href;
+  }
+  return parseAbsoluteHttpUrl(value, environment);
+}
+
+function parseSiteSettings(
+  input: Record<string, unknown>,
+  appOrigin: string,
+  environment: RuntimeEnvironment,
+): SiteSettings {
+  const title = optionalBoundedText(
+    input,
+    "SITE_TITLE",
+    DEFAULT_SITE_TITLE,
+    MAX_SITE_TITLE_BYTES,
+    false,
+  );
+  const subtitle = optionalBoundedText(
+    input,
+    "SITE_SUBTITLE",
+    DEFAULT_SITE_SUBTITLE,
+    MAX_SITE_SUBTITLE_BYTES,
+    true,
+  );
+  const rawLink = optionalBoundedText(
+    input,
+    "SITE_LINK",
+    DEFAULT_SITE_LINK,
+    MAX_SITE_URL_BYTES,
+    true,
+  );
+  const rawIcon = optionalBoundedText(input, "SITE_ICON", "", MAX_SITE_URL_BYTES, true);
+  return Object.freeze({
+    title,
+    subtitle,
+    link: parseSiteLink(rawLink, environment),
+    icon: normalizeSiteIcon(rawIcon, appOrigin, environment),
+  });
 }
 
 function parseOrigin(value: string, environment: RuntimeEnvironment): string {
@@ -163,9 +300,11 @@ export function parseRuntimeConfig(input: unknown): RuntimeConfig {
     throw new RuntimeConfigError();
   }
 
+  const appOrigin = parseOrigin(requireString(values, "APP_ORIGIN"), environment);
   const common = {
     runtimeConfigVersion: 1 as const,
-    appOrigin: parseOrigin(requireString(values, "APP_ORIGIN"), environment),
+    appOrigin,
+    site: parseSiteSettings(values, appOrigin, environment),
     maxArtifactBytes: requireInteger(values, "MAX_ARTIFACT_BYTES", MAX_ARTIFACT_BYTES),
     maxMetadataBytes: requireInteger(values, "MAX_METADATA_BYTES", MAX_METADATA_BYTES),
     sessionTtlSeconds: requireInteger(values, "SESSION_TTL_SECONDS", MAX_SESSION_TTL_SECONDS),

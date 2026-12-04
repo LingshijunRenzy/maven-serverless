@@ -11,6 +11,7 @@ An MIT-licensed GitHub template for hosting your own Maven repository on Cloudfl
 - Maven and Gradle artifact publishing and resolution, including metadata, signatures, and checksum sidecars.
 - Public and private repositories with release, snapshot, and mixed version policies.
 - A browser interface for browsing artifacts and managing repositories and tokens.
+- Reposilite-inspired site branding with a configurable title, subtitle, organization link, and logo.
 - Service tokens scoped by repository, path prefix, and `read`, `deploy`, or `delete` capability.
 - Workers for HTTP handling, R2 for artifact bytes, and D1 for repository metadata and access control.
 - Separate local, staging, and production configurations, with opt-in GitHub Actions.
@@ -37,6 +38,8 @@ Local preparation uses `wrangler.local.jsonc`, stores data in `.state/dev`, and 
 ## Deploy your repository
 
 The [deployment guide](docs/en/deployment.md) covers creating separate R2 buckets and D1 databases, configuring hosts and database IDs, applying migrations, setting `BOOTSTRAP_SECRET`, and initializing an administrator through `/setup`.
+
+`pnpm template:configure` also accepts `--site-title`, `--site-subtitle`, `--site-link`, and `--site-icon`; see [configuration](docs/en/configuration.md#site-identity) for their limits and Reposilite-compatible semantics.
 
 ```bash
 pnpm validate:deploy

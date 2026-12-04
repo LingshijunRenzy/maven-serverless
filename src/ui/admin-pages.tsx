@@ -2,7 +2,9 @@ import type { AuditRecord } from "../application/audit";
 import type { RepositoryRecord } from "../application/repositories";
 import type { ManagedToken } from "../application/token-management";
 import type { Capability } from "../domain/types";
+import type { SiteSettings } from "../env";
 import { Page } from "./layout";
+import { UploadForm } from "./upload-form";
 
 const REPOSITORY_VISIBILITIES = ["private", "public"] as const;
 const VERSION_POLICIES = ["release", "snapshot", "mixed"] as const;
@@ -13,11 +15,16 @@ const CAPABILITIES: readonly Capability[] = ["read", "deploy", "delete"];
 export interface AdminRepositoriesPageProps {
   readonly repositories: readonly RepositoryRecord[];
   readonly nextCursor: string | null;
+  readonly site: SiteSettings;
 }
 
-export function AdminRepositoriesPage({ repositories, nextCursor }: AdminRepositoriesPageProps) {
+export function AdminRepositoriesPage({
+  repositories,
+  nextCursor,
+  site,
+}: AdminRepositoriesPageProps) {
   return (
-    <Page title="Repository administration">
+    <Page title="Repository administration" site={site}>
       <section class="page-intro">
         <p class="eyebrow">Administration</p>
         <h1>Repositories</h1>
@@ -251,6 +258,7 @@ export function AdminRepositoriesPage({ repositories, nextCursor }: AdminReposit
 export interface AdminTokensPageProps {
   readonly tokens: readonly ManagedToken[];
   readonly repositories: readonly RepositoryRecord[];
+  readonly site: SiteSettings;
 }
 
 function repositoryLabel(repositoryId: string, repositories: readonly RepositoryRecord[]): string {
@@ -258,9 +266,9 @@ function repositoryLabel(repositoryId: string, repositories: readonly Repository
   return repository === undefined ? repositoryId : `${repository.displayName} (${repository.slug})`;
 }
 
-export function AdminTokensPage({ tokens, repositories }: AdminTokensPageProps) {
+export function AdminTokensPage({ tokens, repositories, site }: AdminTokensPageProps) {
   return (
-    <Page title="Token administration">
+    <Page title="Token administration" site={site}>
       <section class="page-intro">
         <p class="eyebrow">Administration</p>
         <h1>Access tokens</h1>
@@ -471,6 +479,7 @@ export function AdminTokensPage({ tokens, repositories }: AdminTokensPageProps) 
 export interface AdminAuditPageProps {
   readonly events: readonly AuditRecord[];
   readonly nextCursor: string | null;
+  readonly site: SiteSettings;
 }
 
 function Timestamp({ value }: { readonly value: number }) {
@@ -485,9 +494,9 @@ function Timestamp({ value }: { readonly value: number }) {
   return <time datetime={iso}>{iso}</time>;
 }
 
-export function AdminAuditPage({ events, nextCursor }: AdminAuditPageProps) {
+export function AdminAuditPage({ events, nextCursor, site }: AdminAuditPageProps) {
   return (
-    <Page title="Audit events">
+    <Page title="Audit events" site={site}>
       <section class="page-intro">
         <p class="eyebrow">Administration</p>
         <h1>Audit events</h1>
@@ -557,12 +566,13 @@ export function AdminAuditPage({ events, nextCursor }: AdminAuditPageProps) {
 
 export interface UploadPageProps {
   readonly repositories: readonly RepositoryRecord[];
+  readonly site: SiteSettings;
 }
 
-export function UploadPage({ repositories }: UploadPageProps) {
+export function UploadPage({ repositories, site }: UploadPageProps) {
   const activeRepositories = repositories.filter((repository) => repository.status === "active");
   return (
-    <Page title="Upload Maven files">
+    <Page title="Upload Maven files" site={site}>
       <section class="page-intro">
         <p class="eyebrow">Maven publishing</p>
         <h1>Upload files</h1>
@@ -578,93 +588,7 @@ export function UploadPage({ repositories }: UploadPageProps) {
             No active repositories are available to this identity for upload.
           </p>
         ) : null}
-        <form data-upload-form aria-describedby="upload-help upload-progress-help">
-          <label for="upload-repository">
-            Repository
-            <select
-              id="upload-repository"
-              name="repository"
-              data-upload-repository
-              required
-              disabled={activeRepositories.length === 0}
-            >
-              <option value="" selected>
-                Choose a repository
-              </option>
-              {activeRepositories.map((repository) => (
-                <option value={repository.slug} data-repository-id={repository.id}>
-                  {repository.displayName} ({repository.slug})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label for="upload-files">
-            Files
-            <input
-              id="upload-files"
-              type="file"
-              multiple
-              data-upload-files
-              aria-describedby="upload-help"
-              disabled={activeRepositories.length === 0}
-            />
-          </label>
-          <p id="upload-help" class="muted">
-            Add each file to the queue, then assign its complete repository-relative Maven path. Use
-            paths such as com/acme/demo/1.0.0/demo-1.0.0.jar without a leading slash.
-          </p>
-          <button
-            class="button button-secondary"
-            type="button"
-            data-upload-add-files
-            disabled={activeRepositories.length === 0}
-          >
-            Add selected files to queue
-          </button>
-          <p id="upload-progress-help" class="muted">
-            Progress shows bytes sent. A file is published only after the server returns 201 or 204.
-            After cancellation or a network interruption, its result must be checked before
-            retrying.
-          </p>
-          <ol data-upload-queue aria-label="Files queued for upload" aria-live="polite"></ol>
-          <template data-upload-queue-template>
-            <li data-upload-item data-upload-state="queued">
-              <h3 data-upload-file-name>Selected file</h3>
-              <p data-upload-file-size></p>
-              <label>
-                Repository-relative path
-                <input
-                  name="path"
-                  type="text"
-                  maxlength={1_024}
-                  autocomplete="off"
-                  required
-                  data-upload-path
-                />
-              </label>
-              <progress data-upload-progress max={100} value={0} aria-label="Upload progress">
-                0%
-              </progress>
-              <p data-upload-status role="status" aria-live="polite" aria-atomic="true">
-                Waiting to upload
-              </p>
-              <p data-upload-result hidden aria-live="polite" aria-atomic="true"></p>
-              <button class="button button-secondary" type="button" data-upload-cancel disabled>
-                Cancel upload
-              </button>
-            </li>
-          </template>
-          <p data-upload-cancel-status role="status" aria-live="polite" aria-atomic="true"></p>
-          <button
-            class="button button-primary"
-            type="submit"
-            data-upload-start
-            disabled={activeRepositories.length === 0}
-          >
-            Upload queued files
-          </button>
-          <p data-upload-form-status role="status" aria-live="polite" aria-atomic="true"></p>
-        </form>
+        <UploadForm repositories={activeRepositories} />
       </section>
     </Page>
   );

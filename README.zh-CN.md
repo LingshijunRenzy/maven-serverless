@@ -11,6 +11,7 @@
 - 通过 Maven 和 Gradle 发布、下载制品，支持元数据、签名和校验和旁文件。
 - 公开和私有仓库，以及 release、snapshot、mixed 版本策略。
 - 浏览器界面用于浏览制品、管理仓库和 token。
+- 可参照 Reposilite 自定义标题、副标题、组织链接和 logo 的站点品牌。
 - service token 按仓库、路径前缀及 `read`、`deploy`、`delete` 能力授权。
 - Workers 处理 HTTP 请求，R2 保存制品内容，D1 保存仓库元数据和权限信息。
 - local、staging、production 独立配置，GitHub Actions 按需启用。
@@ -37,6 +38,8 @@ pnpm dev
 ## 部署自己的仓库
 
 [部署指南](docs/zh-CN/deployment.md)介绍如何分别创建 R2 bucket 和 D1 数据库、填写域名与数据库 ID、执行迁移、设置 `BOOTSTRAP_SECRET`，以及通过 `/setup` 初始化管理员。
+
+`pnpm template:configure` 还接受 `--site-title`、`--site-subtitle`、`--site-link` 和 `--site-icon`；限制及与 Reposilite 对应的语义见[配置说明](docs/zh-CN/configuration.md#站点身份)。
 
 ```bash
 pnpm validate:deploy
