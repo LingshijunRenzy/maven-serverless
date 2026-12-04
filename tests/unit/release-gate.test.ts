@@ -887,7 +887,7 @@ describe("sanitized release receipt", () => {
         manifestSha256: "f".repeat(64),
         groups: 9,
         behaviorIds: 62,
-        files: 82,
+        files: 83,
       },
       gates: [
         "build",
@@ -931,7 +931,7 @@ describe("sanitized release receipt", () => {
       parseReleaseGateOutput(
         `RELEASE_GATE_RESULT:${JSON.stringify({
           ...markerValue,
-          behaviorManifest: { ...markerValue.behaviorManifest, files: 81 },
+          behaviorManifest: { ...markerValue.behaviorManifest, files: 82 },
         })}\n`,
       ),
     ).toThrow(/behavior manifest/iu);

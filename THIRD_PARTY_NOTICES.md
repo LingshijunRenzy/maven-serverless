@@ -13,19 +13,22 @@ records their sources, versions, revisions, and SHA-256 checksums.
 ## Runtime dependencies
 
 Hono provides HTTP routing and server-rendered UI, fast-xml-parser handles Maven
-XML metadata, and Zod validates application inputs. These are runtime dependencies.
+XML metadata, Zod validates application inputs, and Lucide supplies the
+framework-independent SVG icons. These are runtime dependencies.
 
 | Component | Version | Public upstream | License and original text |
 | --- | --- | --- | --- |
 | Hono | 4.13.23 | [honojs/hono](https://github.com/honojs/hono) | MIT · [LICENSE](third-party-licenses/hono/LICENSE) |
 | fast-xml-parser | 5.12.1 | [NaturalIntelligence/fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser) | MIT · [LICENSE](third-party-licenses/fast-xml-parser/LICENSE) |
 | Zod | 4.6.7 | [colinhacks/zod](https://github.com/colinhacks/zod) | MIT · [LICENSE](third-party-licenses/zod/LICENSE) |
+| Lucide | 1.87.0 | [lucide-icons/lucide](https://github.com/lucide-icons/lucide) | ISC · [LICENSE](third-party-licenses/lucide/LICENSE) |
 
 Their original copyright notices include:
 
 - Hono: `Copyright (c) 2021 - present, Yusuke Wada and Hono contributors`
 - fast-xml-parser: `Copyright (c) 2017 Amit Kumar Gupta`
 - Zod: `Copyright (c) 2025 Colin McDonnell`
+- Lucide: `Copyright (c) 2026 Lucide Icons and Contributors`
 
 The fast-xml-parser dependency tree includes the following MIT-licensed packages.
 

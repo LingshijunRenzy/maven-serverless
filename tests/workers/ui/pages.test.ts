@@ -131,6 +131,7 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(mainHtml).not.toBe("");
     expect(mainHtml).toContain('class="site-identity"');
     expect(mainHtml).toContain("<h1>Acme Maven</h1>");
+    expect(mainHtml).not.toContain("Private Maven repository");
     expect(mainHtml).toContain("Internal artifacts for platform teams");
     expect(mainHtml).toContain('href="https://example.com/platform"');
     expect(mainHtml).toContain('src="https://cdn.example.com/acme.svg"');
@@ -138,7 +139,10 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(mainHtml).toContain("data-workspace-content");
     expect(mainHtml).not.toContain("Artifact hosting");
     expect(mainHtml).not.toContain("section-heading");
-    expect(mainHtml).toContain('id="home-maven-repository"');
+    expect(mainHtml).toContain("data-code-tabs");
+    expect(mainHtml).toContain('data-code-tab="maven"');
+    expect(mainHtml).toContain('data-code-tab="gradle"');
+    expect(mainHtml).toContain('id="home-maven-import"');
     expect(mainHtml).not.toContain('href="/upload"');
     expect(mainHtml.indexOf('class="site-identity"')).toBeLessThan(
       mainHtml.indexOf('class="workspace-navigation"'),
@@ -155,8 +159,26 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(directoryHtml).toContain('class="site-identity"');
     expect(directoryHtml).toContain('class="workspace-navigation"');
     expect(directoryHtml).toContain('data-content-navigation="true"');
-    expect(directoryHtml).toMatch(
-      new RegExp(`href="/browse/${fixture.slug}/" aria-current="page"`, "u"),
+    expect(directoryHtml).not.toContain('class="repository-list"');
+    expect(directoryHtml).toContain('<nav aria-label="Breadcrumb" class="breadcrumbs">');
+    expect(directoryHtml).toMatch(/<a href="\/" data-content-navigation="true">Repositories<\/a>/u);
+    expect(directoryHtml).toContain('<svg class="lucide-icon entry-icon"');
+    expect(directoryHtml).not.toContain("▸");
+    expect(directoryHtml).toContain(
+      `<a href="/browse/${fixture.slug}/" data-content-navigation="true">${fixture.slug}</a>`,
+    );
+
+    const artifactDirectory = await requestUrl(
+      app,
+      `https://maven.test/browse/${fixture.slug}/com/acme/demo/1.0-SNAPSHOT/`,
+    );
+    expect(artifactDirectory.status).toBe(200);
+    const artifactDirectoryHtml = await artifactDirectory.text();
+    expect(artifactDirectoryHtml).toContain("&lt;groupId&gt;com.acme&lt;/groupId&gt;");
+    expect(artifactDirectoryHtml).toContain("&lt;artifactId&gt;demo&lt;/artifactId&gt;");
+    expect(artifactDirectoryHtml).toContain("&lt;version&gt;1.0-SNAPSHOT&lt;/version&gt;");
+    expect(artifactDirectoryHtml).toContain(
+      "implementation(&quot;com.acme:demo:1.0-SNAPSHOT&quot;)",
     );
 
     const file = await requestUrl(app, `https://maven.test/browse/${fixture.slug}/${filePath}`);

@@ -1,3 +1,4 @@
+import { FileText, Folder, LibraryBig } from "lucide";
 import type { VisibleFileInfo } from "../application/browse";
 import type { RepositoryRecord } from "../application/repositories";
 import { classifyMavenPath } from "../domain/maven-path";
@@ -5,6 +6,7 @@ import { canonicalPathToUrlPath, parentCanonicalPath } from "../domain/path";
 import type { EntryPage } from "../domain/publication";
 import type { CanonicalPath } from "../domain/types";
 import type { SiteSettings } from "../env";
+import { LucideIcon } from "./icons";
 import { Page, SiteIdentity, WorkspaceNavigation } from "./layout";
 import { UploadDialog } from "./upload-form";
 
@@ -31,17 +33,9 @@ export function HomePage({
   selectedDirectory = null,
 }: RepositoryPageOptions) {
   const primaryRepository = selectedDirectory?.repository ?? repositories.at(0) ?? null;
-  const setupSnippet =
-    primaryRepository === null
-      ? [
-          `<repositories>`,
-          `  <repository>`,
-          `    <id>maven-serverless</id>`,
-          `    <url>${appOrigin}/maven/REPOSITORY</url>`,
-          `  </repository>`,
-          `</repositories>`,
-        ].join("\n")
-      : mavenRepositorySnippet(primaryRepository, appOrigin);
+  const dependency = selectedDirectory === null ? null : directoryDependency(selectedDirectory);
+  const mavenImport = mavenImportSnippet(primaryRepository, appOrigin, dependency);
+  const gradleImport = gradleImportSnippet(primaryRepository, appOrigin, dependency);
   return (
     <Page
       title={
@@ -61,64 +55,114 @@ export function HomePage({
               <h2 id="repository-heading" class="visually-hidden">
                 Repositories
               </h2>
-              {repositories.length === 0 ? (
-                <div class="empty-state compact" role="status">
-                  <h3>No repositories are visible</h3>
-                  <p>Ask an administrator for access, or create a repository after signing in.</p>
-                </div>
-              ) : (
-                <ul class="repository-list">
-                  {repositories.map((repository) => {
-                    const selected = selectedDirectory?.repository.id === repository.id;
-                    return (
-                      <li>
-                        <a
-                          class="repository-link"
-                          href={`/browse/${repository.slug}/`}
-                          aria-current={selected ? "page" : undefined}
-                          data-content-navigation
-                        >
-                          <span class="repository-icon" aria-hidden="true">
-                            ▦
-                          </span>
-                          <span class="repository-copy">
-                            <strong>{repository.displayName}</strong>
-                            <span class="muted">{repository.slug}</span>
-                          </span>
-                          <span class="badge">{repository.visibility}</span>
-                          <span class="chevron" aria-hidden="true">
-                            ›
-                          </span>
-                        </a>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
               {selectedDirectory === null ? (
-                <p class="repository-hint">
-                  Select a repository to browse its artifact tree without leaving this page.
-                </p>
+                <>
+                  {repositories.length === 0 ? (
+                    <div class="empty-state compact" role="status">
+                      <h3>No repositories are visible</h3>
+                      <p>
+                        Ask an administrator for access, or create a repository after signing in.
+                      </p>
+                    </div>
+                  ) : (
+                    <ul class="repository-list">
+                      {repositories.map((repository) => (
+                        <li>
+                          <a
+                            class="repository-link"
+                            href={`/browse/${repository.slug}/`}
+                            data-content-navigation
+                          >
+                            <span class="repository-icon">
+                              <LucideIcon icon={LibraryBig} />
+                            </span>
+                            <span class="repository-copy">
+                              <strong>{repository.displayName}</strong>
+                              <span class="muted">{repository.slug}</span>
+                            </span>
+                            <span class="badge">{repository.visibility}</span>
+                            <span class="chevron" aria-hidden="true">
+                              ›
+                            </span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p class="repository-hint">
+                    Select a repository to browse its artifact tree without leaving this page.
+                  </p>
+                </>
               ) : (
                 <RepositoryDirectory selection={selectedDirectory} />
               )}
             </section>
             <aside class="panel quickstart-panel" aria-labelledby="quickstart-heading">
-              <p class="eyebrow">Maven setup</p>
-              <h2 id="quickstart-heading">Connect Maven</h2>
+              <h2 id="quickstart-heading">Import dependencies</h2>
               <p class="muted">
                 {primaryRepository === null
-                  ? "Choose a repository to build a ready-to-paste Maven configuration."
-                  : `Add ${primaryRepository.displayName} to your Maven settings, then open any artifact for its exact dependency coordinates.`}
+                  ? "Choose a repository, then replace the example coordinates with an artifact from the browser."
+                  : `Use ${primaryRepository.displayName} from Maven or Gradle, then replace the example coordinate with an artifact from the browser.`}
               </p>
-              <CopyBlock id="home-maven-repository" label="settings.xml" value={setupSnippet} />
+              <div class="code-tabs" data-code-tabs>
+                <div class="code-tab-list" role="tablist" aria-label="Build tool">
+                  <button
+                    class="code-tab"
+                    type="button"
+                    role="tab"
+                    id="maven-import-tab"
+                    aria-controls="maven-import-panel"
+                    aria-selected="true"
+                    data-code-tab="maven"
+                  >
+                    Maven
+                  </button>
+                  <button
+                    class="code-tab"
+                    type="button"
+                    role="tab"
+                    id="gradle-import-tab"
+                    aria-controls="gradle-import-panel"
+                    aria-selected="false"
+                    tabindex={-1}
+                    data-code-tab="gradle"
+                  >
+                    Gradle
+                  </button>
+                </div>
+                <section
+                  id="maven-import-panel"
+                  role="tabpanel"
+                  aria-labelledby="maven-import-tab"
+                  data-code-panel="maven"
+                >
+                  <CopyBlock
+                    id="home-maven-import"
+                    label="settings.xml + dependency"
+                    value={mavenImport}
+                  />
+                </section>
+                <section
+                  id="gradle-import-panel"
+                  role="tabpanel"
+                  aria-labelledby="gradle-import-tab"
+                  data-code-panel="gradle"
+                  hidden
+                >
+                  <CopyBlock
+                    id="home-gradle-import"
+                    label="build.gradle.kts"
+                    value={gradleImport}
+                  />
+                </section>
+              </div>
               <p class="quickstart-note">
                 Private repositories use your scoped token ID and secret. Open a JAR or POM to copy
                 the matching <code>&lt;dependency&gt;</code> block.
               </p>
             </aside>
           </div>
-          {nextCursor === null ? null : (
+          {selectedDirectory === null && nextCursor !== null ? (
             <nav aria-label="Repository pages" class="pagination">
               <a
                 class="button button-secondary"
@@ -128,7 +172,7 @@ export function HomePage({
                 Next repositories
               </a>
             </nav>
-          )}
+          ) : null}
         </div>
       </section>
     </Page>
@@ -167,12 +211,9 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
         </div>
       </div>
       <div class="directory-title">
-        <div>
-          <p class="eyebrow">{repository.slug}</p>
-          <h2 id="contents-heading">
-            {prefix === "" ? repository.displayName : prefix.split("/").at(-1)}
-          </h2>
-        </div>
+        <h2 id="contents-heading">
+          {prefix === "" ? repository.displayName : prefix.split("/").at(-1)}
+        </h2>
         <span class="badge">{repository.visibility}</span>
       </div>
       {entries.items.length === 0 ? (
@@ -199,9 +240,10 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
                       href={`/browse/${repository.slug}/${canonicalPathToUrlPath(entry.path)}${entry.kind === "directory" ? "/" : ""}`}
                       data-content-navigation={entry.kind === "directory" ? true : undefined}
                     >
-                      <span aria-hidden="true" class="entry-icon">
-                        {entry.kind === "directory" ? "▸" : "·"}
-                      </span>
+                      <LucideIcon
+                        icon={entry.kind === "directory" ? Folder : FileText}
+                        className="entry-icon"
+                      />
                       {entry.name}
                     </a>
                   </td>
@@ -241,6 +283,7 @@ export interface Breadcrumb {
 function breadcrumbs(slug: string, path: CanonicalPath): readonly Breadcrumb[] {
   const parts = path === "" ? [] : path.split("/");
   return [
+    { label: "Repositories", href: "/" },
     { label: slug, href: `/browse/${slug}/` },
     ...parts.map((part, index) => {
       const prefix = parts.slice(0, index + 1).join("/") as CanonicalPath;
@@ -316,6 +359,35 @@ function mavenRepositorySnippet(repository: RepositoryRecord, appOrigin: string)
   ].join("\n");
 }
 
+function mavenImportSnippet(
+  repository: RepositoryRecord | null,
+  appOrigin: string,
+  dependency: ImportCoordinate | null,
+): string {
+  const repositoryConfiguration =
+    repository === null
+      ? [
+          `<repositories>`,
+          `  <repository>`,
+          `    <id>maven-serverless</id>`,
+          `    <url>${appOrigin}/maven/REPOSITORY</url>`,
+          `  </repository>`,
+          `</repositories>`,
+        ].join("\n")
+      : mavenRepositorySnippet(repository, appOrigin);
+  return [
+    repositoryConfiguration,
+    ``,
+    `<dependencies>`,
+    `  <dependency>`,
+    `    <groupId>${xmlText(dependency?.groupId ?? "com.example")}</groupId>`,
+    `    <artifactId>${xmlText(dependency?.artifactId ?? "demo")}</artifactId>`,
+    `    <version>${xmlText(dependency?.version ?? "1.0.0")}</version>`,
+    `  </dependency>`,
+    `</dependencies>`,
+  ].join("\n");
+}
+
 function mavenCredentialsSnippet(repository: RepositoryRecord): string {
   return [
     `<server>`,
@@ -350,6 +422,57 @@ function gradleRepositorySnippet(repository: RepositoryRecord, appOrigin: string
     `}`,
   );
   return lines.join("\n");
+}
+
+function gradleImportSnippet(
+  repository: RepositoryRecord | null,
+  appOrigin: string,
+  dependency: ImportCoordinate | null,
+): string {
+  const repositoryConfiguration =
+    repository === null
+      ? [
+          `repositories {`,
+          `  maven {`,
+          `    url = uri("${appOrigin}/maven/REPOSITORY")`,
+          `  }`,
+          `}`,
+        ].join("\n")
+      : gradleRepositorySnippet(repository, appOrigin);
+  return [
+    repositoryConfiguration,
+    ``,
+    `dependencies {`,
+    `  implementation("${dependency?.groupId ?? "com.example"}:${dependency?.artifactId ?? "demo"}:${dependency?.version ?? "1.0.0"}")`,
+    `}`,
+  ].join("\n");
+}
+
+interface ImportCoordinate {
+  readonly groupId: string;
+  readonly artifactId: string;
+  readonly version: string;
+}
+
+function directoryDependency(selection: RepositoryDirectorySelection): ImportCoordinate | null {
+  for (const entry of selection.entries.items) {
+    if (entry.kind !== "file") {
+      continue;
+    }
+    const classification = classifyMavenPath(entry.path);
+    if (
+      classification.kind !== "artifact" ||
+      classification.coordinates === null ||
+      classification.signature
+    ) {
+      continue;
+    }
+    const { artifactId, baseVersion, groupId } = classification.coordinates;
+    if (entry.name === `${artifactId}-${baseVersion}.jar`) {
+      return { groupId, artifactId, version: baseVersion };
+    }
+  }
+  return null;
 }
 
 function xmlText(value: string): string {

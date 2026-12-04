@@ -5,6 +5,7 @@
 Maven Serverless 使用 [Hono](https://github.com/honojs/hono)、
 [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser) 与
 [Zod](https://github.com/colinhacks/zod) 作为采用 MIT 许可证的运行时依赖。
+[Lucide](https://github.com/lucide-icons/lucide) 提供采用 ISC 许可证的界面图标。
 
 [serverless-registry](https://github.com/cloudflare/serverless-registry) 与
 [Reposilite](https://github.com/dzikoysk/reposilite) 均采用 Apache-2.0，

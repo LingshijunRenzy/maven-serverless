@@ -8,6 +8,7 @@ const THEME_STORAGE_KEY = "maven-serverless-theme-v1";
 const COPY_STATUS_SELECTOR = "[data-copy-status]";
 const CONTENT_NAVIGATION_SELECTOR = "[data-content-navigation]";
 const WORKSPACE_CONTENT_SELECTOR = "[data-workspace-content]";
+const initializedCodeTabs = new WeakSet<HTMLElement>();
 const root = document.documentElement;
 root.dataset.runtime = "ready";
 
@@ -208,8 +209,63 @@ function initCopyButtons(): void {
   }
 }
 
+function initCodeTabs(): void {
+  for (const element of document.querySelectorAll<HTMLElement>("[data-code-tabs]")) {
+    if (initializedCodeTabs.has(element)) {
+      continue;
+    }
+    initializedCodeTabs.add(element);
+    const tabs = Array.from(element.querySelectorAll<HTMLButtonElement>("[data-code-tab]"));
+    const panels = Array.from(element.querySelectorAll<HTMLElement>("[data-code-panel]"));
+    const activate = (name: string, focus = false): void => {
+      for (const tab of tabs) {
+        const selected = tab.dataset.codeTab === name;
+        tab.setAttribute("aria-selected", String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        if (selected && focus) {
+          tab.focus();
+        }
+      }
+      for (const panel of panels) {
+        panel.hidden = panel.dataset.codePanel !== name;
+      }
+    };
+
+    for (const tab of tabs) {
+      tab.addEventListener("click", () => {
+        const name = tab.dataset.codeTab;
+        if (name !== undefined) {
+          activate(name);
+        }
+      });
+      tab.addEventListener("keydown", (event) => {
+        const currentIndex = tabs.indexOf(tab);
+        let nextIndex = currentIndex;
+        if (event.key === "ArrowRight") {
+          nextIndex = (currentIndex + 1) % tabs.length;
+        } else if (event.key === "ArrowLeft") {
+          nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+        } else if (event.key === "Home") {
+          nextIndex = 0;
+        } else if (event.key === "End") {
+          nextIndex = tabs.length - 1;
+        } else {
+          return;
+        }
+        event.preventDefault();
+        const next = tabs[nextIndex];
+        const name = next?.dataset.codeTab;
+        if (name !== undefined) {
+          activate(name, true);
+        }
+      });
+    }
+  }
+}
+
 function initializeDynamicContent(): void {
   initCopyButtons();
+  initCodeTabs();
   initManagementForms();
   initFileDelete();
 }
@@ -369,6 +425,7 @@ window.addEventListener("popstate", () => {
 });
 
 initCopyButtons();
+initCodeTabs();
 initSessionForms();
 initManagementForms();
 initFileDelete();

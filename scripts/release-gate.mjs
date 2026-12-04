@@ -391,7 +391,7 @@ export function parseReleaseGateOutput(value) {
     !/^[a-f0-9]{64}$/u.test(parsed.behaviorManifest?.manifestSha256 ?? "") ||
     parsed.behaviorManifest?.behaviorIds !== 62 ||
     parsed.behaviorManifest?.groups !== 9 ||
-    parsed.behaviorManifest?.files !== 82
+    parsed.behaviorManifest?.files !== 83
   ) {
     throw new Error("RELEASE_GATE_RESULT does not contain a complete P0 behavior manifest");
   }

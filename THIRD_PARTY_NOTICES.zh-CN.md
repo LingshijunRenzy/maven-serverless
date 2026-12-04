@@ -13,19 +13,21 @@ Maven Serverless 的原创代码采用 [MIT 许可证](LICENSE)，
 ## 运行时依赖
 
 Hono 提供 HTTP 路由与服务端界面渲染，fast-xml-parser 处理 Maven XML 元数据，
-Zod 校验应用输入。三者均为实际运行时依赖。
+Zod 校验应用输入，Lucide 提供与框架无关的 SVG 图标。它们均为实际运行时依赖。
 
 | 组件 | 版本 | 公开上游 | 许可证与原文 |
 | --- | --- | --- | --- |
 | Hono | 4.13.23 | [honojs/hono](https://github.com/honojs/hono) | MIT · [LICENSE](third-party-licenses/hono/LICENSE) |
 | fast-xml-parser | 5.12.1 | [NaturalIntelligence/fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser) | MIT · [LICENSE](third-party-licenses/fast-xml-parser/LICENSE) |
 | Zod | 4.6.7 | [colinhacks/zod](https://github.com/colinhacks/zod) | MIT · [LICENSE](third-party-licenses/zod/LICENSE) |
+| Lucide | 1.87.0 | [lucide-icons/lucide](https://github.com/lucide-icons/lucide) | ISC · [LICENSE](third-party-licenses/lucide/LICENSE) |
 
 原始版权声明包括：
 
 - Hono：`Copyright (c) 2021 - present, Yusuke Wada and Hono contributors`
 - fast-xml-parser：`Copyright (c) 2017 Amit Kumar Gupta`
 - Zod：`Copyright (c) 2025 Colin McDonnell`
+- Lucide：`Copyright (c) 2026 Lucide Icons and Contributors`
 
 fast-xml-parser 的依赖树包含以下采用 MIT 许可证的组件。
 

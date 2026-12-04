@@ -275,7 +275,7 @@ main > * + * {
 }
 
 .quickstart-panel .snippet-block {
-  margin-block-start: 1rem;
+  margin-block-start: 0;
 }
 
 :where(.quickstart-panel) pre {
@@ -287,6 +287,48 @@ main > * + * {
   margin-block: 1rem 0;
   color: var(--text-muted);
   font-size: 0.9rem;
+}
+
+.code-tabs {
+  margin-block-start: 1rem;
+}
+
+.code-tab-list {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-muted);
+}
+
+.code-tab {
+  min-block-size: 2rem;
+  padding: 0.3rem 0.85rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.code-tab[aria-selected="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 10%);
+}
+
+.code-tab-panel,
+[data-code-panel] {
+  margin-block-start: 0.75rem;
+}
+
+.lucide-icon {
+  display: block;
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
 }
 
 .eyebrow {
@@ -731,9 +773,14 @@ tbody tr:hover {
 
 .entry-link {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.45rem;
   overflow-wrap: anywhere;
+}
+
+.entry-icon {
+  inline-size: 1rem;
+  block-size: 1rem;
 }
 
 .numeric {

@@ -32,6 +32,15 @@
       "sha256": "3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8"
     },
     {
+      "path": "third-party-licenses/lucide/LICENSE",
+      "source": "npm package lucide@1.87.0: LICENSE",
+      "package": "lucide",
+      "version": "1.87.0",
+      "license": "ISC",
+      "repository": "https://github.com/lucide-icons/lucide",
+      "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
+    },
+    {
       "path": "third-party-licenses/fast-xml-parser/LICENSE",
       "source": "npm package fast-xml-parser@5.12.1: LICENSE",
       "package": "fast-xml-parser",

@@ -5,6 +5,7 @@
 Maven Serverless uses [Hono](https://github.com/honojs/hono),
 [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser), and
 [Zod](https://github.com/colinhacks/zod) as MIT-licensed runtime dependencies.
+[Lucide](https://github.com/lucide-icons/lucide) supplies ISC-licensed interface icons.
 
 [serverless-registry](https://github.com/cloudflare/serverless-registry) and
 [Reposilite](https://github.com/dzikoysk/reposilite), both licensed under Apache-2.0,

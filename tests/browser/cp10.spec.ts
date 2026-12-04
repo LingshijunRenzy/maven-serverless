@@ -908,6 +908,11 @@ test("repository navigation updates only the workspace and keeps the page shell"
   expect(design?.repositoryBackground).not.toBe("rgba(0, 0, 0, 0)");
   expect(design?.repositoryRadius).toBe("999px");
   await expect(page.locator("section.tab-shell > nav.workspace-navigation")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Maven" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "Gradle" }).click();
+  await expect(page.getByRole("tab", { name: "Gradle" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('[data-code-panel="gradle"]')).toBeVisible();
+  await expect(page.locator('[data-code-panel="maven"]')).toBeHidden();
 
   const selectedRepository = page.locator(".repository-link").first();
   const selectedRepositoryHref = await selectedRepository.getAttribute("href");
@@ -915,9 +920,9 @@ test("repository navigation updates only the workspace and keeps the page shell"
   const selectedRepositoryPath = selectedRepositoryHref ?? "";
   await selectedRepository.click();
   await expect(page).toHaveURL(`${origin}${selectedRepositoryPath}`);
-  await expect(
-    page.locator(`.repository-link[aria-current='page'][href='${selectedRepositoryPath}']`),
-  ).toBeVisible();
+  await expect(page.locator(".repository-list")).toHaveCount(0);
+  await expect(page.locator("section.repository-directory")).toBeVisible();
+  await expect(page.locator('nav[aria-label="Breadcrumb"] a').first()).toHaveText("Repositories");
   await expect(page.locator("[data-workspace-content] #contents-heading")).toBeVisible();
   expect(await page.evaluate(() => Reflect.get(window, "__contentNavigationMarker"))).toBe("kept");
   await expect(page.locator('[data-retained-shell="identity"]')).toHaveCount(1);
@@ -925,6 +930,8 @@ test("repository navigation updates only the workspace and keeps the page shell"
 
   await page.goBack();
   await expect(page).toHaveURL(`${origin}/`);
+  await expect(page.locator(".repository-list")).toBeVisible();
+  await expect(page.locator("section.repository-directory")).toHaveCount(0);
   await expect(page.locator(".repository-hint")).toBeVisible();
   expect(await page.evaluate(() => Reflect.get(window, "__contentNavigationMarker"))).toBe("kept");
   await page.getByRole("link", { name: "Tokens", exact: true }).click();
@@ -1000,7 +1007,9 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
     await service.page.goto(`${origin}/browse/${seeded.repositorySlug}/`);
     await expect(service.page.getByRole("button", { name: "Sign out" })).toBeVisible();
     await expect(
-      service.page.getByRole("link", { name: "Repositories", exact: true }),
+      service.page
+        .getByRole("navigation", { name: "Primary navigation" })
+        .getByRole("link", { name: "Repositories", exact: true }),
     ).toBeVisible();
     await expect(service.page.getByRole("link", { name: "Upload" })).toHaveCount(0);
     await expect(service.page.getByRole("link", { name: "Sign in" })).toHaveCount(0);

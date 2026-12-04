@@ -43,7 +43,6 @@ export function SiteIdentity({ site }: { readonly site: SiteSettings }) {
     <section class="site-identity">
       <SiteIcon site={site} className="site-identity-icon" />
       <div class="site-identity-copy">
-        <p class="eyebrow">Private Maven repository</p>
         <h1>{site.title}</h1>
         {site.subtitle === "" ? null : <p class="lede">{site.subtitle}</p>}
         {site.link === "" ? null : (
