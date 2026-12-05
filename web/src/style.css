@@ -10,6 +10,7 @@
   --text-muted: #475569;
   --border: #cbd5e1;
   --accent: #2563eb;
+  --accent-hover: #1d4ed8;
   --accent-soft: #dbeafe;
   --accent-contrast: #ffffff;
   --focus: #2563eb;
@@ -54,6 +55,7 @@
   --text-muted: #475569;
   --border: #cbd5e1;
   --accent: #2563eb;
+  --accent-hover: #1d4ed8;
   --accent-soft: #dbeafe;
   --accent-contrast: #ffffff;
   --focus: #2563eb;
@@ -76,6 +78,7 @@
   --text-muted: #a3b1c6;
   --border: #334155;
   --accent: #60a5fa;
+  --accent-hover: #93c5fd;
   --accent-soft: #172554;
   --accent-contrast: #0b1220;
   --focus: #93c5fd;
@@ -98,6 +101,7 @@
     --text-muted: #a3b1c6;
     --border: #334155;
     --accent: #60a5fa;
+    --accent-hover: #93c5fd;
     --accent-soft: #172554;
     --accent-contrast: #0b1220;
     --focus: #93c5fd;
@@ -992,6 +996,11 @@ tbody tr:hover {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-contrast);
+}
+
+.button-primary:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
 }
 
 .button-secondary {

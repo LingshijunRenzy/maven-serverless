@@ -43,10 +43,11 @@ pnpm template:configure \
   --site-title 'Acme Maven' \
   --site-subtitle 'Artifacts for Acme platform teams' \
   --site-link 'https://www.acme.example/engineering' \
-  --site-icon '/icon.svg'
+  --site-icon '/icon.svg' \
+  --site-brand-color '#2563eb'
 ```
 
-The four `--site-*` options are optional and set `SITE_TITLE`, `SITE_SUBTITLE`, `SITE_LINK`, and `SITE_ICON` in both environments. If omitted, the command uses the project name as the title, `Public Maven repository hosted with Maven Serverless` as the subtitle, `https://<production-host>` as the link, and no icon. `--site-title` must be non-empty and at most 100 UTF-8 bytes; `--site-subtitle` is limited to 500 bytes. `--site-link` is limited to 2048 bytes and must be empty or an absolute HTTP(S) URL without embedded credentials. `--site-icon` is limited to 2048 bytes and must be empty, a safe relative or root-relative path, or an absolute HTTP(S) URL without embedded credentials. Empty strings for subtitle, link, or icon hide that element; no icon keeps the built-in monogram. For a same-origin icon, place it at `web/public/icon.svg` and pass either `icon.svg` or `/icon.svg`. See [configuration](configuration.md#site-identity) for the exact rendering and URL rules.
+The five `--site-*` options are optional and set `SITE_TITLE`, `SITE_SUBTITLE`, `SITE_LINK`, `SITE_ICON`, and `SITE_BRAND_COLOR` in both environments. If omitted, the command uses the project name as the title, `Public Maven repository hosted with Maven Serverless` as the subtitle, `https://<production-host>` as the link, no icon, and `#2563eb` as the brand color. `--site-brand-color` requires one opaque `#RRGGBB` value. `--site-title` must be non-empty and at most 100 UTF-8 bytes; `--site-subtitle` is limited to 500 bytes. `--site-link` is limited to 2048 bytes and must be empty or an absolute HTTP(S) URL without embedded credentials. `--site-icon` is limited to 2048 bytes and must be empty, a safe relative or root-relative path, or an absolute HTTP(S) URL without embedded credentials. Empty strings for subtitle, link, or icon hide that element; no icon keeps the built-in monogram. For a same-origin icon, place it at `web/public/icon.svg` and pass either `icon.svg` or `/icon.svg`. See [configuration](configuration.md#site-identity) for the exact rendering, URL, and palette rules.
 
 Optionally append `--account-id '<32-hex-character-account-id>'` to select an account in the configuration. Otherwise select it through Wrangler authentication or `CLOUDFLARE_ACCOUNT_ID`.
 

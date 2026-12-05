@@ -25,6 +25,7 @@ interface ExpectedRuntimeConfig {
     readonly subtitle: string;
     readonly link: string;
     readonly icon: string;
+    readonly brandColor: string;
   };
   readonly maxArtifactBytes: number;
   readonly maxMetadataBytes: number;
@@ -186,6 +187,7 @@ describe("parseRuntimeConfig", () => {
       subtitle: "A private Maven repository with D1 metadata and R2 artifact storage.",
       link: "https://developers.cloudflare.com/workers/",
       icon: "",
+      brandColor: "#2563eb",
     });
     expect(typeof config.maxArtifactBytes).toBe("number");
     expect(typeof config.maxMetadataBytes).toBe("number");
@@ -230,6 +232,7 @@ describe("parseRuntimeConfig", () => {
       SITE_SUBTITLE: "Internal artifacts\nfor platform teams",
       SITE_LINK: "https://docs.example.com/portal",
       SITE_ICON: "logo.png",
+      SITE_BRAND_COLOR: "#AABBCC",
     });
 
     expect(config.site).toEqual({
@@ -237,6 +240,7 @@ describe("parseRuntimeConfig", () => {
       subtitle: "Internal artifacts\nfor platform teams",
       link: "https://docs.example.com/portal",
       icon: "http://127.0.0.1:8787/logo.png",
+      brandColor: "#aabbcc",
     });
   });
 
@@ -250,6 +254,11 @@ describe("parseRuntimeConfig", () => {
     ["unsafe icon traversal", { SITE_ICON: "../secret.svg" }],
     ["protocol-relative icon", { SITE_ICON: "//example.com/icon.svg" }],
     ["control character", { SITE_SUBTITLE: "unsafe\u0000subtitle" }],
+    ["missing color hash", { SITE_BRAND_COLOR: "2563eb" }],
+    ["short color", { SITE_BRAND_COLOR: "#abc" }],
+    ["alpha color", { SITE_BRAND_COLOR: "#2563ebff" }],
+    ["named color", { SITE_BRAND_COLOR: "blue" }],
+    ["invalid color digits", { SITE_BRAND_COLOR: "#gggggg" }],
   ] as const)("rejects an invalid site setting: %s", (_label, overrides) => {
     expectInvalidConfig(() => parseRuntimeConfig({ ...VALID_VARS, ...overrides }));
   });

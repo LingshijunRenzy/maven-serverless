@@ -1,3 +1,5 @@
+import { DEFAULT_BRAND_COLOR, normalizeBrandColor } from "./theme";
+
 export type RuntimeEnvironment = "local" | "staging" | "production";
 
 export interface SiteSettings {
@@ -5,6 +7,7 @@ export interface SiteSettings {
   readonly subtitle: string;
   readonly link: string;
   readonly icon: string;
+  readonly brandColor: string;
 }
 
 interface RuntimeConfigBase {
@@ -225,11 +228,25 @@ function parseSiteSettings(
     true,
   );
   const rawIcon = optionalBoundedText(input, "SITE_ICON", "", MAX_SITE_URL_BYTES, true);
+  const rawBrandColor = optionalBoundedText(
+    input,
+    "SITE_BRAND_COLOR",
+    DEFAULT_BRAND_COLOR,
+    7,
+    false,
+  );
+  let brandColor: string;
+  try {
+    brandColor = normalizeBrandColor(rawBrandColor);
+  } catch {
+    throw new RuntimeConfigError();
+  }
   return Object.freeze({
     title,
     subtitle,
     link: parseSiteLink(rawLink, environment),
     icon: normalizeSiteIcon(rawIcon, appOrigin, environment),
+    brandColor,
   });
 }
 

@@ -23,8 +23,11 @@ staging 和 production 必须使用各自独立的 D1、R2、域名和秘密。�
 - `SITE_SUBTITLE` 对应 `description`，作为 Hero 文案和页面 description；可设为空字符串以隐藏 Hero 替代文案，最多 500 个 UTF-8 字节。
 - `SITE_LINK` 对应 `organizationWebsite`，提供 Hero 下方的组织链接；空字符串会隐藏链接，否则必须使用绝对 URL，并在 staging 和 production 使用 HTTPS（本地还允许 HTTP）。
 - `SITE_ICON` 对应 `organizationLogo`；空值保留内置字母标记，安全相对路径（例如 `icon.svg`）、根相对路径（例如 `/icon.svg`）或绝对 HTTP(S) URL 会显示图片。staging 和 production 的绝对 URL 必须使用 HTTPS。
+- `SITE_BRAND_COLOR` 是浅色模式的源主题色。使用一个不透明的六位 HEX 值，例如 `#2563eb`；三位、颜色名称和带透明度格式都会被拒绝。
 
 `SITE_LINK` 与 `SITE_ICON` 最多 2048 个 UTF-8 字节，拒绝包含内嵌凭据的 URL。`SITE_ICON` 还接受相对和根相对路径，这类路径不能包含 `..` 段。变量缺失时，标题、描述和链接使用 `maven-serverless`、默认 Maven/Worker 描述及 Cloudflare Workers 网站，icon 使用内置字母标记。每个部署环境分别保存运行时变量，但 `validate:deploy` 要求 staging 与 production 的站点身份值一致；修改后需要重新部署。
+
+Worker 在 `/_site/theme.css` 输出规范化品牌色及其派生色板。颜色在感知均匀的 OKLab 空间中混合；成功、信息、警告、错误保留固定语义色相；文字、控件边框、焦点指示和状态前景按 WCAG 对比度阈值自动修正。源颜色保留为 `--brand-color`，派生角色覆盖页面、表面、文字、边框、主题色、悬停、弱化、前景和焦点色，并为深色模式生成独立映射。该样式表仍是同源资源，继续兼容 `style-src 'self'`。规范依据见 [Material 3 色彩角色](https://m3.material.io/styles/color/roles)、[WCAG 对比度最低要求](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)、[WCAG 非文本对比度](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)和 [CSS Color 4](https://www.w3.org/TR/css-color-4/)。
 
 ## 全部运行时变量
 
@@ -39,6 +42,7 @@ staging 和 production 必须使用各自独立的 D1、R2、域名和秘密。�
 | `SITE_SUBTITLE` | 缺失时使用默认描述 | `≤ 500 个 UTF-8 字节；可为空` | Hero 与页面 description；Reposilite `description` |
 | `SITE_LINK` | 缺失时使用 Cloudflare Workers URL | `≤ 2048 个 UTF-8 字节；空或 HTTP(S)` | 组织网站；Reposilite `organizationWebsite` |
 | `SITE_ICON` | 空 | `≤ 2048 个 UTF-8 字节；空、相对/根相对路径或 HTTP(S)` | 组织 logo；Reposilite `organizationLogo` |
+| `SITE_BRAND_COLOR` | `#2563eb` | 必须为 `#RRGGBB`，大小写不敏感 | 浅色模式源主题色，用于派生浅色与深色色板 |
 | `HSTS_MAX_AGE_SECONDS` | `31536000 （部署环境）` | `必须为 31536000` | staging/production 必填，本地忽略 |
 | `MAX_ARTIFACT_BYTES` | `67108864` | `67108864` | 每个制品 64 MiB |
 | `MAX_METADATA_BYTES` | `1048576` | `1048576` | 每个精确元数据 XML 1 MiB |

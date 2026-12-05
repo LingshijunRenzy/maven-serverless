@@ -23,6 +23,7 @@ function applySiteCustomization(
     SITE_SUBTITLE: "Artifacts for Acme",
     SITE_LINK: "https://docs.example.com/maven",
     SITE_ICON: "/assets/maven.png",
+    SITE_BRAND_COLOR: "#aabbcc",
   },
 ): void {
   const environments = template.env as Record<string, { vars?: Record<string, string> }>;
@@ -115,11 +116,26 @@ describe("deployment transport security", () => {
     expect(checks.siteCustomizationsConsistent).toBe(true);
     expect(checks.siteCustomizationValid).toBe(true);
 
+    const staging = (template.env as Record<string, { vars?: Record<string, string> }>).staging;
+    if (staging?.vars === undefined) {
+      throw new Error("staging deployment environment is missing");
+    }
+    staging.vars.SITE_BRAND_COLOR = "#AABBCC";
+    checks = checksFor(template);
+    expect(checks.siteCustomizationsConsistent).toBe(true);
+    expect(checks.siteCustomizationValid).toBe(true);
+
     const production = (template.env as Record<string, { vars?: Record<string, string> }>)
       .production;
     if (production?.vars === undefined) {
       throw new Error("production deployment environment is missing");
     }
+    production.vars.SITE_BRAND_COLOR = "#112233";
+    checks = checksFor(template);
+    expect(checks.siteCustomizationsConsistent).toBe(false);
+    expect(checks.siteCustomizationValid).toBe(true);
+
+    production.vars.SITE_BRAND_COLOR = "#aabbcc";
     production.vars.SITE_TITLE = "Different Maven";
     checks = checksFor(template);
     expect(checks.siteCustomizationsConsistent).toBe(false);
@@ -133,6 +149,10 @@ describe("deployment transport security", () => {
     ["link credentials", { SITE_LINK: "https://user:password@example.com/maven" }],
     ["traversing icon", { SITE_ICON: "../assets/maven.png" }],
     ["protocol-relative icon", { SITE_ICON: "//cdn.example.com/maven.png" }],
+    ["brand without hash", { SITE_BRAND_COLOR: "2563eb" }],
+    ["short brand", { SITE_BRAND_COLOR: "#abc" }],
+    ["brand with alpha", { SITE_BRAND_COLOR: "#2563ebff" }],
+    ["named brand", { SITE_BRAND_COLOR: "blue" }],
   ])("rejects an identical but invalid site %s", async (_label, overrides) => {
     const template = await deploymentTemplate();
     applySiteCustomization(template, {
@@ -140,6 +160,7 @@ describe("deployment transport security", () => {
       SITE_SUBTITLE: "Artifacts for Acme",
       SITE_LINK: "https://docs.example.com/maven",
       SITE_ICON: "/assets/maven.png",
+      SITE_BRAND_COLOR: "#aabbcc",
       ...overrides,
     });
 

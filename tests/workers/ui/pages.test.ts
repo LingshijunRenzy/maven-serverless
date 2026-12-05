@@ -106,6 +106,7 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
         SITE_SUBTITLE: "Internal artifacts for platform teams",
         SITE_LINK: "https://example.com/platform",
         SITE_ICON: "https://cdn.example.com/acme.svg",
+        SITE_BRAND_COLOR: "#AABBCC",
       },
     );
     expect(customized.status).toBe(200);
@@ -114,6 +115,7 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     );
     const customizedHtml = await customized.text();
     expect(customizedHtml).toContain("<title>Repositories · Acme Maven</title>");
+    expect(customizedHtml).toContain('href="/_site/theme.css"');
     const headerHtml = /<header class="site-header">([\s\S]*?)<\/header>/u.exec(
       customizedHtml,
     )?.[1];
@@ -148,6 +150,19 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(mainHtml.indexOf('class="workspace-navigation"')).toBeLessThan(
       mainHtml.indexOf('class="tab-content"'),
     );
+
+    const customTheme = await app.request(
+      "https://maven.test/_site/theme.css",
+      {},
+      { ...env, SITE_BRAND_COLOR: "#AABBCC" },
+    );
+    expect(customTheme.status).toBe(200);
+    expect(customTheme.headers.get("Content-Type")).toMatch(/^text\/css; charset=UTF-8$/u);
+    expect(customTheme.headers.get("Cache-Control")).toBe("no-store");
+    const customThemeCss = await customTheme.text();
+    expect(customThemeCss).toContain("--brand-color: #aabbcc;");
+    expect(customThemeCss).toContain(':root[data-theme="dark"]');
+    expect(customThemeCss).not.toContain("AABBCC");
 
     const directory = await requestUrl(app, `https://maven.test/browse/${fixture.slug}/com/acme/`);
     expect(directory.status).toBe(200);

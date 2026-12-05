@@ -43,10 +43,11 @@ pnpm template:configure \
   --site-title 'Acme Maven' \
   --site-subtitle 'Artifacts for Acme platform teams' \
   --site-link 'https://www.acme.example/engineering' \
-  --site-icon '/icon.svg'
+  --site-icon '/icon.svg' \
+  --site-brand-color '#2563eb'
 ```
 
-四个 `--site-*` 参数都是可选的，会同时写入两个环境的 `SITE_TITLE`、`SITE_SUBTITLE`、`SITE_LINK` 和 `SITE_ICON`。未提供时，命令使用项目名称作为标题、`Public Maven repository hosted with Maven Serverless` 作为副标题、`https://<production-host>` 作为链接，icon 为空。`--site-title` 不能为空且最多 100 个 UTF-8 字节，`--site-subtitle` 最多 500 字节；`--site-link` 最多 2048 字节，必须为空或不含内嵌凭据的绝对 HTTP(S) URL；`--site-icon` 最多 2048 字节，必须为空、安全的相对或根相对路径，或不含内嵌凭据的绝对 HTTP(S) URL。subtitle、link 或 icon 传入空字符串会隐藏对应元素，未提供 icon 时保留内置字母标记。使用同源 icon 时，将文件放在 `web/public/icon.svg` 并传入 `icon.svg` 或 `/icon.svg`。渲染和 URL 的完整规则见[配置说明](configuration.md#站点身份)。
+五个 `--site-*` 参数都是可选的，会同时写入两个环境的 `SITE_TITLE`、`SITE_SUBTITLE`、`SITE_LINK`、`SITE_ICON` 和 `SITE_BRAND_COLOR`。未提供时，命令使用项目名称作为标题、`Public Maven repository hosted with Maven Serverless` 作为副标题、`https://<production-host>` 作为链接，icon 为空，品牌色为 `#2563eb`。`--site-brand-color` 必须是一个不透明的 `#RRGGBB` 值。`--site-title` 不能为空且最多 100 个 UTF-8 字节，`--site-subtitle` 最多 500 字节；`--site-link` 最多 2048 字节，必须为空或不含内嵌凭据的绝对 HTTP(S) URL；`--site-icon` 最多 2048 字节，必须为空、安全的相对或根相对路径，或不含内嵌凭据的绝对 HTTP(S) URL。subtitle、link 或 icon 传入空字符串会隐藏对应元素，未提供 icon 时保留内置字母标记。使用同源 icon 时，将文件放在 `web/public/icon.svg` 并传入 `icon.svg` 或 `/icon.svg`。渲染、URL 与色板生成的完整规则见[配置说明](configuration.md#站点身份)。
 
 可以追加 `--account-id '<32-hex-character-account-id>'`，将账号写入配置；不使用该参数时，通过 Wrangler 登录身份或 `CLOUDFLARE_ACCOUNT_ID` 选择账号。
 

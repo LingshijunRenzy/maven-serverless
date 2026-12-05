@@ -22,10 +22,11 @@ Site customization:
   --site-subtitle <text>
   --site-link <https://example.com>
   --site-icon </icon.svg or https://example.com/icon.svg>
+  --site-brand-color <#RRGGBB>
 
 Defaults: title is --name, subtitle is
 "Public Maven repository hosted with Maven Serverless",
-link is https://<production-host>, and icon is empty.
+link is https://<production-host>, icon is empty, and brand color is #2563eb.
 
 Updates wrangler.jsonc and package.json in the current repository.
 Resources use <name>-<environment>-artifacts / <name>-<environment>-db.
@@ -103,6 +104,13 @@ function safeRelativeIconPath(value) {
   return !pathname.split("/").includes("..");
 }
 
+function brandColor(value) {
+  if (typeof value !== "string" || !/^#[0-9a-f]{6}$/iu.test(value)) {
+    throw new Error("Site brand color must be a six-digit hexadecimal color such as #2563eb");
+  }
+  return value.toLowerCase();
+}
+
 function validateSiteCustomization(site) {
   if (
     typeof site.title !== "string" ||
@@ -132,6 +140,7 @@ function validateSiteCustomization(site) {
       "Site icon must be empty, a safe relative or root-relative path, or an absolute HTTP(S) URL without credentials (maximum 2048 bytes)",
     );
   }
+  brandColor(site.brandColor);
 }
 
 export function createTemplateConfiguration(template, settings) {
@@ -156,6 +165,7 @@ export function createTemplateConfiguration(template, settings) {
     subtitle: settings.siteSubtitle ?? "Public Maven repository hosted with Maven Serverless",
     link: settings.siteLink ?? `https://${hosts[1]}`,
     icon: settings.siteIcon ?? "",
+    brandColor: brandColor(settings.siteBrandColor ?? "#2563eb"),
   };
   validateSiteCustomization(site);
 
@@ -177,6 +187,7 @@ export function createTemplateConfiguration(template, settings) {
     environment.vars.SITE_SUBTITLE = site.subtitle;
     environment.vars.SITE_LINK = site.link;
     environment.vars.SITE_ICON = site.icon;
+    environment.vars.SITE_BRAND_COLOR = site.brandColor;
     environment.routes = [{ pattern: hosts[index], custom_domain: true }];
   }
   const checks = {};
@@ -231,6 +242,7 @@ async function main() {
       "site-subtitle": { type: "string" },
       "site-link": { type: "string" },
       "site-icon": { type: "string" },
+      "site-brand-color": { type: "string" },
       force: { type: "boolean", default: false },
       help: { type: "boolean", short: "h" },
     },
@@ -261,6 +273,7 @@ async function main() {
     siteSubtitle: values["site-subtitle"],
     siteLink: values["site-link"],
     siteIcon: values["site-icon"],
+    siteBrandColor: values["site-brand-color"],
     ...(values["account-id"] === undefined ? {} : { accountId: values["account-id"] }),
   });
   const manifest = JSON.parse(packageBytes.toString("utf8"));

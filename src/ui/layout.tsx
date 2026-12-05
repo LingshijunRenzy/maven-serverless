@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx";
 
 import type { SiteSettings } from "../env";
+import { THEME_STYLESHEET_PATH } from "../theme";
 import { browserAssets } from "./assets";
 
 export interface PageOptions {
@@ -135,6 +136,7 @@ export function Page({
         {browserAssets.styles.map((href) => (
           <link rel="stylesheet" href={href} />
         ))}
+        <link rel="stylesheet" href={THEME_STYLESHEET_PATH} />
         <script type="module" src={browserAssets.script}></script>
       </head>
       <body>

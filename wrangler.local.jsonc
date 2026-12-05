@@ -37,6 +37,7 @@
     "SITE_SUBTITLE": "A private Maven repository with D1 metadata and R2 artifact storage.",
     "SITE_LINK": "https://developers.cloudflare.com/workers/",
     "SITE_ICON": "",
+    "SITE_BRAND_COLOR": "#2563eb",
     "MAX_ARTIFACT_BYTES": "67108864",
     "MAX_METADATA_BYTES": "1048576",
     "SESSION_TTL_SECONDS": "28800",

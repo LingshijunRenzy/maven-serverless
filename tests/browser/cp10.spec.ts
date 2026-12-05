@@ -963,6 +963,32 @@ test("header is limited to session controls and uses an icon theme toggle", asyn
   await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "maven-serverless" })).toBeVisible();
   await expect(page.locator(".quickstart-panel")).toHaveCount(0);
+  await expect(page.locator('link[rel="stylesheet"][href="/_site/theme.css"]')).toHaveCount(1);
+
+  const initialPalette = await page.evaluate(() => {
+    const styles = getComputedStyle(document.documentElement);
+    return {
+      brand: styles.getPropertyValue("--brand-color").trim(),
+      accent: styles.getPropertyValue("--accent").trim(),
+      page: styles.getPropertyValue("--page").trim(),
+    };
+  });
+  expect(initialPalette.brand).toBe("#2563eb");
+  expect(initialPalette.accent).toMatch(/^#[0-9a-f]{6}$/u);
+  expect(initialPalette.page).toMatch(/^#[0-9a-f]{6}$/u);
+
+  await toggle.click();
+  const darkPalette = await page.evaluate(() => {
+    const styles = getComputedStyle(document.documentElement);
+    return {
+      accent: styles.getPropertyValue("--accent").trim(),
+      page: styles.getPropertyValue("--page").trim(),
+    };
+  });
+  expect(darkPalette.accent).toMatch(/^#[0-9a-f]{6}$/u);
+  expect(darkPalette.page).toMatch(/^#[0-9a-f]{6}$/u);
+  expect(darkPalette.accent).not.toBe(initialPalette.accent);
+  expect(darkPalette.page).not.toBe(initialPalette.page);
 });
 
 test("repository navigation updates only the workspace and keeps the page shell", async ({

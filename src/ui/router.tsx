@@ -34,6 +34,7 @@ import {
   createApiAuthMiddleware,
   getApiPrincipal,
 } from "../http/middleware/api-auth";
+import { THEME_STYLESHEET_PATH, themeStylesheet } from "../theme";
 import { AdminAuditPage, AdminRepositoriesPage, AdminTokensPage, UploadPage } from "./admin-pages";
 import { secureHtmlHeaders } from "./layout";
 import {
@@ -577,6 +578,13 @@ export function createUiRouter(options: ApiAuthOptions = {}): Hono<UiEnvironment
   const router = new Hono<UiEnvironment>();
   const optionalAuth = createUiAuthMiddleware(options);
 
+  router.get(THEME_STYLESHEET_PATH, (context) =>
+    context.body(themeStylesheet(parseRuntimeConfig(context.env).site.brandColor), 200, {
+      "Cache-Control": "no-store",
+      "Content-Type": "text/css; charset=UTF-8",
+      "X-Content-Type-Options": "nosniff",
+    }),
+  );
   router.get("/", optionalAuth, renderHome);
   router.get("/browse/:slug", optionalAuth, renderBrowse);
   router.get("/browse/:slug/", optionalAuth, renderBrowse);

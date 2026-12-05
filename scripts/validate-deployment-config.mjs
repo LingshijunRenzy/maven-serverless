@@ -160,6 +160,10 @@ function safeRelativeIconPath(value) {
   return !pathname.split("/").includes("..");
 }
 
+function validBrandColor(value) {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/iu.test(value);
+}
+
 function siteCustomizationValid(vars) {
   return (
     validBoundedUtf8(vars?.SITE_TITLE, 100, { nonempty: true }) &&
@@ -171,7 +175,8 @@ function siteCustomizationValid(vars) {
     validBoundedUtf8(vars?.SITE_ICON, 2_048) &&
     (vars.SITE_ICON === "" ||
       safeRelativeIconPath(vars.SITE_ICON) ||
-      validAbsoluteHttpUrl(vars.SITE_ICON))
+      validAbsoluteHttpUrl(vars.SITE_ICON)) &&
+    validBrandColor(vars?.SITE_BRAND_COLOR)
   );
 }
 
@@ -181,6 +186,7 @@ function siteCustomizationsConsistent(environments) {
     subtitle: environment?.vars?.SITE_SUBTITLE,
     link: environment?.vars?.SITE_LINK,
     icon: environment?.vars?.SITE_ICON,
+    brandColor: environment?.vars?.SITE_BRAND_COLOR,
   }));
   return (
     values.every(
@@ -188,12 +194,14 @@ function siteCustomizationsConsistent(environments) {
         typeof value.title === "string" &&
         typeof value.subtitle === "string" &&
         typeof value.link === "string" &&
-        typeof value.icon === "string",
+        typeof value.icon === "string" &&
+        typeof value.brandColor === "string",
     ) &&
     values[0].title === values[1].title &&
     values[0].subtitle === values[1].subtitle &&
     values[0].link === values[1].link &&
-    values[0].icon === values[1].icon
+    values[0].icon === values[1].icon &&
+    values[0].brandColor.toLowerCase() === values[1].brandColor.toLowerCase()
   );
 }
 
@@ -478,6 +486,7 @@ async function main() {
       SITE_SUBTITLE: defaultSiteSubtitle,
       SITE_LINK: `https://${replacements.production.host}`,
       SITE_ICON: "",
+      SITE_BRAND_COLOR: "#2563eb",
     };
     for (const environmentName of ["staging", "production"]) {
       const vars = generated.env?.[environmentName]?.vars;

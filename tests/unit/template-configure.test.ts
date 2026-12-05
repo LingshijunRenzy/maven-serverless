@@ -36,12 +36,14 @@ describe("generated repository configuration", () => {
       SITE_SUBTITLE: defaultSiteSubtitle,
       SITE_LINK: "https://maven.example.com",
       SITE_ICON: "",
+      SITE_BRAND_COLOR: "#2563eb",
     });
     expect(generated.env.production.vars).toMatchObject({
       SITE_TITLE: "acme-maven",
       SITE_SUBTITLE: defaultSiteSubtitle,
       SITE_LINK: "https://maven.example.com",
       SITE_ICON: "",
+      SITE_BRAND_COLOR: "#2563eb",
     });
     expect(generated.env.production.workers_dev).toBe(false);
     expect(generated.env.production.preview_urls).toBe(false);
@@ -62,6 +64,7 @@ describe("generated repository configuration", () => {
       siteSubtitle: "",
       siteLink: "https://docs.example.com/maven?view=public",
       siteIcon: icon,
+      siteBrandColor: "#AABBCC",
     };
     const generated = createTemplateConfiguration(await template(), customizedSettings);
 
@@ -71,6 +74,7 @@ describe("generated repository configuration", () => {
         SITE_SUBTITLE: customizedSettings.siteSubtitle,
         SITE_LINK: customizedSettings.siteLink,
         SITE_ICON: customizedSettings.siteIcon,
+        SITE_BRAND_COLOR: "#aabbcc",
       });
     }
     const checks: Record<string, boolean> = {};
@@ -108,6 +112,10 @@ describe("generated repository configuration", () => {
     ["non-HTTP icon", { siteIcon: "ftp://cdn.example.com/maven.png" }],
     ["icon credentials", { siteIcon: "https://user:password@example.com/maven.png" }],
     ["oversized icon", { siteIcon: `/${"a".repeat(2_048)}` }],
+    ["brand without hash", { siteBrandColor: "2563eb" }],
+    ["short brand", { siteBrandColor: "#abc" }],
+    ["alpha brand", { siteBrandColor: "#2563ebff" }],
+    ["named brand", { siteBrandColor: "blue" }],
   ])("rejects an invalid %s", async (_label, override) => {
     const original = await template();
     const customizedSettings = { ...settings, ...override };
