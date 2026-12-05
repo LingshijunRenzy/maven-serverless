@@ -192,7 +192,7 @@
     "scripts/test-recovery.mjs": "aee62582b9a83799f2e78581904dee66a3bb1b9237e95cf433be7c8ae5fe478b",
     "scripts/test-security.mjs": "88177983a27349348e4d648e99eb9cc7ae9652dc79539601ff6709da2397e367",
     "scripts/validate-deployment-config.mjs": "1ef383341808b96cb0641a62bb85a028eaf32e9cacbe1f0b239079ed70264cac",
-    "tests/browser/cp10.spec.ts": "ac50a68d9b7edf2f9b4584bc875fb617a1af406fe73c9a425eef7e719a4da01e",
+    "tests/browser/cp10.spec.ts": "ee496b5c0c098b6af80b18dbaf562d413f2e35c0509d1fe2243e3c49da1dcf1c",
     "tests/browser/playwright.config.ts": "8bb4c10409101da540f730d7942cfb45b1a9ae6db4ca602873c4b8bc9a47cbed",
     "tests/browser/security.spec.ts": "7d8ff8e51e3c04f19dbfc488248ff7117c31865a381176995980a3c6b1d48594",
     "tests/browser/support.ts": "85de491db53846f952c261a013d940261ae6df2f39b1fe30bb2908ebf6d1e6a1",
@@ -255,6 +255,6 @@
     "web/src/main.ts": "c58f14b2160f3379590bf7588fda0046a40176f87d1a575726ad766f3b8cedba",
     "web/src/management-controller.ts": "36e805cb870c934dee50c0b9b7731e41239349446a6d87c6ad594b3d85ab0da7",
     "web/src/session-controller.ts": "37bc7521e156783a243752145c96510c9354cc817215048d969b819bffc84533",
-    "web/src/style.css": "3f749e6fcdc048f192164ab2b462cc241d749c823a23535a46bd7d3b07787232"
+    "web/src/style.css": "0298cc19ec48eb2a27c19c4a37daa0f2610e8ff8eef1fba41c79c5770b420fbd"
   }
 }

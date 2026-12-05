@@ -1006,6 +1006,16 @@ test("repository navigation updates only the workspace and keeps the page shell"
   expect(design?.repositoryBackground).not.toBe("rgba(0, 0, 0, 0)");
   expect(design?.repositoryRadius).toBe("16px");
   await expect(page.locator("section.tab-shell > nav.workspace-navigation")).toBeVisible();
+  expect(
+    await page
+      .locator(".tab-content")
+      .evaluate((element) => getComputedStyle(element).paddingBlockStart),
+  ).toBe("20px");
+  expect(
+    await page
+      .locator(".tab-content")
+      .evaluate((element) => getComputedStyle(element).paddingBlockEnd),
+  ).toBe("20px");
   await expect(page.locator(".quickstart-panel")).toHaveCount(0);
   const workspaceBeforeSelection = await page.locator(".home-workspace").evaluate((element) => ({
     columns: getComputedStyle(element).gridTemplateColumns,
