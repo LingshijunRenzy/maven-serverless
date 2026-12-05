@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en" data-direction="workspace" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Maven repository design preview</title>
+    <link rel="stylesheet" href="directions.css" />
+    <script src="preview.js" defer></script>
+  </head>
+  <body class="product">
+    <a class="skip-link" href="#preview-main">Skip to content</a>
+    <header class="product-header">
+      <a class="product-brand" href="#directory"><span class="brand-mark" aria-hidden="true">m</span>maven-serverless</a>
+      <p class="product-subtitle">Maven repository</p>
+      <a class="organization-link" href="https://developers.cloudflare.com/workers/" target="_blank" rel="noopener noreferrer">Organization website ↗</a>
+      <button class="quiet-button" type="button" data-preview-action="Sign out">Sign out</button>
+    </header>
+
+    <div class="product-layout">
+      <aside class="repository-context" aria-label="Repository context">
+        <h2>Local Public</h2>
+        <p class="mono context-slug">local-public</p>
+        <dl class="context-facts">
+          <div><dt>Visibility</dt><dd>Public</dd></div>
+          <div><dt>Version policy</dt><dd>Releases</dd></div>
+        </dl>
+        <nav class="preview-navigation" aria-label="Workspace">
+          <a href="#directory" data-scene="directory" aria-current="page">Browse artifacts</a>
+          <a href="#file" data-scene="file">File details</a>
+          <a href="#form" data-scene="form">Manage repositories</a>
+        </nav>
+      </aside>
+
+      <main id="preview-main" class="product-main" tabindex="-1">
+        <section data-scene-panel="directory">
+          <nav class="preview-breadcrumbs" aria-label="Breadcrumb">
+            <ol><li>Repositories</li><li>local-public</li><li>com.example</li><li>storefront-api</li><li aria-current="page">1.3.0</li></ol>
+          </nav>
+          <div class="content-heading">
+            <div><h1>storefront-api</h1><p class="coordinate">com.example <span aria-hidden="true">/</span> 1.3.0</p></div>
+            <button type="button" class="primary-button" data-preview-action="Upload here">Upload here</button>
+          </div>
+          <div class="artifact-workspace">
+            <div class="directory-content">
+              <div class="table-wrapper" tabindex="0" role="region" aria-label="Files in version 1.3.0">
+                <table class="file-table">
+                  <caption>Files in version 1.3.0</caption>
+                  <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Last changed</th><th scope="col">Size</th></tr></thead>
+                  <tbody>
+                    <tr><th scope="row" class="parent-row">↰ ..</th><td data-label="Type">Directory</td><td data-label="Last changed">—</td><td data-label="Size" class="numeric">—</td></tr>
+                    <tr><th scope="row">storefront-api-1.3.0-javadoc.jar</th><td data-label="Type">File</td><td data-label="Last changed"><time datetime="2026-12-04T14:59:00Z">4 Dec 2026, 22:59</time></td><td data-label="Size" class="numeric">48 KiB</td></tr>
+                    <tr><th scope="row">storefront-api-1.3.0-sources.jar</th><td data-label="Type">File</td><td data-label="Last changed"><time datetime="2026-12-04T14:59:00Z">4 Dec 2026, 22:59</time></td><td data-label="Size" class="numeric">48 KiB</td></tr>
+                    <tr class="main-artifact"><th scope="row"><a href="#file">storefront-api-1.3.0.jar</a></th><td data-label="Type">File</td><td data-label="Last changed"><time datetime="2026-12-04T14:59:00Z">4 Dec 2026, 22:59</time></td><td data-label="Size" class="numeric">48 KiB</td></tr>
+                    <tr><th scope="row">storefront-api-1.3.0.pom</th><td data-label="Type">File</td><td data-label="Last changed"><time datetime="2026-12-04T14:59:00Z">4 Dec 2026, 22:59</time></td><td data-label="Size" class="numeric">356 B</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="section-note">Public repository. No credentials are required to resolve these artifacts.</p>
+            </div>
+            <aside class="import-inspector" aria-label="Dependency configuration" data-import-slot></aside>
+          </div>
+        </section>
+
+        <section data-scene-panel="file" hidden>
+          <nav class="preview-breadcrumbs" aria-label="Breadcrumb">
+            <ol><li>Repositories</li><li>local-public</li><li>com.example</li><li>storefront-api</li><li>1.3.0</li></ol>
+          </nav>
+          <div class="content-heading"><div><h1 class="file-heading">storefront-api-1.3.0.jar</h1><p class="coordinate">com.example:storefront-api:1.3.0</p></div></div>
+          <div class="artifact-workspace">
+            <section class="file-detail" aria-labelledby="file-properties-heading">
+              <h2 id="file-properties-heading">File details</h2>
+              <dl class="properties">
+                <div><dt>Repository</dt><dd>Local Public</dd></div>
+                <div><dt>Size</dt><dd class="numeric">48 KiB</dd></div>
+                <div><dt>SHA-256</dt><dd class="mono">3b8a25775a69158b5ad2b1d17a80a88dc7b40a352a73eb27d06c612a7ce68e98</dd></div>
+                <div><dt>SHA-1</dt><dd class="mono">3f0fe8e285b84231d701d92f2d20976ba79944d5</dd></div>
+              </dl>
+              <div class="detail-actions"><button type="button" class="primary-button" data-preview-action="Download file">Download file</button></div>
+              <p class="section-note">Use the dependency configuration to add this artifact to your project.</p>
+            </section>
+            <aside class="import-inspector" aria-label="Dependency configuration" data-import-slot></aside>
+          </div>
+        </section>
+
+        <section data-scene-panel="form" hidden>
+          <div class="content-heading"><div><h1>Repositories</h1><p>Review access settings and create a repository.</p></div></div>
+          <section class="repository-settings" aria-labelledby="settings-heading">
+            <h2 id="settings-heading">Repository settings</h2>
+            <div class="table-wrapper" tabindex="0" role="region" aria-label="Repository settings">
+              <table class="settings-table">
+                <caption>Existing repositories</caption>
+                <thead><tr><th scope="col">Repository</th><th scope="col">Status</th><th scope="col">Visibility</th><th scope="col">Version policy</th><th scope="col">Action</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">Local Public <span class="row-slug mono">local-public</span></th><td data-label="Status">Active</td><td data-label="Visibility">Public</td><td data-label="Version policy">Release</td><td data-label="Action"><button type="button" class="quiet-button" data-preview-action="Edit Local Public">Edit</button></td></tr>
+                  <tr><th scope="row">Local Private <span class="row-slug mono">local-private</span></th><td data-label="Status">Active</td><td data-label="Visibility">Private</td><td data-label="Version policy">Mixed</td><td data-label="Action"><button type="button" class="quiet-button" data-preview-action="Edit Local Private">Edit</button></td></tr>
+                  <tr><th scope="row">Local Disabled <span class="row-slug mono">local-disabled</span></th><td data-label="Status">Disabled</td><td data-label="Visibility">Private</td><td data-label="Version policy">Snapshot</td><td data-label="Action"><button type="button" class="quiet-button" data-preview-action="Edit Local Disabled">Edit</button></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section class="repository-create" aria-labelledby="create-heading">
+            <div><h2 id="create-heading">Create a repository</h2><p class="section-note">Give a repository a permanent address and set its access policy.</p></div>
+            <form id="repository-preview-form" action="preview.html" method="get" aria-labelledby="create-heading">
+              <div class="form-fields">
+                <label for="preview-slug">Permanent slug<input id="preview-slug" name="slug" value="team-releases" autocomplete="off" autocapitalize="none" spellcheck="false" required /></label>
+                <label for="preview-name">Display name<input id="preview-name" name="displayName" value="Team Releases" autocomplete="off" required /></label>
+                <label for="preview-visibility">Visibility<select id="preview-visibility" name="visibility"><option value="private">Private</option><option value="public">Public</option></select></label>
+                <label for="preview-policy">Version policy<select id="preview-policy" name="versionPolicy"><option value="release">Releases only</option><option value="snapshot">Snapshots only</option><option value="mixed">Releases and snapshots</option></select></label>
+              </div>
+              <div class="form-footer"><p class="section-note">New repositories are private by default.</p><button type="submit" class="primary-button">Create repository</button></div>
+            </form>
+          </section>
+        </section>
+        <p id="preview-status" class="preview-status" role="status" aria-live="polite"></p>
+      </main>
+    </div>
+    <footer class="product-footer">Maven compatible. Hosted by your organization.</footer>
+
+    <template id="import-template">
+      <h2>Import dependencies</h2>
+      <p class="import-description">Add storefront-api to your project.</p>
+      <label class="tool-picker">Build tool<select name="tool" data-tool-picker><option value="maven">Maven</option><option value="groovy">Gradle Groovy</option><option value="kotlin">Gradle Kotlin</option></select></label>
+      <div class="code-heading"><span data-code-label>pom.xml</span><button class="quiet-button" type="button" data-preview-action="Copy configuration">Copy</button></div>
+      <pre data-code="maven"><code>&lt;repositories&gt;
+  &lt;repository&gt;
+    &lt;id&gt;local-public&lt;/id&gt;
+    &lt;url&gt;https://repo.example.org/maven/local-public&lt;/url&gt;
+  &lt;/repository&gt;
+&lt;/repositories&gt;
+
+&lt;dependencies&gt;
+  &lt;dependency&gt;
+    &lt;groupId&gt;com.example&lt;/groupId&gt;
+    &lt;artifactId&gt;storefront-api&lt;/artifactId&gt;
+    &lt;version&gt;1.3.0&lt;/version&gt;
+  &lt;/dependency&gt;
+&lt;/dependencies&gt;</code></pre>
+      <pre data-code="groovy" hidden><code>repositories {
+  maven {
+    url 'https://repo.example.org/maven/local-public'
+  }
+}
+
+dependencies {
+  implementation 'com.example:storefront-api:1.3.0'
+}</code></pre>
+      <pre data-code="kotlin" hidden><code>repositories {
+  maven {
+    url = uri("https://repo.example.org/maven/local-public")
+  }
+}
+
+dependencies {
+  implementation("com.example:storefront-api:1.3.0")
+}</code></pre>
+      <p class="section-note">No credentials required.</p>
+    </template>
+  </body>
+</html>

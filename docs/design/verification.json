@@ -1,0 +1,113 @@
+{
+  "date": "2026-12-06",
+  "scope": "Local visual discussion drafts, not production UI or full business regression validation",
+  "contract": {
+    "errors": 0,
+    "warnings": 2,
+    "infos": 1
+  },
+  "preview": {
+    "combinationsChecked": 24,
+    "documentOverflow": false,
+    "minimumVisibleTextPixels": 13,
+    "defaultPaletteContrast": [
+      {
+        "direction": "workspace",
+        "theme": "light",
+        "ratios": {
+          "text/surface": 16.24,
+          "muted/surface": 6.41,
+          "text/canvas": 14.99,
+          "muted/surface-muted": 5.87,
+          "accent/surface": 6.49,
+          "on-accent/accent": 6.49,
+          "accent/accent-soft": 5.69,
+          "control-border/surface": 3.64
+        },
+        "failures": []
+      },
+      {
+        "direction": "workspace",
+        "theme": "dark",
+        "ratios": {
+          "text/surface": 13.73,
+          "muted/surface": 7.77,
+          "text/canvas": 14.98,
+          "muted/surface-muted": 6.85,
+          "accent/surface": 8.32,
+          "on-accent/accent": 8.1,
+          "accent/accent-soft": 5.62,
+          "control-border/surface": 4.79
+        },
+        "failures": []
+      },
+      {
+        "direction": "archive",
+        "theme": "light",
+        "ratios": {
+          "text/surface": 16.24,
+          "muted/surface": 6.41,
+          "text/canvas": 16.24,
+          "muted/surface-muted": 5.97,
+          "accent/surface": 7.38,
+          "on-accent/accent": 7.38,
+          "accent/accent-soft": 6.54,
+          "control-border/surface": 3.64
+        },
+        "failures": []
+      },
+      {
+        "direction": "archive",
+        "theme": "dark",
+        "ratios": {
+          "text/surface": 15.16,
+          "muted/surface": 8.57,
+          "text/canvas": 15.16,
+          "muted/surface-muted": 7.21,
+          "accent/surface": 10.94,
+          "on-accent/accent": 9.65,
+          "accent/accent-soft": 7.17,
+          "control-border/surface": 5.28
+        },
+        "failures": []
+      },
+      {
+        "direction": "ledger",
+        "theme": "light",
+        "ratios": {
+          "text/surface": 16.24,
+          "muted/surface": 6.41,
+          "text/canvas": 14.61,
+          "muted/surface-muted": 5.55,
+          "accent/surface": 6.98,
+          "on-accent/accent": 6.98,
+          "accent/accent-soft": 6.27,
+          "control-border/surface": 3.64
+        },
+        "failures": []
+      },
+      {
+        "direction": "ledger",
+        "theme": "dark",
+        "ratios": {
+          "text/surface": 14.52,
+          "muted/surface": 8.21,
+          "text/canvas": 15.95,
+          "muted/surface-muted": 7.04,
+          "accent/surface": 9.96,
+          "on-accent/accent": 9.95,
+          "accent/accent-soft": 7.47,
+          "control-border/surface": 5.06
+        },
+        "failures": []
+      }
+    ],
+    "boardControls": "Direction, theme, scene and viewport selectors checked through Orca; iframe scene navigation also updates parent metadata",
+    "localAssetReferences": "Passed",
+    "clientScriptsSyntax": "Passed Node --check"
+  },
+  "localFixtureSessionAfterCapture": {
+    "status": 401,
+    "signOutVisible": false
+  }
+}

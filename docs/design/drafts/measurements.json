@@ -1,0 +1,674 @@
+[
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=workspace&scene=directory&theme=light",
+    "direction": "workspace",
+    "theme": "light",
+    "scene": "directory",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "documentWidth": 1425,
+    "clientWidth": 1425,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 227.390625,
+    "colors": {
+      "canvas": "#f4f6f8",
+      "surface": "#ffffff",
+      "surface-muted": "#f3f5f8",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#2454ce",
+      "on-accent": "#ffffff",
+      "accent-soft": "#eaf0ff"
+    },
+    "heading": "storefront-api"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=workspace&scene=directory&theme=dark",
+    "direction": "workspace",
+    "theme": "dark",
+    "scene": "directory",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "documentWidth": 1425,
+    "clientWidth": 1425,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 227.390625,
+    "colors": {
+      "canvas": "#15191f",
+      "surface": "#1c2129",
+      "surface-muted": "#242b35",
+      "text": "#e8edf3",
+      "muted": "#a8b5c6",
+      "rule": "#394350",
+      "control-border": "#7f8da0",
+      "accent": "#98baff",
+      "on-accent": "#172338",
+      "accent-soft": "#293d5e"
+    },
+    "heading": "storefront-api"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=workspace&scene=directory&theme=light",
+    "direction": "workspace",
+    "theme": "light",
+    "scene": "directory",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "documentWidth": 390,
+    "clientWidth": 390,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 340.390625,
+    "colors": {
+      "canvas": "#f4f6f8",
+      "surface": "#ffffff",
+      "surface-muted": "#f3f5f8",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#2454ce",
+      "on-accent": "#ffffff",
+      "accent-soft": "#eaf0ff"
+    },
+    "heading": "storefront-api"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=workspace&scene=directory&theme=dark",
+    "direction": "workspace",
+    "theme": "dark",
+    "scene": "directory",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "documentWidth": 390,
+    "clientWidth": 390,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 340.390625,
+    "colors": {
+      "canvas": "#15191f",
+      "surface": "#1c2129",
+      "surface-muted": "#242b35",
+      "text": "#e8edf3",
+      "muted": "#a8b5c6",
+      "rule": "#394350",
+      "control-border": "#7f8da0",
+      "accent": "#98baff",
+      "on-accent": "#172338",
+      "accent-soft": "#293d5e"
+    },
+    "heading": "storefront-api"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=workspace&scene=file&theme=light",
+    "direction": "workspace",
+    "theme": "light",
+    "scene": "file",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "documentWidth": 1425,
+    "clientWidth": 1425,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": null,
+    "colors": {
+      "canvas": "#f4f6f8",
+      "surface": "#ffffff",
+      "surface-muted": "#f3f5f8",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#2454ce",
+      "on-accent": "#ffffff",
+      "accent-soft": "#eaf0ff"
+    },
+    "heading": "storefront-api-1.3.0.jar"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=workspace&scene=file&theme=light",
+    "direction": "workspace",
+    "theme": "light",
+    "scene": "file",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "documentWidth": 390,
+    "clientWidth": 390,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": null,
+    "colors": {
+      "canvas": "#f4f6f8",
+      "surface": "#ffffff",
+      "surface-muted": "#f3f5f8",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#2454ce",
+      "on-accent": "#ffffff",
+      "accent-soft": "#eaf0ff"
+    },
+    "heading": "storefront-api-1.3.0.jar"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=workspace&scene=form&theme=light",
+    "direction": "workspace",
+    "theme": "light",
+    "scene": "form",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "documentWidth": 1440,
+    "clientWidth": 1440,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 230.78125,
+    "colors": {
+      "canvas": "#f4f6f8",
+      "surface": "#ffffff",
+      "surface-muted": "#f3f5f8",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#2454ce",
+      "on-accent": "#ffffff",
+      "accent-soft": "#eaf0ff"
+    },
+    "heading": "Repositories"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=workspace&scene=form&theme=light",
+    "direction": "workspace",
+    "theme": "light",
+    "scene": "form",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "documentWidth": 390,
+    "clientWidth": 390,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 321.578125,
+    "colors": {
+      "canvas": "#f4f6f8",
+      "surface": "#ffffff",
+      "surface-muted": "#f3f5f8",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#2454ce",
+      "on-accent": "#ffffff",
+      "accent-soft": "#eaf0ff"
+    },
+    "heading": "Repositories"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=archive&scene=directory&theme=light",
+    "direction": "archive",
+    "theme": "light",
+    "scene": "directory",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "documentWidth": 1425,
+    "clientWidth": 1425,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 354.28125,
+    "colors": {
+      "canvas": "#ffffff",
+      "surface": "#ffffff",
+      "surface-muted": "#f5f7f8",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#135e6c",
+      "on-accent": "#ffffff",
+      "accent-soft": "#e9f3f5"
+    },
+    "heading": "storefront-api"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=archive&scene=directory&theme=dark",
+    "direction": "archive",
+    "theme": "dark",
+    "scene": "directory",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "documentWidth": 1425,
+    "clientWidth": 1425,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 354.28125,
+    "colors": {
+      "canvas": "#10191b",
+      "surface": "#10191b",
+      "surface-muted": "#1b292c",
+      "text": "#e8edf3",
+      "muted": "#a8b5c6",
+      "rule": "#394350",
+      "control-border": "#7f8da0",
+      "accent": "#9bd4df",
+      "on-accent": "#172338",
+      "accent-soft": "#233c42"
+    },
+    "heading": "storefront-api"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=archive&scene=directory&theme=light",
+    "direction": "archive",
+    "theme": "light",
+    "scene": "directory",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "documentWidth": 390,
+    "clientWidth": 390,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 344.390625,
+    "colors": {
+      "canvas": "#ffffff",
+      "surface": "#ffffff",
+      "surface-muted": "#f5f7f8",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#135e6c",
+      "on-accent": "#ffffff",
+      "accent-soft": "#e9f3f5"
+    },
+    "heading": "storefront-api"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=archive&scene=directory&theme=dark",
+    "direction": "archive",
+    "theme": "dark",
+    "scene": "directory",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "documentWidth": 390,
+    "clientWidth": 390,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 344.390625,
+    "colors": {
+      "canvas": "#10191b",
+      "surface": "#10191b",
+      "surface-muted": "#1b292c",
+      "text": "#e8edf3",
+      "muted": "#a8b5c6",
+      "rule": "#394350",
+      "control-border": "#7f8da0",
+      "accent": "#9bd4df",
+      "on-accent": "#172338",
+      "accent-soft": "#233c42"
+    },
+    "heading": "storefront-api"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=archive&scene=file&theme=light",
+    "direction": "archive",
+    "theme": "light",
+    "scene": "file",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "documentWidth": 1425,
+    "clientWidth": 1425,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": null,
+    "colors": {
+      "canvas": "#ffffff",
+      "surface": "#ffffff",
+      "surface-muted": "#f5f7f8",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#135e6c",
+      "on-accent": "#ffffff",
+      "accent-soft": "#e9f3f5"
+    },
+    "heading": "storefront-api-1.3.0.jar"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=archive&scene=file&theme=light",
+    "direction": "archive",
+    "theme": "light",
+    "scene": "file",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "documentWidth": 390,
+    "clientWidth": 390,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": null,
+    "colors": {
+      "canvas": "#ffffff",
+      "surface": "#ffffff",
+      "surface-muted": "#f5f7f8",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#135e6c",
+      "on-accent": "#ffffff",
+      "accent-soft": "#e9f3f5"
+    },
+    "heading": "storefront-api-1.3.0.jar"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=archive&scene=form&theme=light",
+    "direction": "archive",
+    "theme": "light",
+    "scene": "form",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "documentWidth": 1425,
+    "clientWidth": 1425,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 361.671875,
+    "colors": {
+      "canvas": "#ffffff",
+      "surface": "#ffffff",
+      "surface-muted": "#f5f7f8",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#135e6c",
+      "on-accent": "#ffffff",
+      "accent-soft": "#e9f3f5"
+    },
+    "heading": "Repositories"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=archive&scene=form&theme=light",
+    "direction": "archive",
+    "theme": "light",
+    "scene": "form",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "documentWidth": 390,
+    "clientWidth": 390,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 325.578125,
+    "colors": {
+      "canvas": "#ffffff",
+      "surface": "#ffffff",
+      "surface-muted": "#f5f7f8",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#135e6c",
+      "on-accent": "#ffffff",
+      "accent-soft": "#e9f3f5"
+    },
+    "heading": "Repositories"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=ledger&scene=directory&theme=light",
+    "direction": "ledger",
+    "theme": "light",
+    "scene": "directory",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "documentWidth": 1425,
+    "clientWidth": 1425,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 247.59375,
+    "colors": {
+      "canvas": "#f2f3f4",
+      "surface": "#ffffff",
+      "surface-muted": "#eceff1",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#854b0a",
+      "on-accent": "#ffffff",
+      "accent-soft": "#fff1dc"
+    },
+    "heading": "storefront-api"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=ledger&scene=directory&theme=dark",
+    "direction": "ledger",
+    "theme": "dark",
+    "scene": "directory",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "documentWidth": 1425,
+    "clientWidth": 1425,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 247.59375,
+    "colors": {
+      "canvas": "#101214",
+      "surface": "#191c20",
+      "surface-muted": "#24292f",
+      "text": "#e8edf3",
+      "muted": "#a8b5c6",
+      "rule": "#394350",
+      "control-border": "#7f8da0",
+      "accent": "#f0bd73",
+      "on-accent": "#241a0e",
+      "accent-soft": "#3c3021"
+    },
+    "heading": "storefront-api"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=ledger&scene=directory&theme=light",
+    "direction": "ledger",
+    "theme": "light",
+    "scene": "directory",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "documentWidth": 390,
+    "clientWidth": 390,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 366.390625,
+    "colors": {
+      "canvas": "#f2f3f4",
+      "surface": "#ffffff",
+      "surface-muted": "#eceff1",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#854b0a",
+      "on-accent": "#ffffff",
+      "accent-soft": "#fff1dc"
+    },
+    "heading": "storefront-api"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=ledger&scene=directory&theme=dark",
+    "direction": "ledger",
+    "theme": "dark",
+    "scene": "directory",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "documentWidth": 390,
+    "clientWidth": 390,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 366.390625,
+    "colors": {
+      "canvas": "#101214",
+      "surface": "#191c20",
+      "surface-muted": "#24292f",
+      "text": "#e8edf3",
+      "muted": "#a8b5c6",
+      "rule": "#394350",
+      "control-border": "#7f8da0",
+      "accent": "#f0bd73",
+      "on-accent": "#241a0e",
+      "accent-soft": "#3c3021"
+    },
+    "heading": "storefront-api"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=ledger&scene=file&theme=light",
+    "direction": "ledger",
+    "theme": "light",
+    "scene": "file",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "documentWidth": 1425,
+    "clientWidth": 1425,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": null,
+    "colors": {
+      "canvas": "#f2f3f4",
+      "surface": "#ffffff",
+      "surface-muted": "#eceff1",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#854b0a",
+      "on-accent": "#ffffff",
+      "accent-soft": "#fff1dc"
+    },
+    "heading": "storefront-api-1.3.0.jar"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=ledger&scene=file&theme=light",
+    "direction": "ledger",
+    "theme": "light",
+    "scene": "file",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "documentWidth": 390,
+    "clientWidth": 390,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": null,
+    "colors": {
+      "canvas": "#f2f3f4",
+      "surface": "#ffffff",
+      "surface-muted": "#eceff1",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#854b0a",
+      "on-accent": "#ffffff",
+      "accent-soft": "#fff1dc"
+    },
+    "heading": "storefront-api-1.3.0.jar"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=ledger&scene=form&theme=light",
+    "direction": "ledger",
+    "theme": "light",
+    "scene": "form",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "documentWidth": 1425,
+    "clientWidth": 1425,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 250.984375,
+    "colors": {
+      "canvas": "#f2f3f4",
+      "surface": "#ffffff",
+      "surface-muted": "#eceff1",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#854b0a",
+      "on-accent": "#ffffff",
+      "accent-soft": "#fff1dc"
+    },
+    "heading": "Repositories"
+  },
+  {
+    "url": "http://127.0.0.1:8790/preview.html?direction=ledger&scene=form&theme=light",
+    "direction": "ledger",
+    "theme": "light",
+    "scene": "form",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "documentWidth": 390,
+    "clientWidth": 390,
+    "minFontSize": 13,
+    "h1Count": 1,
+    "tableTop": 347.578125,
+    "colors": {
+      "canvas": "#f2f3f4",
+      "surface": "#ffffff",
+      "surface-muted": "#eceff1",
+      "text": "#17212e",
+      "muted": "#526072",
+      "rule": "#dde3ea",
+      "control-border": "#7c8796",
+      "accent": "#854b0a",
+      "on-accent": "#ffffff",
+      "accent-soft": "#fff1dc"
+    },
+    "heading": "Repositories"
+  }
+]

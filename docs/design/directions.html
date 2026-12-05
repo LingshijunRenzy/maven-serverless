@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Maven 前端视觉方向</title>
+    <link rel="stylesheet" href="directions.css" />
+    <script src="directions.js" defer></script>
+  </head>
+  <body class="board">
+    <main class="board-main">
+      <header class="board-heading">
+        <div>
+          <h1>Maven 服务应该长什么样</h1>
+          <p>同一份仓库内容，三个具体参照；先比较阅读方式，再决定视觉细节。</p>
+        </div>
+        <a href="review.md">查看项目与现状记录 ↗</a>
+      </header>
+
+      <fieldset class="direction-picker">
+        <legend>选择视觉参照</legend>
+        <div class="direction-option">
+          <input id="direction-a" name="direction" type="radio" value="workspace" checked />
+          <label for="direction-a">
+            <strong>A · 代码工作区</strong>
+            <span>把代码编辑器的文件工作区搬进浏览器</span>
+          </label>
+        </div>
+        <div class="direction-option">
+          <input id="direction-b" name="direction" type="radio" value="archive" />
+          <label for="direction-b">
+            <strong>B · 软件档案目录</strong>
+            <span>大学计算机实验室公开的软件档案索引</span>
+          </label>
+        </div>
+        <div class="direction-option">
+          <input id="direction-c" name="direction" type="radio" value="ledger" />
+          <label for="direction-c">
+            <strong>C · 发布记录面板</strong>
+            <span>机房中用于确认发布产物的记录面板</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <div class="preview-controls">
+        <label for="scene">页面
+          <select id="scene" name="scene">
+            <option value="directory">版本目录</option>
+            <option value="file">文件详情</option>
+            <option value="form">仓库管理与表单</option>
+          </select>
+        </label>
+        <label for="theme">主题
+          <select id="theme" name="theme">
+            <option value="light">浅色</option>
+            <option value="dark">深色</option>
+            <option value="system">跟随系统</option>
+          </select>
+        </label>
+        <label for="viewport">预览宽度
+          <select id="viewport" name="viewport">
+            <option value="desktop">桌面</option>
+            <option value="mobile">手机 · 390px</option>
+          </select>
+        </label>
+        <p id="direction-description">品牌栏收紧，仓库上下文留在侧边，文件与导入代码成为工作区的中心。</p>
+      </div>
+
+      <div class="preview-stage" data-viewport="desktop">
+        <iframe
+          id="preview"
+          src="preview.html?direction=workspace&amp;scene=directory&amp;theme=light"
+          title="A 代码工作区，版本目录视觉草稿"
+        ></iframe>
+      </div>
+      <p class="board-note">这是使用本地样例、按管理员视角展示的视觉草稿；按钮不会创建仓库、上传文件或写入管理 API，三种方向都保留可替换的组织品牌。</p>
+      <p class="board-note" id="preview-description" role="status" aria-live="polite"></p>
+      <section class="baseline-link">
+        <h2>对照当前实现</h2>
+        <p>当前合同和目标草稿分开记录；下图是运行中的桌面目录与手机首屏。</p>
+        <div class="baseline-images">
+          <a href="current/directory-desktop.png"><img src="current/directory-desktop.png" alt="当前桌面版本目录，品牌区在文件列表上方" loading="lazy" width="1440" height="900" /></a>
+          <a href="current/directory-mobile.png"><img src="current/directory-mobile.png" alt="当前手机版本目录，文件列表从约417px处开始" loading="lazy" width="390" height="844" /></a>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
