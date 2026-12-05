@@ -1,0 +1,12 @@
+{
+  "fileSelection": "passed",
+  "privateRepositoryAndCredentials": "passed",
+  "buildToolSwitch": "passed",
+  "clipboardSuccessAndFailureWithIsolatedStub": "passed",
+  "unsafeDependencyInferenceSuppressed": "passed",
+  "fileDetails": "passed",
+  "sidebarAndInspectorVisibility": "passed",
+  "createDialogInitialFocusAndEscapeReturn": "passed",
+  "uploadDialogAndPath": "passed",
+  "deleteSafeFocusAndNoMutation": "passed"
+}

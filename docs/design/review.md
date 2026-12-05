@@ -4,6 +4,8 @@
 
 本文件对应提交 `746521f`，采样日期 2026-12-06。当前合同是根目录 [DESIGN.md](../../DESIGN.md)，可切换视觉方向的 [对比页](directions.html) 使用同一批样例内容，便于比较布局而不是比较文案。
 
+用户已选择 A，并进一步提出 macOS 访达的简洁、紧凑与信息密度参照；后续探索见 [访达式工作区](finder.html) 和 [本轮设计推导](finder-study.md)，下文保留首轮记录。
+
 ## 项目是什么
 
 这是供组织或个人生成自己的仓库、配置并部署的 GitHub template。Cloudflare Workers 运行 HTTP 服务，R2 保存制品字节，D1 保存目录、文件指针、仓库、令牌、权限及审计信息。Maven / Gradle 客户端通过 `/maven/:slug/...` 读写，浏览器通过独立的 HTML 与管理 API 使用相同服务。

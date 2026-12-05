@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-06",
+  "scope": "Local visual exploration; no production UI or repository API changes",
+  "contract": {
+    "lint": {
+      "errors": 0,
+      "warnings": 2,
+      "infos": 1
+    },
+    "regression": false,
+    "warnings": "The same two unsupported borderColor component-property warnings as the baseline; no contrast warning"
+  },
+  "initialLayoutSweep": {
+    "passedCombinations": 57,
+    "variants": [
+      "finder",
+      "material",
+      "compact"
+    ],
+    "scenes": [
+      "directory",
+      "file",
+      "repositories"
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "viewports": [
+      "1440x900",
+      "1024x900",
+      "390x844"
+    ],
+    "additionalChecks": "A1 at 320x844 in all three scenes"
+  },
+  "finalRepresentativeChecks": {
+    "recordedCombinations": 14,
+    "minimumVisibleFontSize": 13,
+    "horizontalDocumentOverflow": false,
+    "desktopListRows": {
+      "finder": 30,
+      "material": 34,
+      "compact": 28
+    },
+    "inspectorWidth": 384,
+    "desktopListStartsAt": {
+      "finder": 131,
+      "material": 132,
+      "compact": 124.2
+    },
+    "longCodeRegion": {
+      "documentWidth": 390,
+      "clientWidth": 390,
+      "codeWidth": 358,
+      "codeScrollWidth": 478,
+      "codeTabIndex": 0
+    }
+  },
+  "defaultPaletteChecks": [
+    {
+      "variant": "finder",
+      "theme": "light",
+      "ratios": {
+        "text/surface": 14.88,
+        "muted/surface": 6.25,
+        "muted/toolbar": 5.73,
+        "muted/sidebar": 5.49,
+        "accent/sidebar": 4.54,
+        "accent/surface": 5.17,
+        "accent/accent-soft": 4.64,
+        "on-accent/accent": 5.17,
+        "on-selection/selection": 5.17,
+        "text/sidebar-selection": 11.11,
+        "control-border/surface": 3.47
+      },
+      "failures": []
+    },
+    {
+      "variant": "finder",
+      "theme": "dark",
+      "ratios": {
+        "text/surface": 14.54,
+        "muted/surface": 7.73,
+        "muted/toolbar": 6.71,
+        "muted/sidebar": 6.89,
+        "accent/sidebar": 6.47,
+        "accent/surface": 7.25,
+        "accent/accent-soft": 5.01,
+        "on-accent/accent": 7.59,
+        "on-selection/selection": 5.26,
+        "text/sidebar-selection": 9.06,
+        "control-border/surface": 4.69
+      },
+      "failures": []
+    },
+    {
+      "variant": "material",
+      "theme": "light",
+      "ratios": {
+        "text/surface": 14.88,
+        "muted/surface": 6.25,
+        "muted/toolbar": 5.73,
+        "muted/sidebar": 5.49,
+        "accent/sidebar": 4.54,
+        "accent/surface": 5.17,
+        "accent/accent-soft": 4.64,
+        "on-accent/accent": 5.17,
+        "on-selection/selection": 5.17,
+        "text/sidebar-selection": 11.11,
+        "control-border/surface": 3.47
+      },
+      "failures": []
+    },
+    {
+      "variant": "material",
+      "theme": "dark",
+      "ratios": {
+        "text/surface": 14.54,
+        "muted/surface": 7.73,
+        "muted/toolbar": 6.71,
+        "muted/sidebar": 6.89,
+        "accent/sidebar": 6.47,
+        "accent/surface": 7.25,
+        "accent/accent-soft": 5.01,
+        "on-accent/accent": 7.59,
+        "on-selection/selection": 5.26,
+        "text/sidebar-selection": 9.06,
+        "control-border/surface": 4.69
+      },
+      "failures": []
+    },
+    {
+      "variant": "compact",
+      "theme": "light",
+      "ratios": {
+        "text/surface": 14.88,
+        "muted/surface": 6.25,
+        "muted/toolbar": 5.73,
+        "muted/sidebar": 5.49,
+        "accent/sidebar": 4.54,
+        "accent/surface": 5.17,
+        "accent/accent-soft": 4.64,
+        "on-accent/accent": 5.17,
+        "on-selection/selection": 5.17,
+        "text/sidebar-selection": 11.11,
+        "control-border/surface": 3.47
+      },
+      "failures": []
+    },
+    {
+      "variant": "compact",
+      "theme": "dark",
+      "ratios": {
+        "text/surface": 14.54,
+        "muted/surface": 7.73,
+        "muted/toolbar": 6.71,
+        "muted/sidebar": 6.89,
+        "accent/sidebar": 6.47,
+        "accent/surface": 7.25,
+        "accent/accent-soft": 5.01,
+        "on-accent/accent": 7.59,
+        "on-selection/selection": 5.26,
+        "text/sidebar-selection": 9.06,
+        "control-border/surface": 4.69
+      },
+      "failures": []
+    }
+  ],
+  "interactions": {
+    "fileSelection": "passed",
+    "privateRepositoryAndCredentials": "passed",
+    "buildToolSwitch": "passed",
+    "clipboardSuccessAndFailureWithIsolatedStub": "passed",
+    "unsafeDependencyInferenceSuppressed": "passed",
+    "fileDetails": "passed",
+    "sidebarAndInspectorVisibility": "passed",
+    "createDialogInitialFocusAndEscapeReturn": "passed",
+    "uploadDialogAndPath": "passed",
+    "deleteSafeFocusAndNoMutation": "passed"
+  },
+  "comparisonControls": {
+    "controls": {
+      "variant": "compact",
+      "scene": "repositories",
+      "theme": "dark",
+      "width": 390,
+      "documentWidth": 1425,
+      "clientWidth": 1425
+    },
+    "consoleErrors": []
+  },
+  "staticChecks": {
+    "clientScriptSyntax": "Passed node --check",
+    "localAssets": "Passed",
+    "applicationFilesChanged": false
+  },
+  "limitations": [
+    "Orca browser validation; no full Safari or Firefox matrix",
+    "Default colors only; arbitrary operator brand colors not validated",
+    "Clipboard paths checked using an isolated stub to preserve the system clipboard",
+    "Sample files represent the visual draft rather than an exact current local directory capture"
+  ]
+}

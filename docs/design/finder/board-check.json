@@ -1,0 +1,11 @@
+{
+  "controls": {
+    "variant": "compact",
+    "scene": "repositories",
+    "theme": "dark",
+    "width": 390,
+    "documentWidth": 1425,
+    "clientWidth": 1425
+  },
+  "consoleErrors": []
+}

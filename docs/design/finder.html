@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>A · 访达式 Maven 工作区</title>
+    <link rel="stylesheet" href="finder-tokens.css" />
+    <link rel="stylesheet" href="finder.css" />
+    <script src="finder-board.js" defer></script>
+  </head>
+  <body class="study-board">
+    <main class="study-main">
+      <header class="study-header">
+        <div>
+          <h1>A，继续向访达靠近</h1>
+          <p>浅灰工具栏、紧凑列表、清楚的选择状态，让路径和文件成为界面的中心。</p>
+        </div>
+        <a href="finder-study.md">设计推导与目标合同 ↗</a>
+      </header>
+      <div class="study-controls">
+        <fieldset class="study-variants">
+          <legend>同一工作区的三个细化方向</legend>
+          <label><input type="radio" name="variant" value="finder" checked /><span>A1 · 访达列表</span></label>
+          <label><input type="radio" name="variant" value="material" /><span>A2 · 柔和材质</span></label>
+          <label><input type="radio" name="variant" value="compact" /><span>A3 · 专业紧凑</span></label>
+        </fieldset>
+        <label class="study-select" for="scene">页面
+          <select id="scene" name="scene"><option value="directory">文件列表</option><option value="file">文件详情</option><option value="repositories">仓库设置</option></select>
+        </label>
+        <label class="study-select" for="theme">主题
+          <select id="theme" name="theme"><option value="light">浅色</option><option value="dark">深色</option><option value="system">跟随系统</option></select>
+        </label>
+        <label class="study-select" for="viewport">宽度
+          <select id="viewport" name="viewport"><option value="desktop">桌面</option><option value="tablet">1024px</option><option value="mobile">390px</option></select>
+        </label>
+      </div>
+      <p id="variant-description" class="variant-description">30px 列表行、200px 侧栏、清晰的蓝色选择；主区和检查器共享一个窗口。</p>
+      <div class="finder-stage" data-viewport="desktop">
+        <iframe id="finder-preview" src="finder-preview.html?variant=finder&amp;scene=directory&amp;theme=light" title="A1 访达列表，文件列表视觉草稿"></iframe>
+      </div>
+      <div class="study-footnote">
+        <p>可选择文件、切换检查器、隐藏侧栏、复制配置或打开创建表单；样例仅用于视觉探索，管理操作不会请求 Maven 服务。</p>
+        <a href="directions.html?direction=workspace">对照上一轮 A ↗</a>
+      </div>
+      <p id="study-status" class="sr-only" role="status" aria-live="polite"></p>
+    </main>
+  </body>
+</html>

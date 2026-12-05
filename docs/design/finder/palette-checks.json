@@ -1,0 +1,110 @@
+[
+  {
+    "variant": "finder",
+    "theme": "light",
+    "ratios": {
+      "text/surface": 14.88,
+      "muted/surface": 6.25,
+      "muted/toolbar": 5.73,
+      "muted/sidebar": 5.49,
+      "accent/sidebar": 4.54,
+      "accent/surface": 5.17,
+      "accent/accent-soft": 4.64,
+      "on-accent/accent": 5.17,
+      "on-selection/selection": 5.17,
+      "text/sidebar-selection": 11.11,
+      "control-border/surface": 3.47
+    },
+    "failures": []
+  },
+  {
+    "variant": "finder",
+    "theme": "dark",
+    "ratios": {
+      "text/surface": 14.54,
+      "muted/surface": 7.73,
+      "muted/toolbar": 6.71,
+      "muted/sidebar": 6.89,
+      "accent/sidebar": 6.47,
+      "accent/surface": 7.25,
+      "accent/accent-soft": 5.01,
+      "on-accent/accent": 7.59,
+      "on-selection/selection": 5.26,
+      "text/sidebar-selection": 9.06,
+      "control-border/surface": 4.69
+    },
+    "failures": []
+  },
+  {
+    "variant": "material",
+    "theme": "light",
+    "ratios": {
+      "text/surface": 14.88,
+      "muted/surface": 6.25,
+      "muted/toolbar": 5.73,
+      "muted/sidebar": 5.49,
+      "accent/sidebar": 4.54,
+      "accent/surface": 5.17,
+      "accent/accent-soft": 4.64,
+      "on-accent/accent": 5.17,
+      "on-selection/selection": 5.17,
+      "text/sidebar-selection": 11.11,
+      "control-border/surface": 3.47
+    },
+    "failures": []
+  },
+  {
+    "variant": "material",
+    "theme": "dark",
+    "ratios": {
+      "text/surface": 14.54,
+      "muted/surface": 7.73,
+      "muted/toolbar": 6.71,
+      "muted/sidebar": 6.89,
+      "accent/sidebar": 6.47,
+      "accent/surface": 7.25,
+      "accent/accent-soft": 5.01,
+      "on-accent/accent": 7.59,
+      "on-selection/selection": 5.26,
+      "text/sidebar-selection": 9.06,
+      "control-border/surface": 4.69
+    },
+    "failures": []
+  },
+  {
+    "variant": "compact",
+    "theme": "light",
+    "ratios": {
+      "text/surface": 14.88,
+      "muted/surface": 6.25,
+      "muted/toolbar": 5.73,
+      "muted/sidebar": 5.49,
+      "accent/sidebar": 4.54,
+      "accent/surface": 5.17,
+      "accent/accent-soft": 4.64,
+      "on-accent/accent": 5.17,
+      "on-selection/selection": 5.17,
+      "text/sidebar-selection": 11.11,
+      "control-border/surface": 3.47
+    },
+    "failures": []
+  },
+  {
+    "variant": "compact",
+    "theme": "dark",
+    "ratios": {
+      "text/surface": 14.54,
+      "muted/surface": 7.73,
+      "muted/toolbar": 6.71,
+      "muted/sidebar": 6.89,
+      "accent/sidebar": 6.47,
+      "accent/surface": 7.25,
+      "accent/accent-soft": 5.01,
+      "on-accent/accent": 7.59,
+      "on-selection/selection": 5.26,
+      "text/sidebar-selection": 9.06,
+      "control-border/surface": 4.69
+    },
+    "failures": []
+  }
+]

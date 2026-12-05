@@ -1,0 +1,158 @@
+{
+  "tokens": {
+    "colors": {
+      "added": [
+        "toolbar",
+        "sidebar",
+        "stripe",
+        "divider",
+        "sidebar-selection",
+        "dark-toolbar",
+        "dark-sidebar",
+        "dark-stripe",
+        "dark-divider",
+        "dark-sidebar-selection",
+        "dark-selection",
+        "dark-selection-text"
+      ],
+      "removed": [],
+      "modified": [
+        "page",
+        "surface",
+        "surface-muted",
+        "text",
+        "text-muted",
+        "border",
+        "accent-soft",
+        "info",
+        "error",
+        "dark-page",
+        "dark-surface",
+        "dark-surface-muted",
+        "dark-text",
+        "dark-text-muted",
+        "dark-border",
+        "dark-accent",
+        "dark-accent-hover",
+        "dark-accent-soft",
+        "dark-accent-contrast",
+        "dark-info",
+        "dark-error",
+        "dark-error-soft"
+      ]
+    },
+    "typography": {
+      "added": [],
+      "removed": [],
+      "modified": [
+        "page-title",
+        "page-title-mobile",
+        "heading",
+        "subheading",
+        "body",
+        "navigation",
+        "lede",
+        "description",
+        "note",
+        "small",
+        "eyebrow",
+        "badge",
+        "code",
+        "digest",
+        "site-mark",
+        "site-mark-mobile"
+      ]
+    },
+    "rounded": {
+      "added": [],
+      "removed": [],
+      "modified": [
+        "input",
+        "button",
+        "panel",
+        "workspace",
+        "queue-item"
+      ]
+    },
+    "spacing": {
+      "added": [
+        "sidebar",
+        "inspector",
+        "sidebar-material",
+        "sidebar-compact",
+        "inspector-compact",
+        "row-padding",
+        "row-padding-material",
+        "row-padding-compact",
+        "toolbar-padding",
+        "toolbar-padding-material",
+        "toolbar-padding-compact"
+      ],
+      "removed": [],
+      "modified": [
+        "main-max",
+        "mobile-breakpoint",
+        "control",
+        "compact-control",
+        "manage-table-min"
+      ]
+    },
+    "components": {
+      "added": [
+        "window-toolbar",
+        "sidebar",
+        "selected-sidebar-item",
+        "alternating-table-row",
+        "decorative-divider",
+        "dark-window-toolbar",
+        "dark-sidebar",
+        "dark-selected-sidebar-item",
+        "dark-alternating-table-row",
+        "dark-decorative-divider",
+        "dark-selected-table-row"
+      ],
+      "removed": [],
+      "modified": [
+        "page",
+        "panel",
+        "secondary-text",
+        "table-heading",
+        "repository-row",
+        "visibility-badge",
+        "site-icon",
+        "input",
+        "input-border",
+        "primary-button",
+        "info-button",
+        "error-button",
+        "code-block",
+        "dark-page",
+        "dark-panel",
+        "dark-secondary-text",
+        "dark-table-heading",
+        "dark-input-border",
+        "dark-primary-button",
+        "dark-primary-button-hover",
+        "dark-info-button",
+        "dark-error-button"
+      ]
+    }
+  },
+  "findings": {
+    "before": {
+      "errors": 0,
+      "warnings": 2,
+      "infos": 1
+    },
+    "after": {
+      "errors": 0,
+      "warnings": 2,
+      "infos": 1
+    },
+    "delta": {
+      "errors": 0,
+      "warnings": 0
+    }
+  },
+  "regression": false
+}
