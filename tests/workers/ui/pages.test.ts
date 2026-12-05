@@ -164,7 +164,6 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(directoryHtml).toContain("No credentials are required");
     expect(directoryHtml).toContain('<th scope="col">Last Changed</th>');
     expect(directoryHtml).toContain("data-local-time=");
-    expect(directoryHtml).toMatch(/>\s*\.\s*<\/a>/u);
     expect(directoryHtml).toMatch(/>\s*\.\.\s*<\/a>/u);
     expect(directoryHtml).not.toContain("Up one level");
     expect(directoryHtml).toContain('<nav aria-label="Breadcrumb" class="breadcrumbs">');
@@ -225,6 +224,27 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
       expect(response.headers.get("Cache-Control")).toBe("no-store");
       expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0);
     }
+
+    expect(
+      (
+        await uploadBytes(
+          app,
+          fixture,
+          "com/acme/demo/maven-metadata.xml",
+          new TextEncoder().encode(
+            "<metadata><groupId>com.acme</groupId><artifactId>demo</artifactId><versioning><release>1.0-SNAPSHOT</release></versioning></metadata>",
+          ),
+        )
+      ).status,
+    ).toBe(201);
+    const metadataPage = await requestUrl(
+      app,
+      `https://maven.test/browse/${fixture.slug}/com/acme/demo/maven-metadata.xml`,
+    );
+    expect(metadataPage.status).toBe(200);
+    const metadataHtml = await metadataPage.text();
+    expect(metadataHtml).toContain("implementation(&quot;com.acme:demo:1.0-SNAPSHOT&quot;)");
+    expect(metadataHtml).not.toContain("implementation(&quot;com.example:demo:1.0.0&quot;)");
 
     const xmlSensitivePath = "com/acme&labs/demo/1.0.0/demo-1.0.0.jar";
     expect((await uploadBytes(app, fixture, xmlSensitivePath, new Uint8Array([9]))).status).toBe(

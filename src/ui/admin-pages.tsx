@@ -43,7 +43,6 @@ export function AdminRepositoriesPage({
   return (
     <Page title="Repository administration" site={site} currentSection="admin-repositories">
       <section class="page-intro">
-        <p class="eyebrow">Administration</p>
         <h1>Repositories</h1>
         <p class="lede">Create repositories and edit their settings with revision checks.</p>
       </section>
@@ -294,7 +293,6 @@ export function AdminTokensPage({ tokens, repositories, site }: AdminTokensPageP
   return (
     <Page title="Token administration" site={site} currentSection="tokens">
       <section class="page-intro">
-        <p class="eyebrow">Administration</p>
         <h1>Access tokens</h1>
         <p class="lede">Issue scoped tokens and revoke access that is no longer needed.</p>
       </section>
@@ -528,7 +526,6 @@ export function AdminAuditPage({ events, nextCursor, site }: AdminAuditPageProps
   return (
     <Page title="Audit events" site={site} currentSection="audit">
       <section class="page-intro">
-        <p class="eyebrow">Administration</p>
         <h1>Audit events</h1>
         <p class="lede">Review sanitized write, management, and recovery events.</p>
       </section>

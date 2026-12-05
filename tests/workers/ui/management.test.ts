@@ -89,6 +89,7 @@ describe("CP10 management SSR and browser identity boundaries", { concurrent: fa
     expect(repositoryHtml).toContain('class="card-heading"');
     expect(repositoryHtml).toContain('class="form-check-row"');
     expect(repositoryHtml).toContain('class="manage-row-identity"');
+    expect(repositoryHtml).not.toContain('<p class="eyebrow">Administration</p>');
 
     const tokens = await requestUrl(app, "https://maven.test/admin/tokens", { headers });
     expect(tokens.status).toBe(200);
@@ -100,10 +101,13 @@ describe("CP10 management SSR and browser identity boundaries", { concurrent: fa
     expect(tokenHtml).toMatch(
       /<div class="manage-row-name"><strong>[^<]+<\/strong><span class="badge">active<\/span>/u,
     );
+    expect(tokenHtml).not.toContain('<p class="eyebrow">Administration</p>');
 
     const audit = await requestUrl(app, "https://maven.test/admin/audit", { headers });
     expect(audit.status).toBe(200);
-    expect(await audit.text()).toContain("data-audit-event");
+    const auditHtml = await audit.text();
+    expect(auditHtml).toContain("data-audit-event");
+    expect(auditHtml).not.toContain('<p class="eyebrow">Administration</p>');
 
     const upload = await requestUrl(app, "https://maven.test/upload", { headers });
     expect(upload.status).toBe(200);

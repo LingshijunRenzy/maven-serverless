@@ -1007,6 +1007,10 @@ test("repository navigation updates only the workspace and keeps the page shell"
   expect(design?.repositoryRadius).toBe("16px");
   await expect(page.locator("section.tab-shell > nav.workspace-navigation")).toBeVisible();
   await expect(page.locator(".quickstart-panel")).toHaveCount(0);
+  const workspaceBeforeSelection = await page.locator(".home-workspace").evaluate((element) => ({
+    columns: getComputedStyle(element).gridTemplateColumns,
+    browserWidth: element.querySelector(".repository-browser")?.getBoundingClientRect().width,
+  }));
 
   const selectedRepository = page.locator(".repository-link").first();
   const selectedRepositoryHref = await selectedRepository.getAttribute("href");
@@ -1017,6 +1021,16 @@ test("repository navigation updates only the workspace and keeps the page shell"
   await expect(page.locator(".repository-list")).toHaveCount(0);
   await expect(page.locator("section.repository-directory")).toBeVisible();
   await expect(page.locator(".quickstart-panel")).toBeVisible();
+  const workspaceAfterSelection = await page.locator(".home-workspace").evaluate((element) => ({
+    columns: getComputedStyle(element).gridTemplateColumns,
+    browserWidth: element.querySelector(".repository-browser")?.getBoundingClientRect().width,
+  }));
+  expect(workspaceAfterSelection.columns).toBe(workspaceBeforeSelection.columns);
+  expect(
+    Math.abs(
+      (workspaceAfterSelection.browserWidth ?? 0) - (workspaceBeforeSelection.browserWidth ?? 1),
+    ),
+  ).toBeLessThanOrEqual(1);
   await expect(page.getByRole("tab", { name: "Maven" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "Gradle Groovy" }).click();
   await expect(page.getByRole("tab", { name: "Gradle Groovy" })).toHaveAttribute(
@@ -1030,9 +1044,8 @@ test("repository navigation updates only the workspace and keeps the page shell"
   await expect(page.locator('nav[aria-label="Breadcrumb"] a').first()).toHaveText("Repositories");
   await expect(page.locator("[data-workspace-content] #contents-heading")).toBeVisible();
   await expect(page.getByRole("link", { name: "Up one level" })).toHaveCount(0);
-  await expect(page.locator(".directory-navigation-row")).toHaveCount(2);
-  await expect(page.locator(".directory-navigation-row").first()).toContainText(".");
-  await expect(page.locator(".directory-navigation-row").nth(1)).toContainText("..");
+  await expect(page.locator(".directory-navigation-row")).toHaveCount(1);
+  await expect(page.locator(".directory-navigation-row")).toContainText("..");
   await expect(page.getByRole("columnheader", { name: "Last Changed" })).toBeVisible();
   expect(await page.evaluate(() => Reflect.get(window, "__contentNavigationMarker"))).toBe("kept");
   await expect(page.locator('[data-retained-shell="identity"]')).toHaveCount(1);

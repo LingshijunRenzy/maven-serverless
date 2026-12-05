@@ -1,11 +1,13 @@
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { D1Audit } from "../adapters/d1/audit";
 import { D1Browse, HmacAuditCursorCodec } from "../adapters/d1/browse";
+import { D1Catalog } from "../adapters/d1/catalog";
 import { D1Delete } from "../adapters/d1/delete";
 import { D1CursorSigningKeyStore } from "../adapters/d1/directories";
 import { isCatalogError } from "../adapters/d1/errors";
 import { D1Repositories } from "../adapters/d1/repositories";
 import { D1TokenManagementStore } from "../adapters/d1/token-management";
+import { R2ArtifactStore } from "../adapters/r2/store";
 import { AuditService } from "../application/audit";
 import { BrowseService } from "../application/browse";
 import {
@@ -17,6 +19,12 @@ import {
 import { TokenManagementService } from "../application/token-management";
 import type { ApplicationBindings, Principal } from "../application/tokens";
 import { DomainError } from "../domain/errors";
+import { MAVEN_METADATA_BASENAME } from "../domain/maven-path";
+import {
+  MAVEN_METADATA_MAX_BYTES,
+  type MetadataXmlObject,
+  parseMavenMetadata,
+} from "../domain/metadata";
 import { parentCanonicalPath, parseEncodedLogicalPath, rootCanonicalPath } from "../domain/path";
 import type { CanonicalPath } from "../domain/types";
 import { parseRuntimeConfig } from "../env";
@@ -28,7 +36,14 @@ import {
 } from "../http/middleware/api-auth";
 import { AdminAuditPage, AdminRepositoriesPage, AdminTokensPage, UploadPage } from "./admin-pages";
 import { secureHtmlHeaders } from "./layout";
-import { ErrorPage, FilePage, HomePage, LoginPage, SetupPage } from "./pages";
+import {
+  ErrorPage,
+  FilePage,
+  HomePage,
+  type ImportCoordinate,
+  LoginPage,
+  SetupPage,
+} from "./pages";
 
 type UiEnvironment = {
   readonly Bindings: ApplicationBindings;
@@ -143,6 +158,66 @@ async function canDeleteExactFile(
     return true;
   } catch {
     return false;
+  }
+}
+
+function metadataText(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function metadataObject(value: unknown): MetadataXmlObject | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as MetadataXmlObject)
+    : null;
+}
+
+async function metadataImportCoordinate(
+  bindings: ApplicationBindings,
+  repository: RepositoryRecord,
+  file: { readonly name: string; readonly path: CanonicalPath; readonly size: number },
+): Promise<ImportCoordinate | undefined> {
+  if (file.name !== MAVEN_METADATA_BASENAME || file.size > MAVEN_METADATA_MAX_BYTES) {
+    return undefined;
+  }
+  try {
+    const published = await new D1Catalog(bindings.DB).findFile(repository.id, file.path);
+    if (published === null) {
+      return undefined;
+    }
+    const stored = await new R2ArtifactStore(bindings.R2_ARTIFACTS).read(published.objectKey);
+    if (stored === null) {
+      return undefined;
+    }
+    const document = parseMavenMetadata(await new Response(stored.body).arrayBuffer());
+    const root = metadataObject(document.view.metadata);
+    if (root === null) {
+      return undefined;
+    }
+    const groupId = metadataText(root.groupId);
+    const artifactId = metadataText(root.artifactId);
+    if (groupId === null || artifactId === null) {
+      return undefined;
+    }
+    const versioning = metadataObject(root.versioning);
+    const directVersion = metadataText(root.version);
+    const release = metadataText(versioning?.release);
+    const latest = metadataText(versioning?.latest);
+    const version = directVersion ?? release ?? latest;
+    if (version === null) {
+      return undefined;
+    }
+
+    const expectedPath = `${groupId.replaceAll(".", "/")}/${artifactId}`;
+    const parent = parentCanonicalPath(file.path);
+    if (parent !== expectedPath && parent !== `${expectedPath}/${version}`) {
+      return undefined;
+    }
+    if (parent === `${expectedPath}/${version}` && directVersion === null) {
+      return undefined;
+    }
+    return { groupId, artifactId, version };
+  } catch {
+    return undefined;
   }
 }
 
@@ -308,6 +383,7 @@ async function renderBrowse(context: UiContext) {
           repository.id,
           file.path,
         );
+        const dependency = await metadataImportCoordinate(context.env, repository, file);
         return html(
           context,
           <FilePage
@@ -316,6 +392,7 @@ async function renderBrowse(context: UiContext) {
             appOrigin={config.appOrigin}
             canDelete={canDelete}
             site={config.site}
+            {...(dependency === undefined ? {} : { dependency })}
           />,
         );
       }

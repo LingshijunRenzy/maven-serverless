@@ -239,7 +239,7 @@ body {
 }
 
 .tab-content {
-  padding: 0;
+  padding-block-start: var(--space-3);
 }
 
 :where(.tab-content) > * + * {
@@ -315,10 +315,6 @@ main > * + * {
   grid-template-columns: minmax(0, 1.45fr) minmax(18rem, 0.8fr);
   align-items: start;
   gap: clamp(1.5rem, 4vw, 3rem);
-}
-
-.home-workspace.repository-list-only {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .repository-browser {

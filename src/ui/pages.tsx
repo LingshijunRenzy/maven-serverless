@@ -48,11 +48,7 @@ export function HomePage({
       <section class="tab-shell repository-tab-shell">
         <WorkspaceNavigation />
         <div class="tab-content" data-workspace-content tabindex={-1}>
-          <div
-            class={
-              selectedDirectory === null ? "home-workspace repository-list-only" : "home-workspace"
-            }
-          >
+          <div class="home-workspace">
             <section aria-labelledby="repository-heading" class="repository-browser">
               <h2 id="repository-heading" class="visually-hidden">
                 Repositories
@@ -232,7 +228,6 @@ function ImportCard({
 function RepositoryDirectory({ selection }: { readonly selection: RepositoryDirectorySelection }) {
   const { repository, prefix, entries, uploadRepositories } = selection;
   const parent = parentCanonicalPath(prefix);
-  const currentHref = currentBrowsePath(repository.slug, prefix);
   const parentHref = prefix === "" ? "/" : currentBrowsePath(repository.slug, parent);
   const nextHref =
     entries.nextCursor === null
@@ -260,16 +255,6 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
             </tr>
           </thead>
           <tbody>
-            <tr class="directory-navigation-row">
-              <td>
-                <a class="entry-link" href={currentHref} data-content-navigation>
-                  <LucideIcon icon={Folder} className="entry-icon" />.
-                </a>
-              </td>
-              <td class="muted">Directory</td>
-              <td class="muted">—</td>
-              <td class="numeric">—</td>
-            </tr>
             <tr class="directory-navigation-row">
               <td>
                 <a class="entry-link" href={parentHref} data-content-navigation>
@@ -441,6 +426,7 @@ export interface FilePageOptions {
   readonly appOrigin: string;
   readonly canDelete: boolean;
   readonly site: SiteSettings;
+  readonly dependency?: ImportCoordinate;
 }
 
 function repositoryId(repository: RepositoryRecord): string {
@@ -615,7 +601,7 @@ function gradleKotlinImportSnippet(
   ].join("\n");
 }
 
-interface ImportCoordinate {
+export interface ImportCoordinate {
   readonly groupId: string;
   readonly artifactId: string;
   readonly version: string;
@@ -704,10 +690,17 @@ function CopyBlock({
   );
 }
 
-export function FilePage({ repository, file, appOrigin, canDelete, site }: FilePageOptions) {
+export function FilePage({
+  repository,
+  file,
+  appOrigin,
+  canDelete,
+  site,
+  dependency: dependencyOverride,
+}: FilePageOptions) {
   const parent = parentCanonicalPath(file.path);
   const downloadUrl = `/maven/${repository.slug}/${canonicalPathToUrlPath(file.path)}`;
-  const dependency = fileImportCoordinate(file);
+  const dependency = dependencyOverride ?? fileImportCoordinate(file);
   return (
     <Page title={`${file.name} · ${repository.displayName}`} site={site} showNavigation={false}>
       <SiteIdentity site={site} />
