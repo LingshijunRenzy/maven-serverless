@@ -88,7 +88,7 @@ Use curl `--include` on repository GET if you need its response headers, or copy
 | Method | Path / behavior | Access |
 |---|---|---|
 | `GET`, `HEAD` | `/maven/:slug/<logical-path>`; artifact bytes or virtual checksum; `200`, conditional `304`, single-range `206` | read, or anonymous public read |
-| `PUT` | Same stored-file path; `201` created, `200` replaced/identical | deploy |
+| `PUT` | Same stored-file path; `201` created, `204` idempotent identical artifact or replaced metadata, `409` conflicting immutable artifact | deploy |
 | `PUT` | Checksum suffix `.md5`, `.sha1`, `.sha256`, `.sha512`; verify current parent; `204` | deploy on parent path |
 | `DELETE` | Exact stored-file path; `204`; missing file is also `204` without If-Match | delete; If-Match optional |
 | `GET` | `/healthz`; `{ "status": "ok" }` | No authentication; configuration/transport checks still apply |

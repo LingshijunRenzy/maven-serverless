@@ -88,7 +88,7 @@ api "$APP_URL/api/v1/tokens/$TOKEN_ID_TO_REVOKE/revoke" --request POST
 | 方法 | 路径 / 行为 | 权限 |
 |---|---|---|
 | `GET`、`HEAD` | `/maven/:slug/<logical-path>`；制品字节或虚拟校验和；`200`、条件 `304`、单区间 `206` | read，或公开仓库匿名读取 |
-| `PUT` | 同一存储文件路径；新建 `201`、替换或相同内容 `200` | deploy |
+| `PUT` | 同一存储文件路径；新建 `201`、相同制品幂等成功或元数据替换 `204`、不可变制品内容冲突 `409` | deploy |
 | `PUT` | `.md5`、`.sha1`、`.sha256`、`.sha512` 后缀；校验当前父文件；`204` | 父路径 deploy |
 | `DELETE` | 精确存储文件路径；`204`；无 If-Match 时不存在也返回 `204` | delete；If-Match 可选 |
 | `GET` | `/healthz`；`{ "status": "ok" }` | 无需认证，但仍执行配置与传输校验 |
