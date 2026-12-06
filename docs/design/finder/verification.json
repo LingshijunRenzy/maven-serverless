@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "date": "2026-12-06",
-  "scope": "Local visual exploration; no production UI or repository API changes",
+  "scope": "Complete A2 frontend implementation across public browse, file detail, upload, authentication, and administration surfaces; repository APIs and permission rules unchanged",
   "contract": {
     "lint": {
       "errors": 0,
@@ -179,6 +179,60 @@
     "uploadDialogAndPath": "passed",
     "deleteSafeFocusAndNoMutation": "passed"
   },
+  "customBrandColorValidation": {
+    "inputFormat": "Strict six-digit hexadecimal; uppercase is normalized to lowercase",
+    "unitPaletteSamples": {
+      "rgbGridPoints": 216,
+      "representativeColors": [
+        "#2563eb",
+        "#ff0000",
+        "#00ff00",
+        "#0000ff",
+        "#ffff00",
+        "#000000",
+        "#ffffff",
+        "#808080",
+        "#aabbcc"
+      ],
+      "schemes": ["light", "dark"],
+      "contrastFloors": {
+        "bodyText": "7:1",
+        "secondaryTextAndActions": "4.5:1",
+        "controlBordersAndFocus": "3:1"
+      },
+      "result": "passed"
+    },
+    "renderedBrowserSamples": {
+      "brandColors": ["#2563eb", "#ff0000", "#00ff00", "#000000", "#ffffff", "#aabbcc"],
+      "schemes": ["light", "dark", "system-light", "system-dark"],
+      "assertions": [
+        "theme CSS variables match the generated palette",
+        "page and primary-action computed colors match their accessible roles",
+        "system preference changes select the matching palette",
+        "primary-action foreground/background contrast remains at least 4.5:1"
+      ],
+      "projects": ["chromium", "webkit"],
+      "result": "passed"
+    }
+  },
+  "browserCompatibilityMatrix": {
+    "playwrightVersion": "1.65.1",
+    "runId": "mxbf2cah-58807f480209da17",
+    "receipt": ".state/browser-runs/mxbf2cah-58807f480209da17/reports/receipt.json",
+    "responsiveViewports": ["375x812", "390x844", "768x900", "1440x1000"],
+    "passedProjects": [
+      { "name": "chromium", "passed": 30 },
+      { "name": "webkit", "passed": 29 }
+    ],
+    "totalPassed": 59,
+    "firefox": {
+      "status": "blocked-at-launch",
+      "attemptedVersion": "159.0",
+      "reason": "Playwright Firefox exits during startup with 'Could not find profile folder'; reinstall and elevated launch did not resolve it",
+      "failedRunReceipt": ".state/browser-runs/mxbdtfox-d6baf4b6e363e97e/reports/receipt.json"
+    },
+    "chromiumOnlyTest": "Network-throttled upload cancellation uses the Chromium DevTools Protocol"
+  },
   "comparisonControls": {
     "controls": {
       "variant": "compact",
@@ -193,12 +247,56 @@
   "staticChecks": {
     "clientScriptSyntax": "Passed node --check",
     "localAssets": "Passed",
-    "applicationFilesChanged": false
+    "applicationFilesChanged": true,
+    "webBuild": "Passed pnpm build:web",
+    "typecheck": "Passed pnpm typecheck",
+    "lint": "Passed pnpm lint",
+    "format": "Passed pnpm format:check",
+    "workerUiTests": "Passed: 15 tests across UI pages and management",
+    "modernWebLegacyScan": "Passed: zero findings in src/ui and web/src"
+  },
+  "applicationBrowserRegression": {
+    "status": "Passed on Chromium and WebKit",
+    "tests": 59,
+    "passed": 59,
+    "failed": 0,
+    "projects": ["chromium", "webkit"],
+    "viewports": [
+      "375x812",
+      "390x844",
+      "768x900",
+      "1440x1000"
+    ],
+    "checks": [
+      "shared Finder toolbar, sidebar navigation, and sticky A2 materials",
+      "sidebar collapse and expansion",
+      "sidebar pagination replaces repository links while retaining the application shell",
+      "repository selection and permission-aware sidebar entries",
+      "file selection updates metadata and Maven/Gradle snippets in the inspector",
+      "inspector collapse on narrow screens and expansion on request",
+      "34px directory rows and keyboard-scrollable directory table",
+      "focusable code blocks for long snippets",
+      "native repository-create and token-issue dialogs with initial focus",
+      "upload light-dismiss fallback and dialog focus return",
+      "no document horizontal overflow",
+      "keyboard scrolling and repository creation",
+      "custom brand palettes across light, dark, and system themes",
+      "existing upload, management, session, and deletion interactions"
+    ]
+  },
+  "applicationVisualReview": {
+    "desktopDirectory": "application-a2-directory-desktop.png",
+    "desktopBelowFold": "application-a2-directory-full.png",
+    "desktopCreateDialog": "application-a2-create-dialog.png",
+    "desktopAuditScrolled": "application-a2-audit-scrolled.png",
+    "mobileInspector": "application-a2-directory-mobile.png",
+    "mobileViewport": "390x844",
+    "inspection": "Screenshots captured from the local Worker-backed application and visually reviewed"
   },
   "limitations": [
-    "Orca browser validation; no full Safari or Firefox matrix",
-    "Default colors only; arbitrary operator brand colors not validated",
-    "Clipboard paths checked using an isolated stub to preserve the system clipboard",
-    "Sample files represent the visual draft rather than an exact current local directory capture"
+    "Firefox was installed and attempted but this host's Playwright Firefox 159.0 binary exits with 'Could not find profile folder'; Chromium and WebKit passed",
+    "Custom palettes passed RGB sampling and rendered browser checks; deployment-specific visual sign-off is still required",
+    "Clipboard behavior tests use an isolated stub to preserve the system clipboard",
+    "Sample artifact names and repository states are test fixtures"
   ]
 }

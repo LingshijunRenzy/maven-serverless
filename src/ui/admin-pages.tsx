@@ -41,77 +41,117 @@ export function AdminRepositoriesPage({
   site,
 }: AdminRepositoriesPageProps) {
   return (
-    <Page title="Repository administration" site={site} currentSection="admin-repositories">
+    <Page
+      title="Repository administration"
+      site={site}
+      currentSection="admin-repositories"
+      repositories={repositories}
+      nextRepositoryCursor={nextCursor}
+      repositoryPagePath="/admin/repositories"
+    >
       <section class="page-intro">
         <h1>Repositories</h1>
-        <p class="lede">Create repositories and edit their settings with revision checks.</p>
-      </section>
-
-      <section class="form-card" aria-labelledby="repository-create-heading">
-        <AdminCardHeading
-          id="repository-create-heading"
-          title="Create a repository"
-          description="Set the permanent identity and access policy for a new repository."
-        />
-        <form
-          action="/api/v1/repositories"
-          method="post"
-          data-repository-form
-          aria-describedby="repository-create-help"
-        >
-          <label for="repository-slug">
-            Permanent slug
-            <input
-              id="repository-slug"
-              name="slug"
-              pattern="[a-z0-9][a-z0-9-]{0,62}"
-              maxlength={63}
-              autocomplete="off"
-              required
-            />
-          </label>
-          <label for="repository-display-name">
-            Display name
-            <input
-              id="repository-display-name"
-              name="displayName"
-              maxlength={200}
-              autocomplete="off"
-              required
-            />
-          </label>
-          <label for="repository-visibility">
-            Visibility
-            <select id="repository-visibility" name="visibility" required>
-              <option value="private" selected>
-                Private
-              </option>
-              <option value="public">Public read access</option>
-            </select>
-          </label>
-          <label for="repository-version-policy">
-            Version policy
-            <select id="repository-version-policy" name="versionPolicy" required>
-              <option value="release">Releases only</option>
-              <option value="snapshot">Snapshots only</option>
-              <option value="mixed" selected>
-                Releases and snapshots
-              </option>
-            </select>
-          </label>
-          <label class="form-check-row">
-            <span>Allow replacing different file contents at the same path</span>
-            <input type="checkbox" name="allowRedeploy" value="true" />
-          </label>
-          <p id="repository-create-help" class="muted">
-            New repositories are private by default. A slug cannot be changed after creation.
-          </p>
-          <button class="button button-primary" type="submit">
+        <div class="page-intro-actions">
+          <p class="lede">Create repositories and edit their settings with revision checks.</p>
+          <button
+            class="button button-primary"
+            type="button"
+            data-management-dialog-open="repository-create-dialog"
+          >
             Create repository
           </button>
-          <p data-repository-create-status role="status" aria-live="polite" aria-atomic="true"></p>
-        </form>
+        </div>
       </section>
+
+      <dialog
+        class="form-dialog"
+        id="repository-create-dialog"
+        data-management-dialog
+        aria-labelledby="repository-create-heading"
+      >
+        <div class="form-dialog-content">
+          <header class="dialog-heading">
+            <div>
+              <h1 id="repository-create-heading">Create a repository</h1>
+              <p>Set the permanent identity and access policy for a new repository.</p>
+            </div>
+            <form method="dialog" class="dialog-close-form">
+              <button
+                class="icon-button"
+                type="submit"
+                value="close"
+                aria-label="Close repository form"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </form>
+          </header>
+          <form
+            action="/api/v1/repositories"
+            method="post"
+            data-repository-form
+            aria-describedby="repository-create-help"
+          >
+            <label for="repository-slug">
+              Permanent slug
+              <input
+                id="repository-slug"
+                name="slug"
+                autofocus
+                pattern="[a-z0-9][a-z0-9-]{0,62}"
+                maxlength={63}
+                autocomplete="off"
+                required
+              />
+            </label>
+            <label for="repository-display-name">
+              Display name
+              <input
+                id="repository-display-name"
+                name="displayName"
+                maxlength={200}
+                autocomplete="off"
+                required
+              />
+            </label>
+            <label for="repository-visibility">
+              Visibility
+              <select id="repository-visibility" name="visibility" required>
+                <option value="private" selected>
+                  Private
+                </option>
+                <option value="public">Public read access</option>
+              </select>
+            </label>
+            <label for="repository-version-policy">
+              Version policy
+              <select id="repository-version-policy" name="versionPolicy" required>
+                <option value="release">Releases only</option>
+                <option value="snapshot">Snapshots only</option>
+                <option value="mixed" selected>
+                  Releases and snapshots
+                </option>
+              </select>
+            </label>
+            <label class="form-check-row">
+              <span>Allow replacing different file contents at the same path</span>
+              <input type="checkbox" name="allowRedeploy" value="true" />
+            </label>
+            <p id="repository-create-help" class="muted">
+              New repositories are private by default. A slug cannot be changed after creation.
+            </p>
+            <button class="button button-primary" type="submit">
+              Create repository
+            </button>
+            <p
+              data-repository-create-status
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            ></p>
+          </form>
+        </div>
+      </dialog>
 
       <section class="panel" aria-labelledby="repository-list-heading">
         <AdminCardHeading
@@ -291,130 +331,164 @@ function repositoryLabel(repositoryId: string, repositories: readonly Repository
 
 export function AdminTokensPage({ tokens, repositories, site }: AdminTokensPageProps) {
   return (
-    <Page title="Token administration" site={site} currentSection="tokens">
+    <Page
+      title="Token administration"
+      site={site}
+      currentSection="tokens"
+      repositories={repositories}
+    >
       <section class="page-intro">
         <h1>Access tokens</h1>
-        <p class="lede">Issue scoped tokens and revoke access that is no longer needed.</p>
-      </section>
-
-      <section class="form-card" aria-labelledby="token-issue-heading">
-        <AdminCardHeading
-          id="token-issue-heading"
-          title="Issue a token"
-          description="Create a scoped credential with a fixed role, expiry, and repository grants."
-        />
-        <form
-          action="/api/v1/tokens"
-          method="post"
-          data-token-form
-          aria-describedby="token-issue-help token-grant-help"
-        >
-          <label for="token-label">
-            Label
-            <input id="token-label" name="label" maxlength={200} autocomplete="off" required />
-          </label>
-          <label for="token-role">
-            Role
-            <select id="token-role" name="role" data-token-role required>
-              {TOKEN_ROLES.map((role) => (
-                <option value={role} selected={role === "service"}>
-                  {role === "service" ? "Service token" : "Administrator token"}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label for="token-expiry">
-            Expires in days
-            <input
-              id="token-expiry"
-              name="expiresInDays"
-              type="number"
-              min={1}
-              max={365}
-              step={1}
-              value={90}
-              required
-            />
-          </label>
-          <p id="token-issue-help" class="muted">
-            Token roles and grants cannot be edited later. Revoke and issue a replacement to change
-            access.
-          </p>
-
-          <fieldset data-token-grants aria-describedby="token-grant-help">
-            <legend>Repository grants</legend>
-            <p id="token-grant-help" class="muted">
-              Add one or more grants for a service token. An empty prefix means the repository root.
-              Administrator tokens do not use grants.
-            </p>
-            <div data-token-grant-list></div>
-            <button class="button button-secondary" type="button" data-token-grant-add>
-              Add repository grant
-            </button>
-          </fieldset>
-
-          <template data-token-grant-template>
-            <fieldset data-token-grant-row>
-              <legend>Repository grant</legend>
-              <label>
-                Repository
-                <select name="repositoryId" data-token-grant-repository>
-                  <option value="" selected>
-                    Choose a repository
-                  </option>
-                  {repositories.map((repository) => (
-                    <option value={repository.id}>
-                      {repository.displayName} ({repository.slug}; {repository.status})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Path prefix
-                <input
-                  name="prefix"
-                  type="text"
-                  maxlength={1_024}
-                  autocomplete="off"
-                  data-token-grant-prefix
-                />
-              </label>
-              <label>
-                Capability
-                <select name="capability" data-token-grant-capability>
-                  {CAPABILITIES.map((capability) => (
-                    <option value={capability} selected={capability === "read"}>
-                      {capability}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button class="button button-secondary" type="button" data-token-grant-remove>
-                Remove grant
-              </button>
-            </fieldset>
-          </template>
-
-          <button class="button button-primary" type="submit">
+        <div class="page-intro-actions">
+          <p class="lede">Issue scoped tokens and revoke access that is no longer needed.</p>
+          <button
+            class="button button-primary"
+            type="button"
+            data-management-dialog-open="token-issue-dialog"
+          >
             Issue token
           </button>
-          <p data-token-form-status role="status" aria-live="polite" aria-atomic="true"></p>
-          <section data-token-issue-result hidden aria-labelledby="issued-token-heading">
-            <h3 id="issued-token-heading">Copy this secret now</h3>
-            <p>The secret is shown once and cannot be recovered after leaving this page.</p>
-            <output id="issued-token-secret" data-token-secret></output>
-            <button
-              class="button button-secondary"
-              type="button"
-              data-copy
-              data-copy-target="issued-token-secret"
-            >
-              Copy secret
-            </button>
-            <p data-copy-status role="status" aria-live="polite" aria-atomic="true"></p>
-          </section>
-        </form>
+        </div>
       </section>
+
+      <dialog
+        class="form-dialog token-dialog"
+        id="token-issue-dialog"
+        data-management-dialog
+        aria-labelledby="token-issue-heading"
+      >
+        <div class="form-dialog-content">
+          <header class="dialog-heading">
+            <div>
+              <h1 id="token-issue-heading">Issue a token</h1>
+              <p>Create a scoped credential with a fixed role, expiry, and repository grants.</p>
+            </div>
+            <form method="dialog" class="dialog-close-form">
+              <button class="icon-button" type="submit" value="close" aria-label="Close token form">
+                <span aria-hidden="true">×</span>
+              </button>
+            </form>
+          </header>
+          <form
+            action="/api/v1/tokens"
+            method="post"
+            data-token-form
+            aria-describedby="token-issue-help token-grant-help"
+          >
+            <label for="token-label">
+              Label
+              <input
+                id="token-label"
+                name="label"
+                maxlength={200}
+                autocomplete="off"
+                required
+                autofocus
+              />
+            </label>
+            <label for="token-role">
+              Role
+              <select id="token-role" name="role" data-token-role required>
+                {TOKEN_ROLES.map((role) => (
+                  <option value={role} selected={role === "service"}>
+                    {role === "service" ? "Service token" : "Administrator token"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label for="token-expiry">
+              Expires in days
+              <input
+                id="token-expiry"
+                name="expiresInDays"
+                type="number"
+                min={1}
+                max={365}
+                step={1}
+                value={90}
+                required
+              />
+            </label>
+            <p id="token-issue-help" class="muted">
+              Token roles and grants cannot be edited later. Revoke and issue a replacement to
+              change access.
+            </p>
+
+            <fieldset data-token-grants aria-describedby="token-grant-help">
+              <legend>Repository grants</legend>
+              <p id="token-grant-help" class="muted">
+                Add one or more grants for a service token. An empty prefix means the repository
+                root. Administrator tokens do not use grants.
+              </p>
+              <div data-token-grant-list></div>
+              <button class="button button-secondary" type="button" data-token-grant-add>
+                Add repository grant
+              </button>
+            </fieldset>
+
+            <template data-token-grant-template>
+              <fieldset data-token-grant-row>
+                <legend>Repository grant</legend>
+                <label>
+                  Repository
+                  <select name="repositoryId" data-token-grant-repository>
+                    <option value="" selected>
+                      Choose a repository
+                    </option>
+                    {repositories.map((repository) => (
+                      <option value={repository.id}>
+                        {repository.displayName} ({repository.slug}; {repository.status})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Path prefix
+                  <input
+                    name="prefix"
+                    type="text"
+                    maxlength={1_024}
+                    autocomplete="off"
+                    data-token-grant-prefix
+                  />
+                </label>
+                <label>
+                  Capability
+                  <select name="capability" data-token-grant-capability>
+                    {CAPABILITIES.map((capability) => (
+                      <option value={capability} selected={capability === "read"}>
+                        {capability}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button class="button button-secondary" type="button" data-token-grant-remove>
+                  Remove grant
+                </button>
+              </fieldset>
+            </template>
+
+            <button class="button button-primary" type="submit">
+              Issue token
+            </button>
+            <p data-token-form-status role="status" aria-live="polite" aria-atomic="true"></p>
+            <section data-token-issue-result hidden aria-labelledby="issued-token-heading">
+              <h3 id="issued-token-heading">Copy this secret now</h3>
+              <p>The secret is shown once and cannot be recovered after leaving this page.</p>
+              <output id="issued-token-secret" data-token-secret></output>
+              <button
+                class="button button-secondary"
+                type="button"
+                data-copy
+                data-copy-target="issued-token-secret"
+              >
+                Copy secret
+              </button>
+              <p data-copy-status role="status" aria-live="polite" aria-atomic="true"></p>
+            </section>
+          </form>
+        </div>
+      </dialog>
 
       <section class="panel" aria-labelledby="token-list-heading">
         <AdminCardHeading
@@ -507,6 +581,7 @@ export function AdminTokensPage({ tokens, repositories, site }: AdminTokensPageP
 export interface AdminAuditPageProps {
   readonly events: readonly AuditRecord[];
   readonly nextCursor: string | null;
+  readonly repositories: readonly RepositoryRecord[];
   readonly site: SiteSettings;
 }
 
@@ -522,9 +597,9 @@ function Timestamp({ value }: { readonly value: number }) {
   return <time datetime={iso}>{iso}</time>;
 }
 
-export function AdminAuditPage({ events, nextCursor, site }: AdminAuditPageProps) {
+export function AdminAuditPage({ events, nextCursor, repositories, site }: AdminAuditPageProps) {
   return (
-    <Page title="Audit events" site={site} currentSection="audit">
+    <Page title="Audit events" site={site} currentSection="audit" repositories={repositories}>
       <section class="page-intro">
         <h1>Audit events</h1>
         <p class="lede">Review sanitized write, management, and recovery events.</p>
@@ -540,9 +615,9 @@ export function AdminAuditPage({ events, nextCursor, site }: AdminAuditPageProps
             <p>No audit events are available.</p>
           </div>
         ) : (
-          <div class="table-scroll">
+          <section class="table-scroll" aria-labelledby="audit-events-caption" tabindex={0}>
             <table>
-              <caption>
+              <caption id="audit-events-caption">
                 Audit records are sanitized and do not represent exact download counts.
               </caption>
               <thead>
@@ -574,7 +649,7 @@ export function AdminAuditPage({ events, nextCursor, site }: AdminAuditPageProps
                 ))}
               </tbody>
             </table>
-          </div>
+          </section>
         )}
       </section>
       {nextCursor === null ? null : (
@@ -601,9 +676,8 @@ export interface UploadPageProps {
 export function UploadPage({ repositories, site }: UploadPageProps) {
   const activeRepositories = repositories.filter((repository) => repository.status === "active");
   return (
-    <Page title="Upload Maven files" site={site}>
+    <Page title="Upload Maven files" site={site} repositories={activeRepositories}>
       <section class="page-intro">
-        <p class="eyebrow">Maven publishing</p>
         <h1>Upload files</h1>
         <p class="lede">
           Each queued file is sent as a raw Maven PUT. Uploading a JAR does not create a POM or

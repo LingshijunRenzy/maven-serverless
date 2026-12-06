@@ -1,6 +1,6 @@
 const variants = {
   finder: { name: "A1 访达列表", description: "30px 列表行、200px 侧栏、清晰的蓝色选择；主区和检查器共享一个窗口。" },
-  material: { name: "A2 柔和材质", description: "34px 列表行、更柔和的工具栏与侧栏材质；内容仍使用实色，保留稳定的阅读对比。" },
+  material: { name: "A2 柔和材质", description: "默认方向：34px 列表行、更柔和的工具栏与侧栏材质；数据和代码保持不透明。" },
   compact: { name: "A3 专业紧凑", description: "28px 列表行、窄侧栏和更短的工具栏；接近访达与开发工具之间的密度。" },
 };
 const scenes = { directory: "文件列表", file: "文件详情", repositories: "仓库设置" };
@@ -9,8 +9,11 @@ const sceneSelect = document.getElementById("scene");
 const themeSelect = document.getElementById("theme");
 const viewportSelect = document.getElementById("viewport");
 const query = new URLSearchParams(location.search);
-if (Object.hasOwn(variants, query.get("variant"))) {
-  document.querySelector(`input[name="variant"][value="${query.get("variant")}"]`).checked = true;
+const initialVariant = Object.hasOwn(variants, query.get("variant")) ? query.get("variant") : "material";
+document.querySelector(`input[name="variant"][value="${initialVariant}"]`).checked = true;
+if (!query.has("variant")) {
+  const parameters = new URLSearchParams({ variant: initialVariant, scene: "directory", theme: "light", viewport: "desktop" });
+  history.replaceState(null, "", `?${parameters}`);
 }
 for (const control of [sceneSelect, themeSelect, viewportSelect]) {
   const value = query.get(control.name);

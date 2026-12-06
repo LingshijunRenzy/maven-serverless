@@ -14,6 +14,34 @@ const BRAND_COLORS = [
   "#AABBCC",
 ] as const;
 
+const COLOR_CHANNELS = [0, 51, 102, 153, 204, 255] as const;
+const BRAND_COLOR_MATRIX = COLOR_CHANNELS.flatMap((red) =>
+  COLOR_CHANNELS.flatMap((green) =>
+    COLOR_CHANNELS.map(
+      (blue) =>
+        `#${[red, green, blue].map((channel) => channel.toString(16).padStart(2, "0")).join("")}`,
+    ),
+  ),
+);
+
+function expectReadablePalette(palette: ReturnType<typeof deriveTheme>["light"]): void {
+  expect(contrastRatio(palette.text, palette.page)).toBeGreaterThanOrEqual(7);
+  expect(contrastRatio(palette.text, palette.surface)).toBeGreaterThanOrEqual(7);
+  expect(contrastRatio(palette.textMuted, palette.page)).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(palette.textMuted, palette.surface)).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(palette.border, palette.surface)).toBeGreaterThanOrEqual(3);
+  for (const background of [palette.page, palette.surface]) {
+    expect(contrastRatio(palette.accent, background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(palette.accentHover, background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(palette.focus, background)).toBeGreaterThanOrEqual(3);
+  }
+  expect(contrastRatio(palette.accentContrast, palette.accent)).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(palette.success, palette.successSoft)).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(palette.info, palette.infoSoft)).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(palette.warning, palette.warningSoft)).toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(palette.error, palette.errorSoft)).toBeGreaterThanOrEqual(4.5);
+}
+
 describe("configurable brand theme", () => {
   it("normalizes strict six-digit hexadecimal colors", () => {
     expect(normalizeBrandColor("#AABBCC")).toBe("#aabbcc");
@@ -30,19 +58,16 @@ describe("configurable brand theme", () => {
       for (const [role, value] of Object.entries(palette)) {
         expect(value, role).toMatch(/^#[0-9a-f]{6}$/u);
       }
-      expect(contrastRatio(palette.text, palette.page)).toBeGreaterThanOrEqual(7);
-      expect(contrastRatio(palette.text, palette.surface)).toBeGreaterThanOrEqual(7);
-      expect(contrastRatio(palette.textMuted, palette.page)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(palette.textMuted, palette.surface)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(palette.border, palette.surface)).toBeGreaterThanOrEqual(3);
-      expect(contrastRatio(palette.accent, palette.page)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(palette.accent, palette.surface)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(palette.accentContrast, palette.accent)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(palette.focus, palette.surface)).toBeGreaterThanOrEqual(3);
-      expect(contrastRatio(palette.success, palette.successSoft)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(palette.info, palette.infoSoft)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(palette.warning, palette.warningSoft)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(palette.error, palette.errorSoft)).toBeGreaterThanOrEqual(4.5);
+      expectReadablePalette(palette);
+    }
+  });
+
+  it("keeps accessible roles across a 216-color RGB sampling matrix", () => {
+    for (const brandColor of BRAND_COLOR_MATRIX) {
+      const theme = deriveTheme(brandColor);
+      expect(theme.brandColor).toBe(brandColor);
+      expectReadablePalette(theme.light);
+      expectReadablePalette(theme.dark);
     }
   });
 

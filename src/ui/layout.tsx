@@ -1,5 +1,6 @@
 import type { Child } from "hono/jsx";
 
+import type { RepositoryRecord } from "../application/repositories";
 import type { SiteSettings } from "../env";
 import { THEME_STYLESHEET_PATH } from "../theme";
 import { browserAssets } from "./assets";
@@ -10,6 +11,10 @@ export interface PageOptions {
   readonly site: SiteSettings;
   readonly showNavigation?: boolean;
   readonly currentSection?: NavigationSection;
+  readonly repositories?: readonly RepositoryRecord[];
+  readonly nextRepositoryCursor?: string | null;
+  readonly repositoryPagePath?: string;
+  readonly selectedRepositorySlug?: string;
 }
 
 export type NavigationSection = "repositories" | "admin-repositories" | "tokens" | "audit";
@@ -41,62 +46,115 @@ export function SiteIcon({
 
 export function SiteIdentity({ site }: { readonly site: SiteSettings }) {
   return (
-    <section class="site-identity">
-      <SiteIcon site={site} className="site-identity-icon" />
+    <div class="site-identity">
+      <a class="site-brand" href="/" data-content-navigation>
+        <SiteIcon site={site} className="site-identity-icon" />
+        <span class="site-brand-title">{site.title}</span>
+      </a>
       <div class="site-identity-copy">
-        <h1>{site.title}</h1>
-        {site.subtitle === "" ? null : <p class="lede">{site.subtitle}</p>}
+        {site.subtitle === "" ? null : <p class="site-subtitle">{site.subtitle}</p>}
         {site.link === "" ? null : (
           <a class="site-identity-link" href={site.link} target="_blank" rel="noopener noreferrer">
             Organization website <span aria-hidden="true">↗</span>
           </a>
         )}
       </div>
-    </section>
+    </div>
   );
 }
 
 export function WorkspaceNavigation({
   current = "repositories",
+  repositories = [],
+  nextRepositoryCursor = null,
+  repositoryPagePath = "/",
+  selectedRepositorySlug,
 }: {
   readonly current?: NavigationSection;
+  readonly repositories?: readonly RepositoryRecord[];
+  readonly nextRepositoryCursor?: string | null;
+  readonly repositoryPagePath?: string;
+  readonly selectedRepositorySlug?: string;
 }) {
   return (
     <nav aria-label="Primary navigation" class="workspace-navigation">
-      <a
-        href="/"
-        aria-current={current === "repositories" ? "page" : undefined}
-        data-content-navigation
+      <section class="sidebar-section" aria-labelledby="sidebar-repositories-heading">
+        <h2 id="sidebar-repositories-heading" class="sidebar-heading">
+          Repositories
+        </h2>
+        <a
+          class="sidebar-all-repositories"
+          href="/"
+          aria-current={
+            current === "repositories" && selectedRepositorySlug === undefined ? "page" : undefined
+          }
+          data-content-navigation
+        >
+          All repositories
+        </a>
+        {repositories.length === 0 ? null : (
+          <ul class="sidebar-repository-list">
+            {repositories.map((repository) => (
+              <li>
+                <a
+                  class="sidebar-repository-link"
+                  href={`/browse/${repository.slug}/`}
+                  aria-current={selectedRepositorySlug === repository.slug ? "page" : undefined}
+                  data-content-navigation
+                  data-sidebar-repository={repository.slug}
+                >
+                  <span class="sidebar-repository-name">{repository.displayName}</span>
+                  <span class="sidebar-repository-visibility">{repository.visibility}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        {nextRepositoryCursor === null ? null : (
+          <a
+            class="sidebar-more-repositories"
+            href={`${repositoryPagePath}?cursor=${encodeURIComponent(nextRepositoryCursor)}`}
+            data-content-navigation
+          >
+            More repositories
+          </a>
+        )}
+      </section>
+      <section
+        class="sidebar-section sidebar-administration"
+        aria-labelledby="sidebar-admin-heading"
       >
-        Repositories
-      </a>
-      <a
-        href="/admin/repositories"
-        aria-current={current === "admin-repositories" ? "page" : undefined}
-        data-content-navigation
-        data-session-admin
-        hidden
-      >
-        Manage repositories
-      </a>
-      <a
-        href="/admin/tokens"
-        aria-current={current === "tokens" ? "page" : undefined}
-        data-content-navigation
-        data-session-admin
-        hidden
-      >
-        Tokens
-      </a>
-      <a
-        href="/admin/audit"
-        aria-current={current === "audit" ? "page" : undefined}
-        data-content-navigation
-        data-session-admin
-        hidden
-      >
-        Audit
-      </a>
+        <h2 id="sidebar-admin-heading" class="sidebar-heading" data-session-admin hidden>
+          Administration
+        </h2>
+        <a
+          href="/admin/repositories"
+          aria-current={current === "admin-repositories" ? "page" : undefined}
+          data-content-navigation
+          data-session-admin
+          hidden
+        >
+          Manage repositories
+        </a>
+        <a
+          href="/admin/tokens"
+          aria-current={current === "tokens" ? "page" : undefined}
+          data-content-navigation
+          data-session-admin
+          hidden
+        >
+          Tokens
+        </a>
+        <a
+          href="/admin/audit"
+          aria-current={current === "audit" ? "page" : undefined}
+          data-content-navigation
+          data-session-admin
+          hidden
+        >
+          Audit
+        </a>
+      </section>
     </nav>
   );
 }
@@ -122,6 +180,10 @@ export function Page({
   site,
   showNavigation = true,
   currentSection,
+  repositories = [],
+  nextRepositoryCursor = null,
+  repositoryPagePath = "/",
+  selectedRepositorySlug,
 }: PageOptions) {
   return (
     <html lang="en" data-theme="system">
@@ -142,6 +204,40 @@ export function Page({
       <body>
         <div class="app-frame" data-session-navigation>
           <header class="site-header">
+            <button
+              class="icon-button sidebar-toggle"
+              type="button"
+              data-sidebar-toggle
+              aria-expanded="true"
+              aria-label="Hide sidebar"
+              title="Hide sidebar"
+            >
+              <svg
+                class="sidebar-toggle-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16" />
+              </svg>
+            </button>
+            <SiteIdentity site={site} />
+            <button
+              class="icon-button inspector-toggle"
+              type="button"
+              data-workspace-inspector-toggle
+              aria-expanded="true"
+              aria-controls="workspace-inspector"
+              aria-label="Hide inspector"
+              title="Hide inspector"
+              hidden
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M15 4v16" />
+              </svg>
+            </button>
             <div class="session-actions">
               <a href="/login" data-session-sign-in>
                 Sign in
@@ -171,7 +267,13 @@ export function Page({
             <main id="main-content" tabindex={-1}>
               {showNavigation ? (
                 <section class="tab-shell">
-                  <WorkspaceNavigation current={currentSection ?? "repositories"} />
+                  <WorkspaceNavigation
+                    current={currentSection ?? "repositories"}
+                    repositories={repositories}
+                    nextRepositoryCursor={nextRepositoryCursor}
+                    repositoryPagePath={repositoryPagePath}
+                    {...(selectedRepositorySlug === undefined ? {} : { selectedRepositorySlug })}
+                  />
                   <div class="tab-content" data-workspace-content tabindex={-1}>
                     {children}
                   </div>

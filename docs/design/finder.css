@@ -266,13 +266,13 @@ summary { min-block-size: 24px; cursor: pointer; }
 .dialog-field-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
 .delete-path { padding: 0.75rem; background: var(--surface-secondary); overflow-wrap: anywhere; }
 
-:root[data-variant="material"] { --side-width: var(--finder-spacing-sidebar-material); --row-pad: var(--finder-spacing-row-padding-material); --window-radius: 0.875rem; --toolbar-pad: var(--finder-spacing-toolbar-padding-material); }
 [data-variant="material"] .finder-window { box-shadow: 0 0.875rem 3rem var(--shadow), 0 1px 6px var(--shadow-soft); }
 @supports (backdrop-filter: blur(1rem)) {
   :root[data-variant="material"] .finder-sidebar { background: color-mix(in srgb, var(--sidebar) 94%, transparent); backdrop-filter: blur(1rem); }
   :root[data-variant="material"] .window-toolbar { background: color-mix(in srgb, var(--toolbar) 96%, transparent); backdrop-filter: blur(1rem); }
 }
-:root[data-variant="compact"] { --side-width: var(--finder-spacing-sidebar-compact); --inspector-width: var(--finder-spacing-inspector-compact); --row-pad: var(--finder-spacing-row-padding-compact); --toolbar-pad: var(--finder-spacing-toolbar-padding-compact); --window-radius: 0.5rem; --control-radius: 0.3125rem; }
+:root[data-variant="finder"] { --side-width: var(--finder-spacing-sidebar-finder); --row-pad: var(--finder-spacing-row-padding-finder); --toolbar-pad: var(--finder-spacing-toolbar-padding-finder); --window-radius: var(--finder-rounded-workspace-finder); }
+:root[data-variant="compact"] { --side-width: var(--finder-spacing-sidebar-compact); --inspector-width: var(--finder-spacing-inspector-compact); --row-pad: var(--finder-spacing-row-padding-compact); --toolbar-pad: var(--finder-spacing-toolbar-padding-compact); --window-radius: var(--finder-rounded-workspace-compact); --control-radius: 0.3125rem; }
 [data-variant="compact"] .window-toolbar { min-block-size: 3rem; }
 [data-variant="compact"] .finder-sidebar { padding-block-start: 0.75rem; gap: 1rem; }
 [data-variant="compact"] .collection-context { min-block-size: 2rem; }

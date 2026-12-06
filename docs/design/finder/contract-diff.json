@@ -64,7 +64,10 @@
       ]
     },
     "rounded": {
-      "added": [],
+      "added": [
+        "workspace-finder",
+        "workspace-compact"
+      ],
       "removed": [],
       "modified": [
         "input",
@@ -78,14 +81,14 @@
       "added": [
         "sidebar",
         "inspector",
-        "sidebar-material",
+        "sidebar-finder",
         "sidebar-compact",
         "inspector-compact",
         "row-padding",
-        "row-padding-material",
+        "row-padding-finder",
         "row-padding-compact",
         "toolbar-padding",
-        "toolbar-padding-material",
+        "toolbar-padding-finder",
         "toolbar-padding-compact"
       ],
       "removed": [],

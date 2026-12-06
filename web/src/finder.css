@@ -1,0 +1,1232 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: A2 deliberately overrides base styles in a separate stylesheet. */
+/* A2 Finder workspace: soft materials around dense, opaque content. */
+:root {
+  --finder-viewport: 100vh;
+  --finder-toolbar: color-mix(in oklab, var(--surface) 90%, var(--surface-muted));
+  --finder-sidebar: color-mix(in oklab, var(--surface-muted) 86%, var(--surface));
+  --finder-stripe: color-mix(in oklab, var(--surface) 82%, var(--surface-muted));
+  --finder-rule: color-mix(in oklab, var(--border) 58%, var(--surface));
+  --finder-side-width: 13rem;
+  --finder-inspector-width: 24rem;
+  --finder-row-height: 2.125rem;
+  --finder-toolbar-height: 3.375rem;
+  --finder-control-radius: 0.375rem;
+}
+
+@supports (height: 100dvh) {
+  :root {
+    --finder-viewport: 100dvh;
+  }
+}
+
+body {
+  min-block-size: 100vh;
+  background: var(--page);
+  overflow-wrap: break-word;
+}
+
+.site-header {
+  position: sticky;
+  z-index: 10;
+  inset-block-start: 0;
+  min-block-size: var(--finder-toolbar-height);
+  justify-content: initial;
+  gap: 0.5rem;
+  padding-inline: max(0.75rem, calc((100% - 90rem) / 2 + 0.75rem));
+  padding-block: 0.375rem;
+  border-block-end: 1px solid var(--finder-rule);
+  background: var(--finder-toolbar);
+}
+
+.site-identity {
+  display: flex;
+  min-inline-size: 0;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0;
+}
+
+.site-header .sidebar-toggle {
+  order: -1;
+}
+
+.site-brand {
+  display: inline-flex;
+  min-inline-size: 0;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  text-decoration: none;
+}
+
+.site-brand-title {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-icon.site-identity-icon {
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+  border: 0;
+  border-radius: 0.3125rem;
+  font-size: 1rem;
+}
+
+.site-identity-copy {
+  display: flex;
+  min-inline-size: 0;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.site-subtitle,
+.site-identity-link {
+  display: inline-block;
+  max-inline-size: 34ch;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-identity-link {
+  flex: none;
+  font-weight: 550;
+}
+
+.session-actions {
+  margin-inline-start: auto;
+  gap: 0.375rem;
+}
+
+.session-actions > a,
+.header-action,
+.icon-button,
+.sidebar-toggle {
+  min-block-size: 2.125rem;
+  border-radius: var(--finder-control-radius);
+}
+
+.session-actions > a {
+  padding-inline: 0.625rem;
+  border-color: transparent;
+  background: transparent;
+}
+
+.session-actions > a:hover {
+  border-color: var(--finder-rule);
+  background: var(--surface);
+}
+
+.sidebar-toggle {
+  display: inline-grid;
+  inline-size: 2.125rem;
+  flex: none;
+  place-items: center;
+  padding: 0.375rem;
+}
+
+.sidebar-toggle-icon {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.theme-toggle {
+  inline-size: 2.125rem;
+  padding: 0.375rem;
+}
+
+.theme-icon {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.inspector-toggle > svg {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.page-shell {
+  display: flex;
+  min-block-size: 0;
+  flex: 1;
+}
+
+main {
+  inline-size: min(100%, 90rem);
+  min-inline-size: 0;
+  margin-inline: auto;
+  padding: 0;
+}
+
+main > * + * {
+  margin-block-start: 0;
+}
+
+.tab-shell {
+  display: grid;
+  grid-template-columns: var(--finder-side-width) minmax(0, 1fr);
+  min-block-size: calc(var(--finder-viewport) - var(--finder-toolbar-height) - 3.5rem);
+  margin: 0;
+}
+
+.workspace-navigation {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  align-self: stretch;
+  gap: 0.125rem;
+  min-inline-size: 0;
+  padding: 0.75rem 0.5rem;
+  border: 0;
+  border-inline-end: 1px solid var(--finder-rule);
+  background: var(--finder-sidebar);
+  backdrop-filter: blur(1rem);
+}
+
+.sidebar-section {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+}
+
+.sidebar-heading {
+  margin: 0;
+  padding: 0.625rem 0.625rem 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.sidebar-administration {
+  margin-block-start: 0.75rem;
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid var(--finder-rule);
+}
+
+.sidebar-repository-list {
+  display: grid;
+  gap: 0.125rem;
+  min-inline-size: 0;
+  max-block-size: min(50vh, 35rem);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior-block: contain;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.workspace-navigation a,
+.workspace-navigation a[aria-current="page"] {
+  display: flex;
+  min-block-size: 2rem;
+  align-items: center;
+  margin: 0;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid transparent;
+  border-radius: var(--finder-control-radius);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.workspace-navigation .sidebar-repository-link {
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.sidebar-repository-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-repository-visibility {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 450;
+}
+
+.workspace-navigation .sidebar-more-repositories {
+  color: var(--accent);
+}
+
+.workspace-navigation a:hover {
+  background: color-mix(in oklab, var(--surface) 72%, transparent);
+  color: var(--text);
+}
+
+.workspace-navigation a[aria-current="page"] {
+  border-color: var(--finder-rule);
+  background: color-mix(in oklab, var(--surface) 82%, transparent);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--text) 8%, transparent);
+}
+
+.tab-content {
+  min-inline-size: 0;
+  padding: 0.75rem 1rem 1rem;
+}
+
+.workspace-status-bar {
+  display: flex;
+  min-block-size: 2.25rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block-start: 0.5rem;
+  padding-inline: 0.75rem;
+  border-block-start: 1px solid var(--finder-rule);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.workspace-status-bar code {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-status-bar > span {
+  flex: none;
+}
+
+:where(.tab-content) > * + * {
+  margin-block-start: 0.875rem;
+}
+
+.app-frame[data-sidebar-collapsed="true"] .tab-shell {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-frame[data-sidebar-collapsed="true"] .workspace-navigation {
+  display: none;
+}
+
+.site-footer {
+  inline-size: min(100%, 90rem);
+  min-block-size: 2.25rem;
+  margin: 0 auto;
+  padding: 0.5rem 1rem;
+  border-block-start: 1px solid var(--finder-rule);
+  font-size: 0.8125rem;
+}
+
+.home-workspace {
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, var(--finder-inspector-width));
+  align-items: stretch;
+  gap: 0;
+  min-block-size: 100%;
+}
+
+.home-workspace.repository-index-workspace {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.home-workspace:not(:has(> #workspace-inspector:not([hidden]))) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workspace-empty-state {
+  min-block-size: min(34rem, 65vh);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 2rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.workspace-empty-state h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.workspace-empty-state p {
+  max-inline-size: 42ch;
+  margin-block: 0.375rem 0;
+  font-size: 0.875rem;
+}
+
+.repository-browser,
+.repository-directory {
+  min-inline-size: 0;
+}
+
+.repository-directory {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+}
+
+.repository-directory-heading {
+  min-block-size: 2.625rem;
+  align-items: center;
+  margin: 0;
+  padding: 0.375rem 0.75rem;
+  border-block-end: 1px solid var(--finder-rule);
+}
+
+.repository-directory-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.repository-directory-actions .button {
+  min-block-size: 1.875rem;
+  padding: 0.25rem 0.625rem;
+}
+
+.directory-title {
+  min-block-size: 2.75rem;
+  align-items: center;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+}
+
+.directory-title h1 {
+  min-inline-size: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.directory-title .badge,
+.repository-link .badge {
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.table-scroll {
+  container-type: inline-size;
+  max-inline-size: 100%;
+}
+
+.table-scroll > table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8125rem;
+}
+
+.table-scroll > table caption {
+  padding: 0.375rem 0.75rem;
+}
+
+.table-scroll > table tbody tr {
+  height: var(--finder-row-height);
+}
+
+.table-scroll > table thead th {
+  padding: 0.375rem 0.625rem;
+  border-block-end: 1px solid var(--finder-rule);
+  background: var(--finder-toolbar);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-weight: 550;
+  vertical-align: middle;
+}
+
+.table-scroll > table tbody th,
+.table-scroll > table tbody td {
+  min-block-size: 2.125rem;
+  padding: 0.125rem 0.625rem;
+  border: 0;
+  border-block-end: 1px solid var(--finder-rule);
+  background: transparent;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.35;
+  vertical-align: middle;
+}
+
+.table-scroll > table tbody th {
+  text-align: start;
+}
+
+.table-scroll > table tbody tr:nth-child(even) {
+  background: var(--finder-stripe);
+}
+
+.table-scroll > table tbody tr:hover {
+  background: var(--surface-muted);
+}
+
+.table-scroll > table tbody tr[data-selected] {
+  background: var(--accent-soft);
+}
+
+.table-scroll > table tbody td:first-child,
+.table-scroll > table tbody th:first-child {
+  padding-inline-start: 0.75rem;
+}
+
+.entry-link {
+  min-block-size: 1.5rem;
+  gap: 0.375rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.entry-inspector-button {
+  display: inline-grid;
+  inline-size: 1.5rem;
+  min-inline-size: 1.5rem;
+  min-block-size: 1.5rem;
+  place-items: center;
+  margin-inline-end: 0.25rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  vertical-align: middle;
+}
+
+.entry-inspector-button:hover,
+.entry-inspector-button[aria-pressed="true"] {
+  border-color: var(--finder-rule);
+  background: var(--surface);
+  color: var(--accent);
+}
+
+.entry-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.entry-icon {
+  inline-size: 0.9375rem;
+  block-size: 0.9375rem;
+}
+
+.repository-list {
+  gap: 0.125rem;
+  padding-block: 0.25rem;
+}
+
+.repository-link {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-block-size: 2.25rem;
+  gap: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  border-color: transparent;
+  border-radius: var(--finder-control-radius);
+  background: transparent;
+  font-size: 0.875rem;
+}
+
+.repository-link:hover {
+  border-color: transparent;
+  background: var(--finder-stripe);
+  color: var(--text);
+}
+
+.repository-link[aria-current="page"] {
+  border-color: var(--finder-rule);
+  background: var(--surface-muted);
+  box-shadow: none;
+}
+
+.repository-copy strong {
+  font-weight: 550;
+}
+
+.repository-copy .muted {
+  font-size: 0.8125rem;
+}
+
+.repository-directory-footer {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.quickstart-panel {
+  min-inline-size: 0;
+  padding: 0.875rem;
+  border: 0;
+  border-inline-start: 1px solid var(--finder-rule);
+  border-radius: 0;
+  background: var(--surface);
+}
+
+.quickstart-panel h2 {
+  margin-block: 0 0.5rem;
+  font-size: 1rem;
+}
+
+.quickstart-panel > p,
+.quickstart-note {
+  font-size: 0.8125rem;
+}
+
+.quickstart-panel > p.muted {
+  margin-block-end: 0.75rem;
+}
+
+.inspector-file-information {
+  margin-block: 0.875rem;
+  padding-block: 0.75rem;
+  border-block: 1px solid var(--finder-rule);
+}
+
+.inspector-file-information h3 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.inspector-selected-name {
+  margin-block: 0.25rem 0.5rem;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+
+.inspector-file-information .detail-list > div {
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 0.5rem;
+  padding-block: 0.375rem;
+}
+
+.inspector-file-information .detail-list dt,
+.inspector-file-information .detail-list dd {
+  font-size: 0.8125rem;
+}
+
+.inspector-file-information .button {
+  margin-block-start: 0.625rem;
+}
+
+.quickstart-panel pre {
+  max-block-size: 24rem;
+  padding: 0.75rem;
+  border: 0;
+  border-radius: 0.3125rem;
+  background: var(--surface-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.quickstart-note {
+  margin-block-start: 0.75rem;
+}
+
+.code-tabs {
+  margin-block-start: 0.75rem;
+}
+
+.code-tab-list {
+  gap: 0.125rem;
+  padding: 0.125rem;
+  border: 1px solid var(--finder-rule);
+  border-radius: 0.375rem;
+  background: var(--finder-toolbar);
+}
+
+.code-tab {
+  min-block-size: 1.875rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.code-tab[aria-selected="true"] {
+  border: 1px solid var(--finder-rule);
+  background: var(--surface);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--text) 8%, transparent);
+}
+
+.snippet-block + .snippet-block {
+  margin-block-start: 0.75rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--finder-rule);
+}
+
+.snippet-details {
+  margin-block-start: 0.75rem;
+  border-block-start: 1px solid var(--finder-rule);
+}
+
+.snippet-details > summary {
+  min-block-size: 2.5rem;
+  align-content: center;
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.snippet-details > .snippet-block {
+  margin-block-start: 0;
+  padding-block-start: 0.5rem;
+}
+
+.snippet-label {
+  margin-block-end: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.repository-directory .breadcrumbs,
+.file-workspace .breadcrumbs {
+  font-size: 0.8125rem;
+}
+
+.file-workspace {
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, var(--finder-inspector-width));
+  align-items: stretch;
+  gap: 0;
+}
+
+.file-workspace:not(:has(> #workspace-inspector:not([hidden]))) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.details-panel .detail-card-heading h1 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.file-workspace .detail-list > div {
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding-block: 0.5rem;
+  border-color: var(--finder-rule);
+}
+
+.file-workspace .detail-list dt,
+.file-workspace .detail-list dd {
+  font-size: 0.8125rem;
+}
+
+.file-workspace .file-actions {
+  margin-block-start: 0.75rem;
+}
+
+.file-workspace .repository-directory {
+  padding: 0.875rem;
+}
+
+.tab-content > .page-intro {
+  margin-block-end: 0.75rem;
+}
+
+.page-intro h1 {
+  margin: 0;
+  font-size: 1.125rem;
+  letter-spacing: -0.02em;
+}
+
+.page-intro .lede {
+  margin-block-start: 0.25rem;
+  font-size: 0.8125rem;
+}
+
+.page-intro-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.page-intro-actions .lede {
+  margin-block-end: 0;
+}
+
+.form-dialog {
+  inline-size: min(100% - 2rem, 52rem);
+  max-inline-size: none;
+  max-block-size: min(90vh, 54rem);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--finder-rule);
+  border-radius: 0.875rem;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1.5rem 4rem color-mix(in oklab, var(--text) 22%, transparent);
+}
+
+@supports (height: 100dvh) {
+  .form-dialog {
+    max-block-size: min(90dvh, 54rem);
+  }
+}
+
+.form-dialog::backdrop {
+  background: color-mix(in oklab, var(--text) 42%, transparent);
+  backdrop-filter: blur(0.25rem);
+}
+
+.form-dialog-content {
+  padding: 1.25rem;
+}
+
+.form-dialog .dialog-heading {
+  align-items: flex-start;
+  margin-block-end: 1rem;
+  padding-block-end: 0.875rem;
+  border-block-end: 1px solid var(--finder-rule);
+}
+
+.form-dialog .dialog-heading h1 {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.form-dialog .dialog-heading p {
+  margin-block: 0.25rem 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.form-dialog .dialog-heading .icon-button {
+  flex: none;
+  min-inline-size: 2.125rem;
+  font-size: 1.25rem;
+}
+
+.dialog-close-form {
+  display: block;
+  flex: none;
+  inline-size: auto;
+  margin: 0;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.token-dialog {
+  inline-size: min(100% - 2rem, 64rem);
+}
+
+.token-dialog form[data-token-form] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.token-dialog form[data-token-form] > p,
+.token-dialog form[data-token-form] > fieldset,
+.token-dialog form[data-token-form] > button,
+.token-dialog form[data-token-form] > section {
+  grid-column: 1 / -1;
+}
+
+.token-dialog [data-token-grants] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--finder-rule);
+  border-radius: 0.5rem;
+}
+
+.token-dialog [data-token-grants] > legend,
+.token-dialog [data-token-grants] > p,
+.token-dialog [data-token-grant-list] {
+  grid-column: 1 / -1;
+}
+
+.token-dialog [data-token-grant-row] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 0.625rem;
+  padding: 0.625rem 0;
+  border: 0;
+  border-block-end: 1px solid var(--finder-rule);
+}
+
+.tab-content > .form-card,
+.tab-content > .panel {
+  margin-block-start: 1.25rem;
+  padding: 0;
+  border: 0;
+  border-block-start: 1px solid var(--finder-rule);
+  border-radius: 0;
+  background: transparent;
+}
+
+.tab-content > .form-card {
+  border-block-start: 0;
+}
+
+.tab-content .card-heading {
+  margin-block-end: 0.75rem;
+}
+
+.tab-content .card-heading h2,
+.tab-content > .panel .card-heading h2 {
+  font-size: 1rem;
+}
+
+.tab-content .card-heading p {
+  margin-block-start: 0.25rem;
+  font-size: 0.8125rem;
+}
+
+.tab-content .manage-table > table {
+  min-inline-size: max(100%, var(--size-manage-table-min));
+}
+
+.tab-content .manage-table tbody th,
+.tab-content .manage-table tbody td {
+  padding-block: 0.375rem;
+}
+
+.tab-content .manage-table tbody tr:nth-child(even) {
+  background: var(--finder-stripe);
+}
+
+.tab-content .form-card form[data-repository-form] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.625rem;
+}
+
+.tab-content .form-card form[data-repository-form] > p,
+.tab-content .form-card form[data-repository-form] > button {
+  grid-column: 1 / -1;
+}
+
+.tab-content .form-card form[data-repository-form] label {
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+}
+
+.tab-content .form-card form[data-repository-form] input,
+.tab-content .form-card form[data-repository-form] select,
+.tab-content .form-card form[data-repository-form] button {
+  min-block-size: 2rem;
+  padding-block: 0.25rem;
+}
+
+.button,
+button,
+input:not([type="checkbox"], [type="radio"]),
+select,
+textarea {
+  border-radius: var(--finder-control-radius);
+}
+
+.button {
+  min-block-size: 2rem;
+  padding: 0.3rem 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+
+.button-primary,
+.button-info,
+.button-success,
+.button-warning,
+.button-error {
+  box-shadow: 0 1px 1px color-mix(in oklab, var(--text) 10%, transparent);
+}
+
+button:not(.code-tab, .header-action, .icon-button),
+input[type="button"],
+input[type="reset"],
+input[type="submit"] {
+  min-block-size: 2rem;
+}
+
+.icon-button {
+  border-radius: var(--finder-control-radius);
+  background: transparent;
+}
+
+.icon-button:hover {
+  background: var(--surface-muted);
+}
+
+input:not(
+  [type="button"],
+  [type="checkbox"],
+  [type="hidden"],
+  [type="radio"],
+  [type="reset"],
+  [type="submit"]
+),
+select {
+  min-block-size: 2rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--finder-control-radius);
+  font-size: max(1rem, 0.875rem);
+}
+
+@supports (backdrop-filter: blur(1rem)) {
+  .site-header {
+    background: color-mix(in oklab, var(--finder-toolbar) 94%, transparent);
+    backdrop-filter: blur(1rem);
+  }
+
+  .workspace-navigation {
+    background: color-mix(in oklab, var(--finder-sidebar) 94%, transparent);
+    backdrop-filter: blur(1rem);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .site-header {
+    background: var(--finder-toolbar);
+    backdrop-filter: none;
+  }
+  .workspace-navigation {
+    background: var(--finder-sidebar);
+    backdrop-filter: none;
+  }
+}
+
+@media (max-width: 75rem) {
+  .home-workspace,
+  .file-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-workspace > .quickstart-panel {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--finder-rule);
+  }
+
+  .file-workspace > .repository-directory {
+    border-block-end: 1px solid var(--finder-rule);
+  }
+}
+
+@media (max-width: 48rem) {
+  .site-header {
+    flex-wrap: nowrap;
+    min-block-size: 3.25rem;
+    padding-inline: 0.625rem;
+  }
+
+  .site-identity {
+    gap: 0.375rem;
+  }
+
+  .site-brand-title {
+    max-inline-size: 9ch;
+  }
+
+  .site-identity-copy {
+    display: none;
+  }
+
+  .session-actions {
+    flex-wrap: nowrap;
+    min-inline-size: 0;
+    gap: 0.125rem;
+  }
+
+  .session-actions > a,
+  .header-action,
+  .theme-toggle {
+    flex: none;
+    min-block-size: 2.25rem;
+  }
+
+  .session-actions > a {
+    padding-inline: 0.375rem;
+    font-size: 0.8125rem;
+  }
+
+  .tab-shell,
+  .app-frame[data-sidebar-collapsed="true"] .tab-shell {
+    display: flex;
+    flex-direction: column;
+    min-block-size: calc(var(--finder-viewport) - 5.5rem);
+  }
+
+  .workspace-navigation {
+    display: flex;
+    flex-direction: row;
+    flex: none;
+    align-items: flex-start;
+    gap: 0.125rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.25rem 0.625rem;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--finder-rule);
+  }
+
+  .sidebar-section {
+    display: flex;
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.125rem;
+  }
+
+  .sidebar-repository-list {
+    display: block;
+    flex: none;
+    inline-size: max-content;
+    max-block-size: none;
+    overflow: visible;
+    white-space: nowrap;
+  }
+
+  .sidebar-heading {
+    display: none;
+  }
+
+  .sidebar-administration {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .sidebar-repository-list li {
+    display: inline-flex;
+    margin-inline-end: 0.125rem;
+  }
+
+  .workspace-navigation a,
+  .workspace-navigation a[aria-current="page"] {
+    flex: none;
+    min-block-size: 2.75rem;
+  }
+
+  .sidebar-repository-visibility {
+    display: none;
+  }
+
+  .tab-content {
+    padding: 0.625rem 0.5rem 1rem;
+  }
+
+  .workspace-status-bar {
+    padding-inline: 0.25rem;
+  }
+
+  .home-workspace,
+  .file-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .repository-directory-heading {
+    align-items: center;
+  }
+
+  .repository-directory .table-scroll > table {
+    min-inline-size: var(--size-table-min);
+  }
+
+  .home-workspace > .quickstart-panel {
+    padding: 0.875rem 0.25rem;
+  }
+
+  .file-workspace > .repository-directory {
+    padding: 0.75rem 0.25rem;
+  }
+
+  .tab-content .form-card form[data-repository-form] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tab-content .manage-table > table {
+    min-inline-size: var(--size-manage-table-min);
+  }
+
+  .page-intro-actions {
+    align-items: flex-start;
+  }
+
+  .form-dialog-content {
+    padding: 1rem;
+  }
+
+  .token-dialog form[data-token-form],
+  .token-dialog [data-token-grant-row] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .token-dialog [data-token-grant-row] > * {
+    grid-column: 1 / -1;
+  }
+
+  .site-footer {
+    padding-inline: 0.625rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .site-header .icon-button,
+  .site-header .session-actions > a,
+  .site-header .header-action,
+  .workspace-navigation a,
+  .repository-directory-actions .button,
+  .repository-link {
+    min-block-size: 2.75rem;
+  }
+
+  .repository-directory .entry-link {
+    min-block-size: 2.75rem;
+  }
+
+  .repository-directory .entry-inspector-button {
+    inline-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+
+  .repository-directory .table-scroll tbody th,
+  .repository-directory .table-scroll tbody td {
+    padding-block: 0.125rem;
+  }
+}

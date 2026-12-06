@@ -18,9 +18,12 @@ export const nonce = randomBytes(6).toString("hex");
 export const repositorySlug = `browser-${nonce}`;
 
 export const filePath = "com/acme/demo/1.0.0/demo-1.0.0.jar";
+export const deleteFilePath = "com/acme/delete-fixture/1.0.0/delete-fixture-1.0.0.jar";
 export const fileBody = Buffer.from(
   `maven-serverless browser fixture ${nonce}\u0000${"artifact-byte,".repeat(128)}`,
 );
+export const deleteFileBody = Buffer.from(`maven-serverless delete fixture ${nonce}`);
+export const deleteFileSha256 = createHash("sha256").update(deleteFileBody).digest("hex");
 export const fileSha256 = createHash("sha256").update(fileBody).digest("hex");
 export const siblingPath = "com/acmecorp/hidden/1.0.0/hidden-1.0.0.jar";
 export const crossOriginImagePath = "com/acme/images/1.0.0/images-1.0.0.png";
@@ -43,6 +46,8 @@ export interface SeededState {
   readonly repositoryRevision: number;
   readonly repositorySlug: string;
   readonly filePath: string;
+  readonly deleteFilePath: string;
+  readonly deleteFileSha256: string;
   readonly siblingPath: string;
   readonly crossOriginImagePath: string;
   readonly fileSha256: string;
@@ -121,8 +126,9 @@ async function createSession(
 export async function seedBrowserState(
   browser: Browser,
   request: APIRequestContext,
+  browserName: string,
 ): Promise<SeededState> {
-  const statePath = resolve(runDirectory, "browser-test-state.json");
+  const statePath = resolve(runDirectory, `browser-test-state-${browserName}.json`);
   if (existsSync(statePath)) {
     return JSON.parse(readFileSync(statePath, "utf8")) as SeededState;
   }
@@ -134,20 +140,57 @@ export async function seedBrowserState(
     },
     data: { secret: bootstrapSecret },
   });
-  await expectStatus(bootstrap, 201);
-  const bootstrapPayload = (await bootstrap.json()) as {
-    installed: boolean;
-    token: TokenCredential & { role: string };
-  };
-  expect(bootstrapPayload.installed).toBe(true);
-  expect(bootstrapPayload.token.role).toBe("admin");
-  expect(bootstrapPayload.token.tokenId).toMatch(/^t_[A-Za-z0-9_-]{16}$/u);
-  expect(bootstrapPayload.token.secret).toMatch(/^[A-Za-z0-9_-]{43}$/u);
-
-  const admin = {
-    tokenId: bootstrapPayload.token.tokenId,
-    secret: bootstrapPayload.token.secret,
-  };
+  let admin: TokenCredential;
+  if (bootstrap.status() === 201) {
+    const bootstrapPayload = (await bootstrap.json()) as {
+      installed: boolean;
+      token: TokenCredential & { role: string };
+    };
+    expect(bootstrapPayload.installed).toBe(true);
+    expect(bootstrapPayload.token.role).toBe("admin");
+    expect(bootstrapPayload.token.tokenId).toMatch(/^t_[A-Za-z0-9_-]{16}$/u);
+    expect(bootstrapPayload.token.secret).toMatch(/^[A-Za-z0-9_-]{43}$/u);
+    admin = {
+      tokenId: bootstrapPayload.token.tokenId,
+      secret: bootstrapPayload.token.secret,
+    };
+  } else if (bootstrap.status() === 409 && browserName !== "chromium") {
+    const chromiumStatePath = resolve(runDirectory, "browser-test-state-chromium.json");
+    if (!existsSync(chromiumStatePath)) {
+      await expectStatus(bootstrap, 201);
+      throw new Error("Chromium browser state is unavailable for this project seed");
+    }
+    const chromiumState = JSON.parse(readFileSync(chromiumStatePath, "utf8")) as SeededState;
+    const issuerContext = await browser.newContext({
+      storageState: chromiumState.adminStorageState,
+    });
+    try {
+      const issuerPage = await issuerContext.newPage();
+      await issuerPage.goto(`${origin}/admin/repositories`);
+      const issued = await authenticatedFetch<{
+        readonly token: { readonly tokenId: string };
+        readonly secret: string;
+      }>(issuerPage, "/api/v1/tokens", {
+        method: "POST",
+        body: {
+          label: `Browser ${browserName} admin`,
+          role: "admin",
+          expiresInDays: 365,
+          grants: [],
+        },
+      });
+      expect(issued.status).toBe(201);
+      admin = {
+        tokenId: issued.body.token.tokenId,
+        secret: issued.body.secret,
+      };
+    } finally {
+      await issuerContext.close();
+    }
+  } else {
+    await expectStatus(bootstrap, 201);
+    throw new Error("Browser fixture bootstrap returned an unexpected response");
+  }
   const adminSession = await createSession(browser, admin);
   expect(adminSession.session.identity?.role).toBe("admin");
   expect(adminSession.session.csrfToken).toMatch(/^[A-Za-z0-9_-]{43}$/u);
@@ -176,6 +219,11 @@ export async function seedBrowserState(
       {
         path: siblingPath,
         body: Buffer.from(`hidden sibling ${nonce}`),
+        contentType: "application/octet-stream",
+      },
+      {
+        path: deleteFilePath,
+        body: deleteFileBody,
         contentType: "application/octet-stream",
       },
       { path: crossOriginImagePath, body: crossOriginImageBody, contentType: "image/png" },
@@ -239,6 +287,8 @@ export async function seedBrowserState(
     repositoryRevision: repositoryDocument.revision,
     repositorySlug,
     filePath,
+    deleteFilePath,
+    deleteFileSha256,
     siblingPath,
     crossOriginImagePath,
     fileSha256,

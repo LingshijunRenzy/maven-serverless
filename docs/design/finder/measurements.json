@@ -121,14 +121,14 @@
     ],
     "minFontSize": 13,
     "rowHeights": [
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625
+      109.375,
+      109.375,
+      109.375,
+      109.375,
+      109.375,
+      109.375,
+      109.375,
+      109.375
     ],
     "tableTop": 154,
     "toolbarHeight": 61,
@@ -137,7 +137,7 @@
     "inspectorShown": false,
     "windowSize": {
       "width": 390,
-      "height": 1118.3203125
+      "height": 1118.1875
     },
     "colors": {
       "stage": "#eceef1",
@@ -279,14 +279,14 @@
     ],
     "minFontSize": 13,
     "rowHeights": [
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625
+      109.375,
+      109.375,
+      109.375,
+      109.375,
+      109.375,
+      109.375,
+      109.375,
+      109.375
     ],
     "tableTop": 154,
     "toolbarHeight": 61,
@@ -295,7 +295,7 @@
     "inspectorShown": false,
     "windowSize": {
       "width": 390,
-      "height": 1118.3203125
+      "height": 1118.1875
     },
     "colors": {
       "stage": "#eceef1",
@@ -341,7 +341,7 @@
       28,
       28
     ],
-    "tableTop": 124.1953125,
+    "tableTop": 124.1875,
     "toolbarHeight": 48,
     "sidebarWidth": 188,
     "inspectorWidth": 384,
@@ -394,7 +394,7 @@
       28,
       28
     ],
-    "tableTop": 124.1953125,
+    "tableTop": 124.1875,
     "toolbarHeight": 48,
     "sidebarWidth": 188,
     "inspectorWidth": 384,
@@ -437,23 +437,23 @@
     ],
     "minFontSize": 13,
     "rowHeights": [
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625
+      109.375,
+      109.375,
+      109.375,
+      109.375,
+      109.375,
+      109.375,
+      109.375,
+      109.375
     ],
-    "tableTop": 153.1953125,
+    "tableTop": 153.1875,
     "toolbarHeight": 61,
     "sidebarWidth": 0,
     "inspectorWidth": 0,
     "inspectorShown": false,
     "windowSize": {
       "width": 390,
-      "height": 1117.515625
+      "height": 1117.375
     },
     "colors": {
       "stage": "#eceef1",
@@ -474,7 +474,7 @@
     "resourceFailures": []
   },
   {
-    "variant": "finder",
+    "variant": "material",
     "theme": "light",
     "scene": "file",
     "viewport": {
@@ -490,8 +490,8 @@
     ],
     "minFontSize": 13,
     "rowHeights": [],
-    "toolbarHeight": 54,
-    "sidebarWidth": 200,
+    "toolbarHeight": 55,
+    "sidebarWidth": 208,
     "inspectorWidth": 384,
     "inspectorShown": true,
     "windowSize": {
@@ -517,7 +517,7 @@
     "resourceFailures": []
   },
   {
-    "variant": "finder",
+    "variant": "material",
     "theme": "light",
     "scene": "repositories",
     "viewport": {
@@ -533,159 +533,18 @@
     ],
     "minFontSize": 13,
     "rowHeights": [
-      30,
-      30,
-      30
+      34,
+      34,
+      34
     ],
-    "tableTop": 131,
-    "toolbarHeight": 54,
-    "sidebarWidth": 200,
+    "tableTop": 132,
+    "toolbarHeight": 55,
+    "sidebarWidth": 208,
     "inspectorWidth": 384,
     "inspectorShown": true,
     "windowSize": {
       "width": 1376,
       "height": 820
-    },
-    "colors": {
-      "stage": "#eceef1",
-      "surface": "#ffffff",
-      "toolbar": "#f5f5f6",
-      "sidebar": "#f0f0f2",
-      "stripe": "#f6f6f8",
-      "text": "#27272b",
-      "muted": "#606066",
-      "control-border": "#898990",
-      "accent": "#2563eb",
-      "on-accent": "#ffffff",
-      "accent-soft": "#edf3ff",
-      "selection": "#2563eb",
-      "on-selection": "#ffffff",
-      "sidebar-selection": "#dedee4"
-    },
-    "resourceFailures": []
-  },
-  {
-    "variant": "finder",
-    "theme": "light",
-    "scene": "directory",
-    "viewport": {
-      "width": 320,
-      "height": 844
-    },
-    "documentWidth": 320,
-    "clientWidth": 320,
-    "fontSizes": [
-      "14px",
-      "13px"
-    ],
-    "minFontSize": 13,
-    "rowHeights": [
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625,
-      109.390625
-    ],
-    "tableTop": 171.390625,
-    "toolbarHeight": 61,
-    "sidebarWidth": 0,
-    "inspectorWidth": 0,
-    "inspectorShown": false,
-    "windowSize": {
-      "width": 320,
-      "height": 1181.7109375
-    },
-    "colors": {
-      "stage": "#eceef1",
-      "surface": "#ffffff",
-      "toolbar": "#f5f5f6",
-      "sidebar": "#f0f0f2",
-      "stripe": "#f6f6f8",
-      "text": "#27272b",
-      "muted": "#606066",
-      "control-border": "#898990",
-      "accent": "#2563eb",
-      "on-accent": "#ffffff",
-      "accent-soft": "#edf3ff",
-      "selection": "#2563eb",
-      "on-selection": "#ffffff",
-      "sidebar-selection": "#dedee4"
-    },
-    "resourceFailures": []
-  },
-  {
-    "variant": "finder",
-    "theme": "light",
-    "scene": "file",
-    "viewport": {
-      "width": 320,
-      "height": 844
-    },
-    "documentWidth": 320,
-    "clientWidth": 320,
-    "fontSizes": [
-      "14px",
-      "13px"
-    ],
-    "minFontSize": 13,
-    "rowHeights": [],
-    "toolbarHeight": 61,
-    "sidebarWidth": 0,
-    "inspectorWidth": 0,
-    "inspectorShown": false,
-    "windowSize": {
-      "width": 320,
-      "height": 844
-    },
-    "colors": {
-      "stage": "#eceef1",
-      "surface": "#ffffff",
-      "toolbar": "#f5f5f6",
-      "sidebar": "#f0f0f2",
-      "stripe": "#f6f6f8",
-      "text": "#27272b",
-      "muted": "#606066",
-      "control-border": "#898990",
-      "accent": "#2563eb",
-      "on-accent": "#ffffff",
-      "accent-soft": "#edf3ff",
-      "selection": "#2563eb",
-      "on-selection": "#ffffff",
-      "sidebar-selection": "#dedee4"
-    },
-    "resourceFailures": []
-  },
-  {
-    "variant": "finder",
-    "theme": "light",
-    "scene": "repositories",
-    "viewport": {
-      "width": 320,
-      "height": 844
-    },
-    "documentWidth": 320,
-    "clientWidth": 320,
-    "fontSizes": [
-      "14px",
-      "13px"
-    ],
-    "minFontSize": 13,
-    "rowHeights": [
-      109.390625,
-      109.390625,
-      109.390625
-    ],
-    "tableTop": 154,
-    "toolbarHeight": 61,
-    "sidebarWidth": 0,
-    "inspectorWidth": 0,
-    "inspectorShown": false,
-    "windowSize": {
-      "width": 320,
-      "height": 844
     },
     "colors": {
       "stage": "#eceef1",

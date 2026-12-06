@@ -14,7 +14,7 @@
     },
     {
       "severity": "info",
-      "message": "Design system defines 46 colors, 16 typography scales, 6 rounding levels, 28 spacing tokens, 38 components.",
+      "message": "Design system defines 46 colors, 16 typography scales, 8 rounding levels, 28 spacing tokens, 38 components.",
       "rule": "token-summary"
     }
   ],

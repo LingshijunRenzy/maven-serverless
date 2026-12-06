@@ -3,7 +3,7 @@ const query = new URLSearchParams(location.search);
 const allowedVariants = ["finder", "material", "compact"];
 const allowedThemes = ["light", "dark", "system"];
 const allowedScenes = ["directory", "file", "repositories"];
-root.dataset.variant = allowedVariants.includes(query.get("variant")) ? query.get("variant") : "finder";
+root.dataset.variant = allowedVariants.includes(query.get("variant")) ? query.get("variant") : "material";
 root.dataset.theme = allowedThemes.includes(query.get("theme")) ? query.get("theme") : "light";
 
 const fixtureTime = "4 Dec 2026, 22:59";

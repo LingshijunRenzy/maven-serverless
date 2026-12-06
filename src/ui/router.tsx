@@ -385,10 +385,18 @@ async function renderBrowse(context: UiContext) {
           file.path,
         );
         const dependency = await metadataImportCoordinate(context.env, repository, file);
+        const repositoriesPage = await repoService.list(principal, { limit: 50 });
+        const sidebarRepositories = repositoriesPage.items.some(
+          (candidate) => candidate.id === repository.id,
+        )
+          ? repositoriesPage.items
+          : [repository, ...repositoriesPage.items];
         return html(
           context,
           <FilePage
             repository={repository}
+            repositories={sidebarRepositories}
+            nextRepositoryCursor={repositoriesPage.nextCursor}
             file={file}
             appOrigin={config.appOrigin}
             canDelete={canDelete}
@@ -435,6 +443,7 @@ async function renderBrowse(context: UiContext) {
           prefix,
           entries,
           uploadRepositories,
+          appOrigin: config.appOrigin,
         }}
       />,
     );
@@ -544,6 +553,9 @@ async function renderAdminAudit(context: UiContext) {
       <AdminAuditPage
         events={page.items}
         nextCursor={page.nextCursor}
+        repositories={
+          await listAllAdminRepositories(repositoryService(context.env), getApiPrincipal(context))
+        }
         site={parseRuntimeConfig(context.env).site}
       />,
     );

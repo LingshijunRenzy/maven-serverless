@@ -135,22 +135,24 @@ export function UploadDialog({ title = "Upload here", ...formProps }: UploadDial
       id="upload-dialog"
       class="upload-dialog"
       data-upload-dialog
+      closedby="any"
       aria-labelledby="upload-dialog-heading"
     >
       <div class="upload-dialog-card">
         <div class="dialog-heading">
           <div>
-            <p class="eyebrow">Maven publishing</p>
             <h2 id="upload-dialog-heading">{title}</h2>
           </div>
-          <button
-            class="icon-button dialog-close"
-            type="button"
-            data-upload-dialog-close
-            aria-label="Close upload dialog"
-          >
-            <span aria-hidden="true">×</span>
-          </button>
+          <form method="dialog" class="dialog-close-form">
+            <button
+              class="icon-button dialog-close"
+              type="submit"
+              value="close"
+              aria-label="Close upload dialog"
+            >
+              <span aria-hidden="true">×</span>
+            </button>
+          </form>
         </div>
         <UploadForm {...formProps} />
       </div>

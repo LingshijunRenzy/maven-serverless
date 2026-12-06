@@ -10,8 +10,8 @@ import {
 
 let seeded: SeededState;
 
-test.beforeAll(async ({ browser, request }) => {
-  seeded = await seedBrowserState(browser, request);
+test.beforeAll(async ({ browser, browserName, request }) => {
+  seeded = await seedBrowserState(browser, request, browserName);
 });
 
 test("SEC-SR-04 applies CORP to real same-origin and cross-origin image loads", async ({

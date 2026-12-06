@@ -20,10 +20,34 @@ const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const browserRunsRoot = resolve(repositoryRoot, ".state/browser-runs");
 const wranglerEntrypoint = resolve(repositoryRoot, "node_modules/wrangler/bin/wrangler.js");
 const requestedArguments = process.argv.slice(2);
-if (requestedArguments.some((argument) => argument !== "--security")) {
-  throw new Error("usage: node scripts/test-browser.mjs [--security]");
+const browserProjects = requestedArguments
+  .filter((argument) => argument.startsWith("--project="))
+  .map((argument) => argument.slice("--project=".length));
+const testFilters = requestedArguments.filter(
+  (argument) => argument.startsWith("--grep=") || argument.startsWith("--grep-invert="),
+);
+const supportedProjects = new Set(["chromium", "firefox", "webkit"]);
+if (
+  requestedArguments.some(
+    (argument) =>
+      argument !== "--security" &&
+      !argument.startsWith("--project=") &&
+      !argument.startsWith("--grep=") &&
+      !argument.startsWith("--grep-invert="),
+  ) ||
+  browserProjects.some((project) => !supportedProjects.has(project)) ||
+  (requestedArguments.includes("--security") && requestedArguments.length > 1)
+) {
+  throw new Error(
+    "usage: node scripts/test-browser.mjs [--security | --project=<chromium|firefox|webkit>... [--grep=<pattern>]]",
+  );
 }
 const securitySuite = requestedArguments.includes("--security");
+const effectiveBrowserProjects = securitySuite
+  ? ["chromium"]
+  : browserProjects.length > 0
+    ? browserProjects
+    : ["chromium", "webkit"];
 const workerReadyTimeoutMs = 90_000;
 const gracefulStopTimeoutMs = 10_000;
 const forceStopTimeoutMs = 5_000;
@@ -836,7 +860,10 @@ async function main() {
       "test",
       "--config",
       "tests/browser/playwright.config.ts",
-      ...(securitySuite ? ["tests/browser/security.spec.ts"] : []),
+      ...(securitySuite
+        ? ["--project=chromium", "tests/browser/security.spec.ts"]
+        : effectiveBrowserProjects.map((project) => `--project=${project}`)),
+      ...testFilters,
     ];
     const playwright = await runCapturedCommand(
       commands,
@@ -920,8 +947,8 @@ async function main() {
           commands: summarizeCommands(commands),
           tests,
           browser: {
-            project: "chromium",
-            suite: securitySuite ? "security" : "full",
+            project: effectiveBrowserProjects.join(","),
+            suite: securitySuite ? "security" : testFilters.length > 0 ? "targeted" : "full",
             workers: 1,
             screenshots: "off",
             video: "off",

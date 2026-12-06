@@ -1,4 +1,4 @@
-import { ClipboardCopy, CornerUpLeft, FileText, Folder, LibraryBig } from "lucide";
+import { ClipboardCopy, CornerUpLeft, FileText, Folder } from "lucide";
 import type { VisibleFileInfo } from "../application/browse";
 import type { RepositoryRecord } from "../application/repositories";
 import { classifyMavenPath } from "../domain/maven-path";
@@ -7,7 +7,7 @@ import type { EntryPage } from "../domain/publication";
 import type { CanonicalPath } from "../domain/types";
 import type { SiteSettings } from "../env";
 import { LucideIcon } from "./icons";
-import { Page, SiteIdentity, WorkspaceNavigation } from "./layout";
+import { Page, WorkspaceNavigation } from "./layout";
 import { UploadDialog } from "./upload-form";
 
 export interface RepositoryDirectorySelection {
@@ -15,6 +15,7 @@ export interface RepositoryDirectorySelection {
   readonly prefix: CanonicalPath;
   readonly entries: EntryPage;
   readonly uploadRepositories: readonly RepositoryRecord[];
+  readonly appOrigin: string;
 }
 
 export interface RepositoryPageOptions {
@@ -44,45 +45,42 @@ export function HomePage({
       site={site}
       showNavigation={false}
     >
-      <SiteIdentity site={site} />
       <section class="tab-shell repository-tab-shell">
-        <WorkspaceNavigation />
+        <WorkspaceNavigation
+          repositories={repositories}
+          nextRepositoryCursor={nextCursor}
+          {...(primaryRepository === null
+            ? {}
+            : { selectedRepositorySlug: primaryRepository.slug })}
+        />
         <div class="tab-content" data-workspace-content tabindex={-1}>
-          <div class="home-workspace">
-            <section aria-labelledby="repository-heading" class="repository-browser">
-              <h2 id="repository-heading" class="visually-hidden">
-                Repositories
-              </h2>
+          <div
+            class={`home-workspace${primaryRepository === null ? " repository-index-workspace" : ""}`}
+          >
+            <section
+              aria-labelledby={
+                selectedDirectory === null && repositories.length > 0
+                  ? "repository-heading"
+                  : undefined
+              }
+              class="repository-browser"
+            >
+              {selectedDirectory === null && repositories.length > 0 ? (
+                <h1 id="repository-heading" class="visually-hidden">
+                  Repositories
+                </h1>
+              ) : null}
               {selectedDirectory === null ? (
                 repositories.length === 0 ? (
-                  <div class="empty-state compact" role="status">
-                    <h3>No repositories are visible</h3>
+                  <section class="workspace-empty-state" aria-labelledby="repository-heading">
+                    <h1 id="repository-heading">No repositories available</h1>
                     <p>Ask an administrator for access, or create a repository after signing in.</p>
-                  </div>
+                  </section>
                 ) : (
-                  <ul class="repository-list">
-                    {repositories.map((repository) => (
-                      <li>
-                        <a
-                          class="repository-link"
-                          href={`/browse/${repository.slug}/`}
-                          data-content-navigation
-                        >
-                          <span class="repository-icon">
-                            <LucideIcon icon={LibraryBig} />
-                          </span>
-                          <span class="repository-copy">
-                            <strong>{repository.displayName}</strong>
-                            <span class="muted">{repository.slug}</span>
-                          </span>
-                          <span class="badge">{repository.visibility}</span>
-                          <span class="chevron" aria-hidden="true">
-                            ›
-                          </span>
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
+                  <section class="workspace-empty-state" aria-labelledby="repository-heading">
+                    <h1 id="repository-heading">Choose a repository</h1>
+                    <p>Select a repository in the sidebar to browse its published files.</p>
+                  </section>
                 )
               ) : (
                 <RepositoryDirectory selection={selectedDirectory} />
@@ -96,17 +94,17 @@ export function HomePage({
               />
             )}
           </div>
-          {selectedDirectory === null && nextCursor !== null ? (
-            <nav aria-label="Repository pages" class="pagination">
-              <a
-                class="button button-secondary"
-                href={`/?cursor=${encodeURIComponent(nextCursor)}`}
-                data-content-navigation
-              >
-                Next repositories
-              </a>
-            </nav>
-          ) : null}
+          {selectedDirectory === null ? (
+            <WorkspaceStatusBar
+              path="Repositories"
+              count={`${repositories.length}${nextCursor === null ? "" : "+"} ${repositories.length === 1 && nextCursor === null ? "repository" : "repositories"}`}
+            />
+          ) : (
+            <WorkspaceStatusBar
+              path={`${selectedDirectory.repository.slug}${selectedDirectory.prefix === "" ? "" : ` / ${selectedDirectory.prefix}`}`}
+              count={`${selectedDirectory.entries.items.length}${selectedDirectory.entries.nextCursor === null ? "" : "+"} ${selectedDirectory.entries.items.length === 1 && selectedDirectory.entries.nextCursor === null ? "item" : "items"}`}
+            />
+          )}
         </div>
       </section>
     </Page>
@@ -123,15 +121,59 @@ function ImportCard({
   readonly dependency: ImportCoordinate | null;
 }) {
   return (
-    <aside class="panel quickstart-panel" aria-labelledby="quickstart-heading">
+    <aside
+      class="panel quickstart-panel"
+      id="workspace-inspector"
+      aria-labelledby="quickstart-heading"
+      data-workspace-inspector
+      data-inspector-repository={repository?.slug}
+      data-inspector-origin={appOrigin}
+      data-inspector-visibility={repository?.visibility ?? "public"}
+    >
       <h2 id="quickstart-heading">Import dependencies</h2>
-      <p class="muted">
+      <p class="muted" data-inspector-description>
         {repository === null
           ? "Choose a repository, then replace the example coordinates with an artifact from the browser."
           : dependency === null
             ? `Use ${repository.displayName} from Maven or Gradle. Open a standard artifact to fill in its exact coordinate.`
             : `Use the selected ${dependency.groupId}:${dependency.artifactId}:${dependency.version} artifact from Maven or Gradle.`}
       </p>
+      <section class="inspector-file-information" data-inspector-file-info hidden>
+        <h3>Selected file</h3>
+        <p class="inspector-selected-name" data-inspector-file-name></p>
+        <dl class="detail-list">
+          <div>
+            <dt>Path</dt>
+            <dd data-inspector-file-path></dd>
+          </div>
+          <div>
+            <dt>Kind</dt>
+            <dd data-inspector-file-kind></dd>
+          </div>
+          <div>
+            <dt>Modified</dt>
+            <dd data-inspector-file-modified></dd>
+          </div>
+          <div>
+            <dt>Size</dt>
+            <dd data-inspector-file-size></dd>
+          </div>
+        </dl>
+        <a
+          class="button button-secondary"
+          data-inspector-file-open
+          data-content-navigation
+          href={repository === null ? "/" : `/browse/${repository.slug}/`}
+        >
+          Open file details
+        </a>
+      </section>
+      <p
+        class="visually-hidden"
+        data-inspector-selection-status
+        role="status"
+        aria-live="polite"
+      ></p>
       <div class="code-tabs" data-code-tabs>
         <div class="code-tab-list" role="tablist" aria-label="Build tool">
           <button
@@ -182,11 +224,14 @@ function ImportCard({
             value={mavenImportSnippet(repository, appOrigin, dependency)}
           />
           {repository?.visibility === "private" ? (
-            <CopyBlock
-              id="maven-settings-code"
-              label="settings.xml"
-              value={mavenSettingsSnippet(repository)}
-            />
+            <details class="snippet-details">
+              <summary>Maven credentials (settings.xml)</summary>
+              <CopyBlock
+                id="maven-settings-code"
+                label="settings.xml"
+                value={mavenSettingsSnippet(repository)}
+              />
+            </details>
           ) : null}
         </section>
         <section
@@ -237,15 +282,31 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
     <section class="repository-directory" aria-labelledby="contents-heading">
       <div class="repository-directory-heading">
         <Breadcrumbs slug={repository.slug} path={prefix} />
+        {uploadRepositories.length === 0 ? null : (
+          <div class="repository-directory-actions">
+            <button
+              class="button button-info"
+              type="button"
+              data-upload-open
+              data-upload-repository={repository.slug}
+              aria-controls="upload-dialog"
+            >
+              Upload here
+            </button>
+          </div>
+        )}
       </div>
       <div class="directory-title">
-        <h2 id="contents-heading">
+        <h1 id="contents-heading">
           {prefix === "" ? repository.displayName : prefix.split("/").at(-1)}
-        </h2>
+        </h1>
         <span class="badge">{repository.visibility}</span>
       </div>
-      <div class="table-scroll">
+      <section class="table-scroll" aria-labelledby="directory-contents-caption" tabindex={0}>
         <table>
+          <caption id="directory-contents-caption" class="visually-hidden">
+            Contents of {repository.displayName} at {prefix === "" ? "repository root" : prefix}
+          </caption>
           <thead>
             <tr>
               <th scope="col">Name</th>
@@ -276,6 +337,28 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
               entries.items.map((entry) => (
                 <tr>
                   <td>
+                    {entry.kind === "file" ? (
+                      <button
+                        class="entry-inspector-button"
+                        type="button"
+                        data-select-file
+                        aria-pressed="false"
+                        aria-label={`Show information for ${entry.name}`}
+                        data-file-name={entry.name}
+                        data-file-path={entry.path}
+                        data-file-kind="File"
+                        data-file-size={entry.size}
+                        data-file-updated-at={entry.updatedAt}
+                        data-file-href={`/browse/${repository.slug}/${canonicalPathToUrlPath(entry.path)}`}
+                        data-dependency-group={entryDependency(entry.path, entry.name)?.groupId}
+                        data-dependency-artifact={
+                          entryDependency(entry.path, entry.name)?.artifactId
+                        }
+                        data-dependency-version={entryDependency(entry.path, entry.name)?.version}
+                      >
+                        <span aria-hidden="true">i</span>
+                      </button>
+                    ) : null}
                     <a
                       class="entry-link"
                       href={`/browse/${repository.slug}/${canonicalPathToUrlPath(entry.path)}${entry.kind === "directory" ? "/" : ""}`}
@@ -300,26 +383,13 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
             )}
           </tbody>
         </table>
-      </div>
+      </section>
       {nextHref === null ? null : (
         <nav class="pagination" aria-label="Directory pages">
           <a class="button button-secondary" href={nextHref} data-content-navigation>
             Next entries
           </a>
         </nav>
-      )}
-      {uploadRepositories.length === 0 ? null : (
-        <div class="repository-directory-footer">
-          <button
-            class="button button-info"
-            type="button"
-            data-upload-open
-            data-upload-repository={repository.slug}
-            aria-controls="upload-dialog"
-          >
-            Upload here
-          </button>
-        </div>
       )}
       {uploadRepositories.length === 0 ? null : (
         <UploadDialog
@@ -329,6 +399,15 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
         />
       )}
     </section>
+  );
+}
+
+function WorkspaceStatusBar({ path, count }: { readonly path: string; readonly count: string }) {
+  return (
+    <div class="workspace-status-bar">
+      <code>{path}</code>
+      <span>{count}</span>
+    </div>
   );
 }
 
@@ -422,6 +501,8 @@ function LocalTimestamp({ value }: { readonly value: number }) {
 
 export interface FilePageOptions {
   readonly repository: RepositoryRecord;
+  readonly repositories: readonly RepositoryRecord[];
+  readonly nextRepositoryCursor: string | null;
   readonly file: VisibleFileInfo;
   readonly appOrigin: string;
   readonly canDelete: boolean;
@@ -628,6 +709,27 @@ function directoryDependency(selection: RepositoryDirectorySelection): ImportCoo
   return null;
 }
 
+function entryDependency(path: CanonicalPath, name: string): ImportCoordinate | null {
+  const classification = classifyMavenPath(path);
+  if (
+    classification.kind !== "artifact" ||
+    classification.coordinates === null ||
+    classification.signature
+  ) {
+    return null;
+  }
+  const { artifactId, baseVersion, groupId } = classification.coordinates;
+  const prefix = `${artifactId}-${baseVersion}.`;
+  if (!name.startsWith(prefix)) {
+    return null;
+  }
+  const type = name.slice(prefix.length);
+  if (type.length === 0 || type.includes("/") || type === "module") {
+    return null;
+  }
+  return { groupId, artifactId, version: baseVersion };
+}
+
 function xmlText(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
@@ -681,7 +783,7 @@ function CopyBlock({
         >
           <LucideIcon icon={ClipboardCopy} />
         </button>
-        <pre>
+        <pre tabindex={0}>
           <code id={id}>{value}</code>
         </pre>
       </div>
@@ -692,6 +794,8 @@ function CopyBlock({
 
 export function FilePage({
   repository,
+  repositories,
+  nextRepositoryCursor,
   file,
   appOrigin,
   canDelete,
@@ -702,10 +806,20 @@ export function FilePage({
   const downloadUrl = `/maven/${repository.slug}/${canonicalPathToUrlPath(file.path)}`;
   const dependency = dependencyOverride ?? fileImportCoordinate(file);
   return (
-    <Page title={`${file.name} · ${repository.displayName}`} site={site} showNavigation={false}>
-      <SiteIdentity site={site} />
+    <Page
+      title={`${file.name} · ${repository.displayName}`}
+      site={site}
+      showNavigation={false}
+      repositories={repositories}
+      nextRepositoryCursor={nextRepositoryCursor}
+      selectedRepositorySlug={repository.slug}
+    >
       <section class="tab-shell repository-tab-shell">
-        <WorkspaceNavigation />
+        <WorkspaceNavigation
+          repositories={repositories}
+          nextRepositoryCursor={nextRepositoryCursor}
+          selectedRepositorySlug={repository.slug}
+        />
         <div class="tab-content" data-workspace-content tabindex={-1}>
           <div class="home-workspace file-workspace">
             <section class="repository-directory details-panel" aria-labelledby="details-heading">
@@ -806,6 +920,7 @@ export function FilePage({
             </section>
             <ImportCard repository={repository} appOrigin={appOrigin} dependency={dependency} />
           </div>
+          <WorkspaceStatusBar path={`${repository.slug} / ${file.path}`} count="1 file" />
         </div>
       </section>
     </Page>
@@ -816,7 +931,6 @@ export function LoginPage({ site }: { readonly site: SiteSettings }) {
   return (
     <Page title="Sign in" site={site}>
       <section class="form-card">
-        <p class="eyebrow">Browser access</p>
         <h1>Sign in</h1>
         <p class="lede">Use a repository token issued by an administrator.</p>
         <form method="post" action="/api/v1/session" data-login-form>
@@ -838,7 +952,6 @@ export function SetupPage({ site }: { readonly site: SiteSettings }) {
   return (
     <Page title="Initial setup" site={site}>
       <section class="form-card">
-        <p class="eyebrow">One-time initialization</p>
         <h1>Set up this service</h1>
         <p class="lede">
           Enter the bootstrap secret configured by the operator. It is never embedded in this page.
@@ -870,7 +983,6 @@ export function ErrorPage({
   return (
     <Page title={`${status} · ${title}`} site={site}>
       <section class="error-state" role="alert">
-        <p class="eyebrow">Request could not be completed</p>
         <h1>{title}</h1>
         <p>{message}</p>
         <a class="button button-secondary" href="/">

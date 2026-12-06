@@ -1,4 +1,5 @@
 import { canonicalPathToUrlPath, parseDecodedLogicalPath } from "../../src/domain/path";
+import { showModalWithInvoker } from "./native-dialog";
 import { apiFetch, getSessionCsrfToken } from "./session-controller";
 
 const API_PREFIX = "/api/v1";
@@ -58,7 +59,6 @@ const SELECTORS = {
   uploadFormStatus: "[data-upload-form-status]",
   uploadOpen: "[data-upload-open]",
   uploadDialog: "[data-upload-dialog]",
-  uploadDialogClose: "[data-upload-dialog-close]",
 } as const;
 
 type JsonRecord = Record<string, unknown>;
@@ -109,7 +109,6 @@ const submittingForms = new WeakSet<HTMLFormElement>();
 const queuedFiles = new WeakMap<HTMLLIElement, File>();
 const activeUploads = new WeakMap<HTMLLIElement, ActiveUpload>();
 const initializedUploadOpeners = new WeakSet<HTMLButtonElement>();
-const dialogOpeners = new WeakMap<HTMLDialogElement, HTMLButtonElement>();
 
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -1357,19 +1356,23 @@ function initUploadDialogs(): void {
       continue;
     }
     const dialog = element;
-    dialog.addEventListener("click", (event) => {
-      if (event.target === dialog) {
-        dialog.close();
-      }
-    });
-    dialog.addEventListener("close", () => {
-      const opener = dialogOpeners.get(dialog);
-      dialogOpeners.delete(dialog);
-      opener?.focus();
-    });
-    for (const close of dialog.querySelectorAll<HTMLButtonElement>(SELECTORS.uploadDialogClose)) {
-      close.addEventListener("click", () => {
-        dialog.close();
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      let pressedOutside = false;
+      const isOutside = (event: PointerEvent): boolean => {
+        const rect = dialog.getBoundingClientRect();
+        return (
+          event.clientX < rect.left ||
+          event.clientX > rect.right ||
+          event.clientY < rect.top ||
+          event.clientY > rect.bottom
+        );
+      };
+      dialog.addEventListener("pointerdown", (event) => {
+        pressedOutside = isOutside(event);
+      });
+      dialog.addEventListener("pointerup", (event) => {
+        if (pressedOutside && isOutside(event) && dialog.open) dialog.close();
+        pressedOutside = false;
       });
     }
   }
@@ -1400,8 +1403,7 @@ function initUploadDialogs(): void {
         }
         repository.value = option.value;
       }
-      dialogOpeners.set(dialog, element);
-      dialog.showModal();
+      showModalWithInvoker(dialog, element);
     });
   }
 }

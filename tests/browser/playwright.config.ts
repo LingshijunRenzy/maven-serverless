@@ -53,9 +53,16 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   projects: [
+    { name: "chromium", use: { browserName: "chromium" } },
     {
-      name: "chromium",
-      use: { browserName: "chromium" },
+      name: "firefox",
+      use: { browserName: "firefox" },
+      grepInvert: /\[Chromium only\]/u,
+    },
+    {
+      name: "webkit",
+      use: { browserName: "webkit" },
+      grepInvert: /\[Chromium only\]/u,
     },
   ],
   use: {

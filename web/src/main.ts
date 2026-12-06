@@ -1,5 +1,6 @@
 import { initFileDelete } from "./delete-controller";
 import { initManagementForms } from "./management-controller";
+import { showModalWithInvoker } from "./native-dialog";
 import { initSessionForms } from "./session-controller";
 
 type Theme = "light" | "dark";
@@ -10,8 +11,366 @@ const CONTENT_NAVIGATION_SELECTOR = "[data-content-navigation]";
 const WORKSPACE_CONTENT_SELECTOR = "[data-workspace-content]";
 const initializedCodeTabs = new WeakSet<HTMLElement>();
 const initializedLocalTimes = new WeakSet<HTMLTimeElement>();
+const initializedManagementDialogOpeners = new WeakSet<HTMLButtonElement>();
+let synchronizedInspectorPanel: HTMLElement | null = null;
 const root = document.documentElement;
 root.dataset.runtime = "ready";
+
+const sidebarToggle = document.querySelector<HTMLButtonElement>("[data-sidebar-toggle]");
+const appFrame = sidebarToggle?.closest<HTMLElement>(".app-frame") ?? null;
+sidebarToggle?.addEventListener("click", () => {
+  if (appFrame === null) return;
+  const collapsed = appFrame.dataset.sidebarCollapsed !== "true";
+  appFrame.dataset.sidebarCollapsed = String(collapsed);
+  sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
+  sidebarToggle.setAttribute("aria-label", collapsed ? "Show sidebar" : "Hide sidebar");
+  sidebarToggle.title = collapsed ? "Show sidebar" : "Hide sidebar";
+});
+
+function initializeManagementDialogs(): void {
+  for (const opener of document.querySelectorAll<HTMLButtonElement>(
+    "[data-management-dialog-open]",
+  )) {
+    if (initializedManagementDialogOpeners.has(opener)) continue;
+    initializedManagementDialogOpeners.add(opener);
+    opener.addEventListener("click", () => {
+      const dialogId = opener.dataset.managementDialogOpen;
+      const dialog = dialogId === undefined ? null : document.getElementById(dialogId);
+      if (dialog instanceof HTMLDialogElement && !dialog.open) {
+        showModalWithInvoker(dialog, opener);
+      }
+    });
+  }
+}
+
+function synchronizeWorkspaceChrome(): void {
+  const inspectorToggle = document.querySelector<HTMLButtonElement>(
+    "[data-workspace-inspector-toggle]",
+  );
+  const inspector = document.querySelector<HTMLElement>("[data-workspace-inspector]");
+  if (inspectorToggle !== null) {
+    inspectorToggle.hidden = inspector === null;
+    if (inspector !== null) {
+      if (synchronizedInspectorPanel !== inspector) {
+        synchronizedInspectorPanel = inspector;
+        inspector.hidden = window.matchMedia("(max-width: 75rem)").matches;
+      }
+      inspectorToggle.setAttribute("aria-expanded", String(!inspector.hidden));
+      inspectorToggle.setAttribute(
+        "aria-label",
+        inspector.hidden ? "Show inspector" : "Hide inspector",
+      );
+      inspectorToggle.title = inspector.hidden ? "Show inspector" : "Hide inspector";
+      if (inspectorToggle.dataset.inspectorInitialized !== "true") {
+        inspectorToggle.dataset.inspectorInitialized = "true";
+        inspectorToggle.addEventListener("click", () => {
+          const currentInspector = document.getElementById("workspace-inspector");
+          if (!(currentInspector instanceof HTMLElement)) return;
+          currentInspector.hidden = !currentInspector.hidden;
+          inspectorToggle.setAttribute("aria-expanded", String(!currentInspector.hidden));
+          inspectorToggle.setAttribute(
+            "aria-label",
+            currentInspector.hidden ? "Show inspector" : "Hide inspector",
+          );
+          inspectorToggle.title = currentInspector.hidden ? "Show inspector" : "Hide inspector";
+        });
+      }
+    }
+  }
+
+  const pathname = window.location.pathname;
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(
+    ".workspace-navigation [data-sidebar-repository]",
+  )) {
+    const slug = link.dataset.sidebarRepository;
+    const isCurrent = slug !== undefined && pathname.startsWith(`/browse/${slug}/`);
+    if (isCurrent) {
+      link.setAttribute("aria-current", "page");
+      const navigation = link.closest<HTMLElement>(".workspace-navigation");
+      if (navigation !== null) {
+        const linkRect = link.getBoundingClientRect();
+        const navigationRect = navigation.getBoundingClientRect();
+        if (linkRect.left < navigationRect.left) {
+          navigation.scrollLeft -= navigationRect.left - linkRect.left;
+        } else if (linkRect.right > navigationRect.right) {
+          navigation.scrollLeft += linkRect.right - navigationRect.right;
+        }
+      }
+      link.scrollIntoView({ block: "nearest", inline: "nearest" });
+    } else {
+      link.removeAttribute("aria-current");
+    }
+  }
+  const repositoriesLink = document.querySelector<HTMLAnchorElement>(
+    ".workspace-navigation .sidebar-all-repositories",
+  );
+  if (repositoriesLink !== null) {
+    if (pathname === "/" || pathname === "/login" || pathname === "/setup") {
+      repositoriesLink.setAttribute("aria-current", "page");
+    } else {
+      repositoriesLink.removeAttribute("aria-current");
+    }
+  }
+}
+
+interface InspectorDependency {
+  readonly groupId: string;
+  readonly artifactId: string;
+  readonly version: string;
+}
+
+function xmlText(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+function formatInspectorSize(size: number): string {
+  if (size < 1_024) return `${size} B`;
+  const units = ["KiB", "MiB", "GiB"] as const;
+  let value = size;
+  let unitIndex = -1;
+  do {
+    value /= 1_024;
+    unitIndex += 1;
+  } while (value >= 1_024 && unitIndex < units.length - 1);
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unitIndex]}`;
+}
+
+function repositoryXml(repositoryUrl: string): string {
+  return [
+    "<repositories>",
+    "  <repository>",
+    "    <id>maven-serverless</id>",
+    `    <url>${repositoryUrl}</url>`,
+    "  </repository>",
+    "</repositories>",
+  ].join("\n");
+}
+
+function mavenDependencyXml(dependency: InspectorDependency | null): string {
+  if (dependency === null) return "";
+  return [
+    "<dependencies>",
+    "  <dependency>",
+    `    <groupId>${xmlText(dependency.groupId)}</groupId>`,
+    `    <artifactId>${xmlText(dependency.artifactId)}</artifactId>`,
+    `    <version>${xmlText(dependency.version)}</version>`,
+    "  </dependency>",
+    "</dependencies>",
+  ].join("\n");
+}
+
+function gradleGroovySnippet(
+  repositoryUrl: string,
+  isPrivate: boolean,
+  dependency: InspectorDependency | null,
+): string {
+  const lines = [
+    ...(isPrivate ? ["import org.gradle.authentication.http.BasicAuthentication", ""] : []),
+    "repositories {",
+    "  maven {",
+    `    name = 'mavenServerless'`,
+    `    url = uri('${repositoryUrl}')`,
+    ...(isPrivate
+      ? [
+          "    credentials {",
+          "      username = providers.environmentVariable('MAVEN_REPO_TOKEN_ID').get()",
+          "      password = providers.environmentVariable('MAVEN_REPO_SECRET').get()",
+          "    }",
+          "    authentication { basic(BasicAuthentication) }",
+        ]
+      : []),
+    "  }",
+    "}",
+  ];
+  if (dependency !== null) {
+    lines.push(
+      "",
+      "dependencies {",
+      `  implementation '${dependency.groupId}:${dependency.artifactId}:${dependency.version}'`,
+      "}",
+    );
+  }
+  return lines.join("\n");
+}
+
+function gradleKotlinSnippet(
+  repositoryUrl: string,
+  isPrivate: boolean,
+  dependency: InspectorDependency | null,
+): string {
+  const lines = [
+    ...(isPrivate ? ["import org.gradle.authentication.http.BasicAuthentication", ""] : []),
+    "repositories {",
+    "  maven {",
+    '    name = "mavenServerless"',
+    `    url = uri("${repositoryUrl}")`,
+    ...(isPrivate
+      ? [
+          "    credentials {",
+          '      username = providers.environmentVariable("MAVEN_REPO_TOKEN_ID").get()',
+          '      password = providers.environmentVariable("MAVEN_REPO_SECRET").get()',
+          "    }",
+          '    authentication { create<BasicAuthentication>("basic") }',
+        ]
+      : []),
+    "  }",
+    "}",
+  ];
+  if (dependency !== null) {
+    lines.push(
+      "",
+      "dependencies {",
+      `  implementation("${dependency.groupId}:${dependency.artifactId}:${dependency.version}")`,
+      "}",
+    );
+  }
+  return lines.join("\n");
+}
+
+function setInspectorCode(panel: HTMLElement, dependency: InspectorDependency | null): void {
+  const repositorySlug = panel.dataset.inspectorRepository;
+  const appOrigin = panel.dataset.inspectorOrigin;
+  if (repositorySlug === undefined || appOrigin === undefined) return;
+  const repositoryUrl = `${appOrigin}/maven/${repositorySlug}`;
+  const repositoryBlock = repositoryXml(repositoryUrl);
+  const dependencyBlock = mavenDependencyXml(dependency);
+  const maven = panel.querySelector<HTMLElement>("#maven-import-code");
+  const groovy = panel.querySelector<HTMLElement>("#groovy-import-code");
+  const kotlin = panel.querySelector<HTMLElement>("#kotlin-import-code");
+  if (maven !== null) {
+    maven.textContent =
+      dependencyBlock.length === 0 ? repositoryBlock : `${repositoryBlock}\n\n${dependencyBlock}`;
+  }
+  if (groovy !== null) {
+    groovy.textContent = gradleGroovySnippet(
+      repositoryUrl,
+      panel.dataset.inspectorVisibility === "private",
+      dependency,
+    );
+  }
+  if (kotlin !== null) {
+    kotlin.textContent = gradleKotlinSnippet(
+      repositoryUrl,
+      panel.dataset.inspectorVisibility === "private",
+      dependency,
+    );
+  }
+}
+
+function selectInspectorFile(button: HTMLButtonElement): void {
+  const panel = button
+    .closest(".home-workspace")
+    ?.querySelector<HTMLElement>("[data-workspace-inspector]");
+  if (panel === null || panel === undefined) return;
+  const details = panel.querySelector<HTMLElement>("[data-inspector-file-info]");
+  const name = button.dataset.fileName;
+  const path = button.dataset.filePath;
+  const href = button.dataset.fileHref;
+  const size = Number(button.dataset.fileSize);
+  const updatedAt = Number(button.dataset.fileUpdatedAt);
+  if (
+    details === null ||
+    name === undefined ||
+    path === undefined ||
+    href === undefined ||
+    !Number.isSafeInteger(size) ||
+    size < 0
+  ) {
+    return;
+  }
+
+  for (const selection of panel
+    .closest(".tab-content")
+    ?.querySelectorAll<HTMLButtonElement>("[data-select-file]") ?? []) {
+    const selected = selection === button;
+    selection.setAttribute("aria-pressed", String(selected));
+    selection.closest("tr")?.toggleAttribute("data-selected", selected);
+  }
+  const nameText = details.querySelector<HTMLElement>("[data-inspector-file-name]");
+  const pathText = details.querySelector<HTMLElement>("[data-inspector-file-path]");
+  const kindText = details.querySelector<HTMLElement>("[data-inspector-file-kind]");
+  const modifiedText = details.querySelector<HTMLElement>("[data-inspector-file-modified]");
+  const sizeText = details.querySelector<HTMLElement>("[data-inspector-file-size]");
+  const openLink = details.querySelector<HTMLAnchorElement>("[data-inspector-file-open]");
+  const description = panel.querySelector<HTMLElement>("[data-inspector-description]");
+  const status = panel.querySelector<HTMLElement>("[data-inspector-selection-status]");
+  if (
+    nameText === null ||
+    pathText === null ||
+    kindText === null ||
+    modifiedText === null ||
+    sizeText === null ||
+    openLink === null
+  ) {
+    return;
+  }
+
+  nameText.textContent = name;
+  pathText.textContent = path;
+  kindText.textContent = button.dataset.fileKind ?? "File";
+  modifiedText.textContent =
+    Number.isSafeInteger(updatedAt) && updatedAt >= 0
+      ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
+          new Date(updatedAt),
+        )
+      : "—";
+  sizeText.textContent = formatInspectorSize(size);
+  openLink.href = href;
+  details.hidden = false;
+
+  const { dependencyGroup, dependencyArtifact, dependencyVersion } = button.dataset;
+  const dependency =
+    dependencyGroup !== undefined &&
+    dependencyArtifact !== undefined &&
+    dependencyVersion !== undefined
+      ? { groupId: dependencyGroup, artifactId: dependencyArtifact, version: dependencyVersion }
+      : null;
+  if (dependency === null) {
+    if (description !== null) {
+      description.textContent = `No standard dependency coordinate could be inferred from ${name}. Use its exact repository path.`;
+    }
+  } else if (description !== null) {
+    description.textContent = `Use ${dependency.groupId}:${dependency.artifactId}:${dependency.version} from Maven or Gradle.`;
+  }
+  setInspectorCode(panel, dependency);
+  for (const copyStatus of panel.querySelectorAll<HTMLElement>("[data-copy-status]")) {
+    copyStatus.textContent = "";
+  }
+  const toggle = document.querySelector<HTMLButtonElement>("[data-workspace-inspector-toggle]");
+  if (panel.hidden) {
+    panel.hidden = false;
+    toggle?.setAttribute("aria-expanded", "true");
+    toggle?.setAttribute("aria-label", "Hide inspector");
+    if (toggle !== null) toggle.title = "Hide inspector";
+  }
+  if (status !== null) status.textContent = `Showing information for ${name}.`;
+}
+
+document.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) return;
+  const button = event.target.closest<HTMLButtonElement>("[data-select-file]");
+  if (button !== null) selectInspectorFile(button);
+});
+
+document.addEventListener("keydown", (event) => {
+  const region = event.target;
+  if (
+    !(region instanceof HTMLElement) ||
+    region.getAttribute("tabindex") !== "0" ||
+    region.scrollWidth <= region.clientWidth ||
+    (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
+  ) {
+    return;
+  }
+
+  const maximumScroll = region.scrollWidth - region.clientWidth;
+  const direction = event.key === "ArrowRight" ? 1 : -1;
+  const nextScroll = Math.max(0, Math.min(maximumScroll, region.scrollLeft + direction * 48));
+  if (nextScroll !== region.scrollLeft) {
+    region.scrollLeft = nextScroll;
+    event.preventDefault();
+  }
+});
 
 function isTheme(value: string | null): value is Theme {
   return value === "light" || value === "dark";
@@ -293,6 +652,8 @@ function initializeDynamicContent(): void {
   initLocalTimes();
   initManagementForms();
   initFileDelete();
+  initializeManagementDialogs();
+  synchronizeWorkspaceChrome();
 }
 
 function shouldHandleContentNavigation(
@@ -385,6 +746,19 @@ async function navigateContent(
       window.history.pushState({ contentNavigation: true, scrollY: 0 }, "", finalUrl.href);
     }
     currentWorkspace.replaceWith(nextWorkspace);
+    const repositorySectionSelector = ".workspace-navigation #sidebar-repositories-heading";
+    const currentRepositorySection = document
+      .querySelector(repositorySectionSelector)
+      ?.closest<HTMLElement>(".sidebar-section");
+    const nextRepositorySection = nextDocument
+      .querySelector(repositorySectionSelector)
+      ?.closest<HTMLElement>(".sidebar-section");
+    if (
+      currentRepositorySection instanceof HTMLElement &&
+      nextRepositorySection instanceof HTMLElement
+    ) {
+      currentRepositorySection.replaceWith(nextRepositorySection);
+    }
     const activeNavigationHref = nextDocument
       .querySelector<HTMLAnchorElement>(".workspace-navigation a[aria-current='page']")
       ?.getAttribute("href");
@@ -455,3 +829,5 @@ initLocalTimes();
 initSessionForms();
 initManagementForms();
 initFileDelete();
+initializeManagementDialogs();
+synchronizeWorkspaceChrome();

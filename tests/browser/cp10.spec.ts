@@ -10,7 +10,7 @@ import {
   type Page,
   test,
 } from "@playwright/test";
-
+import { contrastRatio, deriveTheme, themeStylesheet } from "../../src/theme";
 import {
   assertNoCredentialPersistence,
   authenticatedFetch,
@@ -40,6 +40,7 @@ const DELETE_UI = {
 
 const RESPONSIVE_VIEWPORTS = [
   { label: "375px", width: 375, height: 812 },
+  { label: "390px", width: 390, height: 844 },
   { label: "768px", width: 768, height: 900 },
   { label: "1440px", width: 1_440, height: 1_000 },
 ] as const;
@@ -47,8 +48,8 @@ const RESPONSIVE_VIEWPORTS = [
 let seeded: SeededState;
 const openBrowserContexts = new Set<BrowserContext>();
 
-test.beforeAll(async ({ browser, request }) => {
-  seeded = await seedBrowserState(browser, request);
+test.beforeAll(async ({ browser, browserName, request }) => {
+  seeded = await seedBrowserState(browser, request, browserName);
 });
 
 test.afterEach(async () => {
@@ -77,11 +78,22 @@ function repositoryRow(page: Page, slug: string) {
   return page.locator("[data-repository-edit]").filter({ hasText: slug });
 }
 
+function cssRgb(hexColor: string): string {
+  const channels = hexColor
+    .slice(1)
+    .match(/.{2}/gu)
+    ?.map((channel) => Number.parseInt(channel, 16));
+  if (channels === undefined || channels.length !== 3) {
+    throw new TypeError(`Invalid six-digit hex color: ${hexColor}`);
+  }
+  return `rgb(${channels.join(", ")})`;
+}
+
 function configuredTokenRow(page: Page, label: string) {
   return page.locator("tr").filter({ hasText: label });
 }
 
-async function expectNavigationTargets(page: Page): Promise<void> {
+async function expectNavigationTargets(page: Page, minimumSize = 44): Promise<void> {
   const targets = await page
     .getByRole("navigation", { name: "Primary navigation" })
     .locator("a, button")
@@ -104,13 +116,12 @@ async function expectNavigationTargets(page: Page): Promise<void> {
 
   expect(targets.length).toBeGreaterThan(0);
   for (const target of targets) {
-    expect(target.width, `${target.name} width`).toBeGreaterThanOrEqual(44);
-    expect(target.height, `${target.name} height`).toBeGreaterThanOrEqual(44);
+    expect(target.width, `${target.name} width`).toBeGreaterThanOrEqual(minimumSize);
+    expect(target.height, `${target.name} height`).toBeGreaterThanOrEqual(minimumSize);
   }
 }
 
-async function expectKeyboardScrollableManageTable(page: Page, name: string): Promise<void> {
-  const region = page.getByRole("region", { name });
+async function expectKeyboardScrollableRegion(page: Page, region: Locator): Promise<void> {
   await expect(region).toHaveAttribute("tabindex", "0");
   const dimensions = await region.evaluate((element) => ({
     clientWidth: element.clientWidth,
@@ -190,6 +201,28 @@ async function createFreshServiceStorageState(
   return storageState;
 }
 
+async function createFreshAdminCredential(
+  browser: Browser,
+): Promise<{ readonly tokenId: string; readonly secret: string }> {
+  const { context, page } = await contextWithState(browser, seeded.adminStorageState);
+  await page.goto(`${origin}/admin/repositories`);
+  const issued = await authenticatedFetch<{
+    readonly token: { readonly tokenId: string };
+    readonly secret: string;
+  }>(page, "/api/v1/tokens", {
+    method: "POST",
+    body: {
+      label: `browser login admin ${nonce}`,
+      role: "admin",
+      expiresInDays: 1,
+      grants: [],
+    },
+  });
+  expect(issued.status).toBe(201);
+  await context.close();
+  return { tokenId: issued.body.token.tokenId, secret: issued.body.secret };
+}
+
 test("real bootstrap and session APIs issue, reload, and invalidate opaque sessions", async ({
   browser,
 }) => {
@@ -264,6 +297,7 @@ test("setup form reports the initialized state without a credential URL", async 
 });
 
 test("login form creates an opaque session and redirects to admin", async ({ browser }) => {
+  const loginCredential = await createFreshAdminCredential(browser);
   const context = trackContext(await browser.newContext());
   const page = await context.newPage();
   const navigatedUrls: string[] = [];
@@ -281,14 +315,14 @@ test("login form creates an opaque session and redirects to admin", async ({ bro
     await route.continue();
   });
   await page.goto(`${origin}/login`);
-  await page.locator("#token-id").fill(seeded.admin.tokenId);
-  await page.locator("#token-secret").fill(seeded.admin.secret);
+  await page.locator("#token-id").fill(loginCredential.tokenId);
+  await page.locator("#token-secret").fill(loginCredential.secret);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/admin\/repositories$/u);
   expect(loginSecretClearedBeforeNavigation).toBe(true);
   await assertNoCredentialPersistence(
     page,
-    [bootstrapSecret, seeded.admin.secret, seeded.service.secret],
+    [bootstrapSecret, seeded.admin.secret, loginCredential.secret, seeded.service.secret],
     navigatedUrls,
   );
   await context.close();
@@ -297,6 +331,7 @@ test("login form creates an opaque session and redirects to admin", async ({ bro
 test("login then logout updates shared navigation without persisting session values", async ({
   browser,
 }) => {
+  const loginCredential = await createFreshAdminCredential(browser);
   const context = trackContext(await browser.newContext());
   const page = await context.newPage();
   const navigatedUrls: string[] = [];
@@ -310,8 +345,8 @@ test("login then logout updates shared navigation without persisting session val
   await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
 
-  await page.locator("#token-id").fill(seeded.admin.tokenId);
-  await page.locator("#token-secret").fill(seeded.admin.secret);
+  await page.locator("#token-id").fill(loginCredential.tokenId);
+  await page.locator("#token-secret").fill(loginCredential.secret);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/admin\/repositories$/u);
 
@@ -389,11 +424,23 @@ test("repository admin page creates, edits with revision conflict, and archives"
   const slug = `ui-repo-${nonce}`;
 
   await page.goto(`${origin}/admin/repositories`);
+  const createDialog = page.locator("#repository-create-dialog");
+  const createButton = page.getByRole("button", { name: "Create repository" });
+  await createButton.click();
+  await expect(createDialog).toBeVisible();
+  await expect(page.locator("#repository-slug")).toBeFocused();
+  await createDialog.getByRole("button", { name: "Close repository form" }).click();
+  await expect(createDialog).toBeHidden();
+  await expect(createButton).toBeFocused();
+  await createButton.click();
+  await expect(createDialog).toBeVisible();
+  await expect(page.locator("#repository-slug")).toBeFocused();
+  await page.screenshot({ path: `${runDirectory}/a2-repository-create-dialog.png` });
   await page.locator("#repository-slug").fill(slug);
   await page.locator("#repository-display-name").fill(`UI repository ${nonce}`);
   await page.locator("#repository-visibility").selectOption("private");
   await page.locator("#repository-version-policy").selectOption("mixed");
-  await page.getByRole("button", { name: "Create repository" }).click();
+  await createDialog.getByRole("button", { name: "Create repository" }).click();
   await expect(page.locator("[data-repository-create-status]")).toContainText(
     /Repository created/i,
   );
@@ -478,6 +525,10 @@ test("token admin page issues a scoped token once and revokes it", async ({ brow
   });
 
   await page.goto(`${origin}/admin/tokens`);
+  const issueDialog = page.locator("#token-issue-dialog");
+  await page.getByRole("button", { name: "Issue token" }).click();
+  await expect(issueDialog).toBeVisible();
+  await expect(page.locator("#token-label")).toBeFocused();
   await page.locator("#token-label").fill(label);
   await page.locator("[data-token-role]").selectOption("service");
   for (const capability of ["read", "deploy", "delete"] as const) {
@@ -487,7 +538,7 @@ test("token admin page issues a scoped token once and revokes it", async ({ brow
     await grant.locator("[data-token-grant-prefix]").fill("com/acme");
     await grant.locator("[data-token-grant-capability]").selectOption(capability);
   }
-  await page.getByRole("button", { name: "Issue token" }).click();
+  await issueDialog.getByRole("button", { name: "Issue token" }).click();
   await expect(page.locator("[data-token-form-status]")).toContainText(/Token issued/i);
   const issuedSecret = await page.locator("[data-token-secret]").textContent();
   expect(issuedSecret).toMatch(/^[A-Za-z0-9_-]{43}$/u);
@@ -531,8 +582,17 @@ test("audit page paginates sanitized management events", async ({ browser }) => 
   }
 
   await page.goto(`${origin}/admin/audit`);
+  await expectKeyboardScrollableRegion(
+    page,
+    page.getByRole("region", {
+      name: "Audit records are sanitized and do not represent exact download counts.",
+    }),
+  );
   const rows = page.locator("[data-audit-event]");
   await expect(rows).toHaveCount(50);
+  await page.screenshot({ path: `${runDirectory}/a2-admin-audit-desktop.png` });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.screenshot({ path: `${runDirectory}/a2-admin-audit-desktop-scrolled.png` });
   const firstPageIds = await rows.evaluateAll((elements) =>
     elements.map((element) => element.getAttribute("data-audit-id")),
   );
@@ -546,9 +606,37 @@ test("audit page paginates sanitized management events", async ({ browser }) => 
   await context.close();
 });
 
+test("repository sidebar pagination replaces its entries without replacing the shell", async ({
+  browser,
+}) => {
+  const { context, page } = await contextWithState(browser, seeded.adminStorageState);
+  await page.goto(`${origin}/`);
+  await page.evaluate(() => Reflect.set(window, "__sidebarShellMarker", "kept"));
+  const firstPageSlugs = await page
+    .locator("[data-sidebar-repository]")
+    .evaluateAll((links) => links.map((link) => link.getAttribute("data-sidebar-repository")));
+  expect(firstPageSlugs).toHaveLength(50);
+
+  await page.getByRole("link", { name: "More repositories" }).click();
+  await expect(page).toHaveURL(/\?cursor=/u);
+  const nextPageSlugs = await page
+    .locator("[data-sidebar-repository]")
+    .evaluateAll((links) => links.map((link) => link.getAttribute("data-sidebar-repository")));
+  expect(nextPageSlugs.length).toBeGreaterThan(0);
+  expect(nextPageSlugs.some((slug) => firstPageSlugs.includes(slug))).toBe(false);
+  expect(await page.evaluate(() => Reflect.get(window, "__sidebarShellMarker"))).toBe("kept");
+  await context.close();
+});
+
 test("scoped publisher sees the eligible upload UI", async ({ browser }) => {
   const { context, page } = await contextWithState(browser, seeded.serviceStorageState);
+  await page.addInitScript(() => {
+    if (!Reflect.deleteProperty(HTMLDialogElement.prototype, "closedBy")) {
+      throw new Error("Could not force-test the closedby fallback");
+    }
+  });
   await page.goto(`${origin}/browse/${seeded.repositorySlug}/`);
+  expect(await page.evaluate(() => "closedBy" in HTMLDialogElement.prototype)).toBe(false);
 
   const trigger = page.getByRole("button", { name: "Upload here" });
   const dialog = page.locator("[data-upload-dialog]");
@@ -570,6 +658,10 @@ test("scoped publisher sees the eligible upload UI", async ({ browser }) => {
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
   await trigger.click();
+  await page.mouse.click(2, 2);
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -580,11 +672,134 @@ test("scoped publisher sees the eligible upload UI", async ({ browser }) => {
   const nestedUpload = page.getByRole("button", { name: "Upload here" });
   await expect(nestedUpload).toBeVisible();
   expect(
-    await nestedUpload.evaluate((element) =>
-      element.parentElement?.classList.contains("repository-directory-footer"),
+    await nestedUpload.evaluate(
+      (element) =>
+        element.parentElement?.classList.contains("repository-directory-actions") &&
+        element.parentElement.parentElement?.classList.contains("repository-directory-heading"),
     ),
   ).toBe(true);
   await context.close();
+});
+
+test("custom brand palettes reach rendered light, dark, and system surfaces", async ({
+  browser,
+}) => {
+  let activeStylesheet = themeStylesheet("#2563eb");
+  const { context, page } = await contextWithState(browser, seeded.adminStorageState);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/_site/theme.css", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/css; charset=UTF-8",
+      headers: { "Cache-Control": "no-store" },
+      body: activeStylesheet,
+    }),
+  );
+  await page.goto(`${origin}/admin/repositories`);
+  const primaryAction = page.locator("button.button-primary").first();
+  await expect(primaryAction).toBeVisible();
+
+  for (const brandColor of ["#2563eb", "#ff0000", "#00ff00", "#000000", "#ffffff", "#aabbcc"]) {
+    activeStylesheet = themeStylesheet(brandColor);
+    await page.reload();
+
+    const palettes = deriveTheme(brandColor);
+    for (const mode of ["light", "dark"] as const) {
+      await page.evaluate((theme) => {
+        document.documentElement.dataset.theme = theme;
+      }, mode);
+      const actual = await page.evaluate(() => {
+        const root = getComputedStyle(document.documentElement);
+        const action = document.querySelector<HTMLButtonElement>("button.button-primary");
+        if (action === null) throw new Error("Primary action is missing");
+        const actionStyle = getComputedStyle(action);
+        return {
+          brand: root.getPropertyValue("--brand-color").trim(),
+          page: root.getPropertyValue("--page").trim(),
+          surface: root.getPropertyValue("--surface").trim(),
+          text: root.getPropertyValue("--text").trim(),
+          textMuted: root.getPropertyValue("--text-muted").trim(),
+          border: root.getPropertyValue("--border").trim(),
+          accent: root.getPropertyValue("--accent").trim(),
+          accentContrast: root.getPropertyValue("--accent-contrast").trim(),
+          bodyBackground: getComputedStyle(document.body).backgroundColor,
+          actionBackground: actionStyle.backgroundColor,
+          actionText: actionStyle.color,
+          colorScheme: root.colorScheme,
+        };
+      });
+      const expected = palettes[mode];
+      expect(actual.brand).toBe(brandColor);
+      expect(actual.page).toBe(expected.page);
+      expect(actual.surface).toBe(expected.surface);
+      expect(actual.text).toBe(expected.text);
+      expect(actual.textMuted).toBe(expected.textMuted);
+      expect(actual.border).toBe(expected.border);
+      expect(actual.accent).toBe(expected.accent);
+      expect(actual.accentContrast).toBe(expected.accentContrast);
+      expect(actual.bodyBackground).toBe(cssRgb(expected.page));
+      expect(actual.actionBackground).toBe(cssRgb(expected.accent));
+      expect(actual.actionText).toBe(cssRgb(expected.accentContrast));
+      expect(actual.colorScheme).toBe(mode);
+      expect(contrastRatio(expected.accentContrast, expected.accent)).toBeGreaterThanOrEqual(4.5);
+    }
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = "system";
+    });
+    await expect
+      .poll(() =>
+        page
+          .locator("html")
+          .evaluate((element) => getComputedStyle(element).getPropertyValue("--page").trim()),
+      )
+      .toBe(palettes.dark.page);
+
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect
+      .poll(() =>
+        page
+          .locator("html")
+          .evaluate((element) => getComputedStyle(element).getPropertyValue("--page").trim()),
+      )
+      .toBe(palettes.light.page);
+  }
+  await context.close();
+});
+
+test("A2 directory and inspector remain composed at desktop and mobile widths", async ({
+  browser,
+}) => {
+  const directoryUrl = `${origin}/browse/${seeded.repositorySlug}/com/acme/demo/1.0.0/`;
+  const desktop = await contextWithState(browser, seeded.adminStorageState);
+  await desktop.page.goto(directoryUrl);
+  await expect(desktop.page.locator(".repository-directory")).toBeVisible();
+  await desktop.page.screenshot({ path: `${runDirectory}/a2-clean-directory-desktop.png` });
+  await desktop.page.screenshot({
+    path: `${runDirectory}/a2-clean-directory-desktop-full.png`,
+    fullPage: true,
+  });
+  await desktop.context.close();
+
+  const mobile = await contextWithState(browser, seeded.adminStorageState, {
+    width: 390,
+    height: 844,
+  });
+  await mobile.page.goto(directoryUrl);
+  await expect(mobile.page.locator("[data-workspace-inspector]")).toBeHidden();
+  await mobile.page.getByRole("button", { name: "Show information for demo-1.0.0.jar" }).click();
+  await expect(mobile.page.locator("[data-workspace-inspector]")).toBeVisible();
+  const dimensions = await mobile.page.evaluate(() => ({
+    clientWidth: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth);
+  await mobile.page.screenshot({
+    path: `${runDirectory}/a2-clean-directory-mobile.png`,
+    fullPage: true,
+  });
+  await mobile.context.close();
 });
 
 test("upload queue reports progress, final 201 status, and a partial 409 outcome", async ({
@@ -630,7 +845,9 @@ test("upload queue reports progress, final 201 status, and a partial 409 outcome
   await context.close();
 });
 
-test("cancelled upload checks the current ETag without claiming rollback", async ({ browser }) => {
+test("cancelled upload checks the current ETag without claiming rollback [Chromium only]", async ({
+  browser,
+}) => {
   const { context, page } = await contextWithState(browser, seeded.serviceStorageState);
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
@@ -720,13 +937,13 @@ test("browser download matches the server-projected SHA-256", async ({ browser }
 
 test("file delete shows path and ETag and requires explicit confirmation", async ({ browser }) => {
   const { context, page } = await contextWithState(browser, seeded.adminStorageState);
-  await page.goto(`${origin}${browsePath(seeded.repositorySlug, seeded.filePath)}`);
+  await page.goto(`${origin}${browsePath(seeded.repositorySlug, seeded.deleteFilePath)}`);
   await expect(page.locator(".home-workspace.file-workspace")).toBeVisible();
   await expect(page.locator(".details-panel > nav.breadcrumbs")).toBeVisible();
   await expect(page.locator(".details-panel .detail-card-heading > p.muted")).toHaveCount(0);
   await expect(page.locator(".details-panel > .detail-list")).toBeVisible();
   await expect(page.locator('nav[aria-label="Breadcrumb"] [aria-current="page"]')).toHaveText(
-    seeded.filePath.split("/").at(-1) ?? "",
+    seeded.deleteFilePath.split("/").at(-1) ?? "",
   );
   const metadataLayout = await page
     .locator(".details-panel > .detail-list > div")
@@ -778,14 +995,14 @@ test("file delete shows path and ETag and requires explicit confirmation", async
   await expect(page.locator(DELETE_UI.trigger), expectedMarkup).toBeVisible();
   await page.locator(DELETE_UI.trigger).click();
   await expect(page.locator(DELETE_UI.dialog)).toBeVisible();
-  await expect(page.locator(DELETE_UI.path)).toHaveText(seeded.filePath);
-  await expect(page.locator(DELETE_UI.etag)).toHaveText(`"${seeded.fileSha256}"`);
+  await expect(page.locator(DELETE_UI.path)).toHaveText(seeded.deleteFilePath);
+  await expect(page.locator(DELETE_UI.etag)).toHaveText(`"${seeded.deleteFileSha256}"`);
 
   await page.locator(DELETE_UI.cancel).click();
   await expect(page.locator(DELETE_UI.dialog)).toBeHidden();
   expect(
     (
-      await page.request.get(`${origin}${mavenPath(seeded.repositorySlug, seeded.filePath)}`)
+      await page.request.get(`${origin}${mavenPath(seeded.repositorySlug, seeded.deleteFilePath)}`)
     ).status(),
   ).toBe(200);
 
@@ -793,7 +1010,7 @@ test("file delete shows path and ETag and requires explicit confirmation", async
   await page.locator(DELETE_UI.confirm).click();
   await expect(page.locator(DELETE_UI.status)).toContainText(/deleted/i);
   const deleted = await page.request.get(
-    `${origin}${mavenPath(seeded.repositorySlug, seeded.filePath)}`,
+    `${origin}${mavenPath(seeded.repositorySlug, seeded.deleteFilePath)}`,
   );
   expect(deleted.status()).toBe(404);
   await context.close();
@@ -940,28 +1157,39 @@ test("revoked session page navigation redirects to sign in and accepts a valid a
   await expect(publisher.page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
   expect((await publisher.page.request.get(`${origin}/api/v1/session`)).status()).toBe(401);
 
-  await publisher.page.locator("#token-id").fill(seeded.admin.tokenId);
-  await publisher.page.locator("#token-secret").fill(seeded.admin.secret);
+  const administratorLogin = await createFreshAdminCredential(browser);
+  await publisher.page.locator("#token-id").fill(administratorLogin.tokenId);
+  await publisher.page.locator("#token-secret").fill(administratorLogin.secret);
   await publisher.page.getByRole("button", { name: "Sign in" }).click();
   await expect(publisher.page).toHaveURL(/\/admin\/repositories$/u);
   await expect(publisher.page.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
 
-test("header is limited to session controls and uses an icon theme toggle", async ({ browser }) => {
+test("Finder toolbar keeps the brand, theme control, and collapsible navigation", async ({
+  browser,
+}) => {
   const anonymous = trackContext(await browser.newContext({ baseURL: origin }));
   const page = await anonymous.newPage();
   await page.goto(`${origin}/`);
 
   const header = page.locator("header.site-header");
+  await expect(header.getByRole("link", { name: /maven-serverless/u })).toBeVisible();
   await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
-  await expect(header.getByRole("link", { name: "Repositories" })).toHaveCount(0);
   await expect(header.getByRole("navigation")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
+  const sidebarToggle = header.locator("[data-sidebar-toggle]");
+  await expect(sidebarToggle).toHaveAttribute("aria-expanded", "true");
+  await sidebarToggle.click();
+  await expect(sidebarToggle).toHaveAttribute("aria-label", "Show sidebar");
+  await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeHidden();
+  await sidebarToggle.click();
+  await expect(sidebarToggle).toHaveAttribute("aria-label", "Hide sidebar");
+  await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
   const toggle = header.locator("[data-theme-toggle]");
   await expect(toggle).toBeVisible();
   await expect(toggle.locator("svg")).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-label", /Switch to (dark|light) theme/u);
-  await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1, name: "maven-serverless" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.locator(".quickstart-panel")).toHaveCount(0);
   await expect(page.locator('link[rel="stylesheet"][href="/_site/theme.css"]')).toHaveCount(1);
 
@@ -1004,9 +1232,9 @@ test("repository navigation updates only the workspace and keeps the page shell"
 
   const design = await page.evaluate(() => {
     const header = document.querySelector("header.site-header");
-    const signIn = header?.querySelector("a");
+    const signIn = header?.querySelector('a[href="/login"]');
     const icon = document.querySelector(".site-identity-icon");
-    const repository = document.querySelector(".repository-link");
+    const repository = document.querySelector(".sidebar-repository-link");
     if (
       !(header instanceof HTMLElement) ||
       !(signIn instanceof HTMLElement) ||
@@ -1017,6 +1245,10 @@ test("repository navigation updates only the workspace and keeps the page shell"
     }
     return {
       headerBackground: getComputedStyle(header).backgroundColor,
+      headerPosition: getComputedStyle(header).position,
+      headerBackdrop: getComputedStyle(header).getPropertyValue("backdrop-filter"),
+      headerBackdropSupported: CSS.supports("backdrop-filter", "blur(1rem)"),
+      reducedTransparency: window.matchMedia("(prefers-reduced-transparency: reduce)").matches,
       signInRadius: getComputedStyle(signIn).borderRadius,
       iconRadius: getComputedStyle(icon).borderRadius,
       iconWidth: icon.getBoundingClientRect().width,
@@ -1025,30 +1257,35 @@ test("repository navigation updates only the workspace and keeps the page shell"
     };
   });
   expect(design).not.toBeNull();
-  expect(design?.headerBackground).toBe("rgba(0, 0, 0, 0)");
-  expect(design?.signInRadius).toBe("999px");
-  expect(design?.iconRadius).toBe("50%");
-  expect(design?.iconWidth).toBeGreaterThanOrEqual(100);
-  expect(design?.repositoryBackground).not.toBe("rgba(0, 0, 0, 0)");
-  expect(design?.repositoryRadius).toBe("16px");
+  expect(design?.headerBackground).not.toBe("rgba(0, 0, 0, 0)");
+  expect(design?.headerPosition).toBe("sticky");
+  if (design?.headerBackdropSupported && !design.reducedTransparency) {
+    expect(design.headerBackdrop).toContain("blur(");
+  } else {
+    expect(design?.headerBackdrop).toBe("none");
+  }
+  expect(design?.signInRadius).toBe("6px");
+  expect(design?.iconRadius).toBe("5px");
+  expect(design?.iconWidth).toBe(22);
+  expect(design?.repositoryRadius).toBe("6px");
   await expect(page.locator("section.tab-shell > nav.workspace-navigation")).toBeVisible();
   expect(
     await page
       .locator(".tab-content")
       .evaluate((element) => getComputedStyle(element).paddingBlockStart),
-  ).toBe("20px");
+  ).toBe("12px");
   expect(
     await page
       .locator(".tab-content")
       .evaluate((element) => getComputedStyle(element).paddingBlockEnd),
-  ).toBe("20px");
+  ).toBe("16px");
   await expect(page.locator(".quickstart-panel")).toHaveCount(0);
   const workspaceBeforeSelection = await page.locator(".home-workspace").evaluate((element) => ({
     columns: getComputedStyle(element).gridTemplateColumns,
     browserWidth: element.querySelector(".repository-browser")?.getBoundingClientRect().width,
   }));
 
-  const selectedRepository = page.locator(".repository-link").first();
+  const selectedRepository = page.locator(".sidebar-repository-link").first();
   const selectedRepositoryHref = await selectedRepository.getAttribute("href");
   expect(selectedRepositoryHref).toMatch(/^\/browse\/[a-z0-9-]+\/$/u);
   const selectedRepositoryPath = selectedRepositoryHref ?? "";
@@ -1056,17 +1293,25 @@ test("repository navigation updates only the workspace and keeps the page shell"
   await expect(page).toHaveURL(`${origin}${selectedRepositoryPath}`);
   await expect(page.locator(".repository-list")).toHaveCount(0);
   await expect(page.locator("section.repository-directory")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  const directoryRowHeight = await page
+    .locator(".repository-directory .table-scroll tbody tr")
+    .first()
+    .evaluate((element) => element.getBoundingClientRect().height);
+  expect(directoryRowHeight).toBeGreaterThanOrEqual(33);
+  expect(directoryRowHeight).toBeLessThanOrEqual(36);
   await expect(page.locator(".quickstart-panel")).toBeVisible();
   const workspaceAfterSelection = await page.locator(".home-workspace").evaluate((element) => ({
     columns: getComputedStyle(element).gridTemplateColumns,
     browserWidth: element.querySelector(".repository-browser")?.getBoundingClientRect().width,
+    inspectorWidth: element.querySelector(".quickstart-panel")?.getBoundingClientRect().width,
   }));
-  expect(workspaceAfterSelection.columns).toBe(workspaceBeforeSelection.columns);
-  expect(
-    Math.abs(
-      (workspaceAfterSelection.browserWidth ?? 0) - (workspaceBeforeSelection.browserWidth ?? 1),
-    ),
-  ).toBeLessThanOrEqual(1);
+  expect(workspaceBeforeSelection.columns.split(" ")).toHaveLength(1);
+  expect(workspaceAfterSelection.columns.split(" ")).toHaveLength(2);
+  expect(workspaceAfterSelection.inspectorWidth).toBe(384);
+  expect(workspaceAfterSelection.browserWidth).toBeLessThan(
+    workspaceBeforeSelection.browserWidth ?? Number.POSITIVE_INFINITY,
+  );
   await expect(page.getByRole("tab", { name: "Maven" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("tab", { name: "Gradle Groovy" }).click();
   await expect(page.getByRole("tab", { name: "Gradle Groovy" })).toHaveAttribute(
@@ -1089,11 +1334,12 @@ test("repository navigation updates only the workspace and keeps the page shell"
 
   await page.goBack();
   await expect(page).toHaveURL(`${origin}/`);
-  await expect(page.locator(".repository-list")).toBeVisible();
+  await expect(page.locator(".sidebar-repository-list")).toBeVisible();
   await expect(page.locator("section.repository-directory")).toHaveCount(0);
   expect(await page.evaluate(() => Reflect.get(window, "__contentNavigationMarker"))).toBe("kept");
   await page.getByRole("link", { name: "Tokens", exact: true }).click();
   await expect(page).toHaveURL(`${origin}/admin/tokens`);
+  await page.getByRole("button", { name: "Issue token" }).click();
   await expect(page.locator("[data-token-form]")).toBeVisible();
   await expect(page.getByRole("link", { name: "Tokens", exact: true })).toHaveAttribute(
     "aria-current",
@@ -1103,12 +1349,90 @@ test("repository navigation updates only the workspace and keeps the page shell"
   await context.close();
 });
 
+test("Finder file selection updates the inspector before opening file details", async ({
+  browser,
+}) => {
+  const { context, page } = await contextWithState(browser, seeded.adminStorageState);
+  await page.goto(`${origin}/admin/repositories`);
+
+  const repositoryLink = page.locator(`[data-sidebar-repository="${seeded.repositorySlug}"]`);
+  for (let pageIndex = 0; pageIndex < 100 && (await repositoryLink.count()) === 0; pageIndex += 1) {
+    const nextSidebarPage = page.getByRole("link", { name: "More repositories", exact: true });
+    if ((await nextSidebarPage.count()) === 0) break;
+    const nextPageHref = await nextSidebarPage.getAttribute("href");
+    if (nextPageHref === null) break;
+    await page.goto(`${origin}${nextPageHref}`);
+  }
+  await expect(repositoryLink).toHaveCount(1);
+  await repositoryLink.click();
+  for (const directory of ["com", "acme", "demo", "1.0.0"]) {
+    await page.getByRole("link", { name: directory, exact: true }).click();
+  }
+  await expect(page).toHaveURL(`${origin}/browse/${seeded.repositorySlug}/com/acme/demo/1.0.0/`);
+  await page.screenshot({ path: `${runDirectory}/a2-directory-desktop.png` });
+  const selection = page.getByRole("button", {
+    name: "Show information for demo-1.0.0.jar",
+  });
+  await selection.click();
+  await expect(selection).toHaveAttribute("aria-pressed", "true");
+  await expect(selection.locator("xpath=ancestor::tr")).toHaveAttribute("data-selected", "");
+  await expect(page.locator("[data-inspector-file-info]")).toBeVisible();
+  await expect(page.locator("[data-inspector-file-name]")).toHaveText("demo-1.0.0.jar");
+  await expect(page.locator("#maven-import-code")).toContainText("<groupId>com.acme</groupId>");
+  await expect(page.locator("#groovy-import-code")).toContainText("MAVEN_REPO_SECRET");
+  await expect(page.locator("#kotlin-import-code")).toContainText("MAVEN_REPO_SECRET");
+  const credentialsDisclosure = page.locator(".snippet-details");
+  await expect(credentialsDisclosure.locator("summary")).toHaveText(
+    "Maven credentials (settings.xml)",
+  );
+  await expect(page.locator("#maven-settings-code")).toBeHidden();
+  await credentialsDisclosure.locator("summary").click();
+  await expect(page.locator("#maven-settings-code")).toBeVisible();
+  await page.screenshot({ path: `${runDirectory}/a2-inspector-desktop.png`, fullPage: true });
+
+  const inspectorToggle = page.locator("[data-workspace-inspector-toggle]");
+  await expect(inspectorToggle).toBeVisible();
+  await inspectorToggle.click();
+  await expect(page.locator("[data-workspace-inspector]")).toBeHidden();
+  await expect(inspectorToggle).toHaveAttribute("aria-expanded", "false");
+  await inspectorToggle.click();
+  await expect(page.locator("[data-workspace-inspector]")).toBeVisible();
+
+  await page.getByRole("link", { name: "Open file details" }).click();
+  await expect(page).toHaveURL(
+    `${origin}/browse/${seeded.repositorySlug}/com/acme/demo/1.0.0/demo-1.0.0.jar`,
+  );
+  await expect(page.getByRole("heading", { level: 1, name: "demo-1.0.0.jar" })).toBeVisible();
+  await context.close();
+
+  const mobile = await contextWithState(browser, seeded.adminStorageState, {
+    width: 390,
+    height: 844,
+  });
+  await mobile.page.goto(`${origin}/browse/${seeded.repositorySlug}/com/acme/demo/1.0.0/`);
+  await expect(
+    mobile.page.getByRole("button", { name: "Show information for demo-1.0.0.jar" }),
+  ).toBeVisible();
+  const mobileInspector = mobile.page.locator("[data-workspace-inspector]");
+  await expect(mobileInspector).toBeHidden();
+  await mobile.page.getByRole("button", { name: "Show information for demo-1.0.0.jar" }).click();
+  await expect(mobileInspector).toBeVisible();
+  const mobileOverflow = await mobile.page.evaluate(() => ({
+    clientWidth: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(mobileOverflow.scrollWidth).toBeLessThanOrEqual(mobileOverflow.clientWidth);
+  await mobile.page.screenshot({ path: `${runDirectory}/a2-directory-mobile.png`, fullPage: true });
+  await mobile.context.close();
+});
+
 test("management cards and rows use the compact shared layout", async ({ browser }) => {
   const { context, page } = await contextWithState(browser, seeded.adminStorageState);
   await page.goto(`${origin}/admin/repositories`);
 
-  await expect(page.locator("section.form-card .card-heading")).toHaveCount(1);
+  await expect(page.locator("#repository-create-dialog .dialog-heading")).toHaveCount(1);
   await expect(page.locator("section.panel .card-heading")).toHaveCount(1);
+  await page.getByRole("button", { name: "Create repository" }).click();
   expect(
     await page
       .locator("section.panel")
@@ -1156,12 +1480,12 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
     const anonymousPage = await anonymous.newPage();
     await anonymousPage.goto(`${origin}/`);
     await expect(
-      anonymousPage.getByRole("link", { name: "Repositories", exact: true }),
+      anonymousPage.getByRole("link", { name: "All repositories", exact: true }),
     ).toBeVisible();
     await expect(anonymousPage.getByRole("link", { name: "Sign in" })).toBeVisible();
     await expect(anonymousPage.getByRole("link", { name: "Upload" })).toHaveCount(0);
     await expect(anonymousPage.getByRole("button", { name: "Sign out" })).toHaveCount(0);
-    await expectNavigationTargets(anonymousPage);
+    await expectNavigationTargets(anonymousPage, viewport.width <= 768 ? 44 : 24);
 
     const admin = await contextWithState(browser, seeded.adminStorageState, viewport);
     await admin.page.goto(`${origin}/admin/repositories`);
@@ -1172,14 +1496,29 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
     await expect(
       service.page
         .getByRole("navigation", { name: "Primary navigation" })
-        .getByRole("link", { name: "Repositories", exact: true }),
+        .getByRole("link", { name: "All repositories", exact: true }),
     ).toBeVisible();
+    const directoryContents = service.page.locator(".repository-directory > .table-scroll");
+    await expect(directoryContents).toHaveAttribute("tabindex", "0");
+    await expect(directoryContents).toHaveAttribute(
+      "aria-labelledby",
+      "directory-contents-caption",
+    );
+    await expectKeyboardScrollableRegion(service.page, directoryContents);
+    const directoryOverflow = await service.page.evaluate(() => ({
+      clientWidth: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    expect(
+      directoryOverflow.scrollWidth,
+      `${viewport.width}px directory document overflow`,
+    ).toBeLessThanOrEqual(directoryOverflow.clientWidth);
     await expect(service.page.getByRole("link", { name: "Upload" })).toHaveCount(0);
     await expect(service.page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
     for (const inaccessible of ["Manage repositories", "Tokens", "Audit"]) {
       await expect(service.page.getByRole("link", { name: inaccessible })).toHaveCount(0);
     }
-    await expectNavigationTargets(service.page);
+    await expectNavigationTargets(service.page, viewport.width <= 768 ? 44 : 24);
     await service.page.getByRole("button", { name: "Upload here" }).click();
     await expect(service.page.locator("[data-upload-dialog]")).toBeVisible();
 
@@ -1208,19 +1547,25 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
 
     await admin.page.goto(`${origin}/admin/repositories`);
     await expect(admin.page.getByRole("button", { name: "Sign out" })).toBeVisible();
-    for (const accessible of ["Repositories", "Manage repositories", "Tokens", "Audit"]) {
+    for (const accessible of ["All repositories", "Manage repositories", "Tokens", "Audit"]) {
       await expect(admin.page.getByRole("link", { name: accessible, exact: true })).toBeVisible();
     }
     await expect(admin.page.getByRole("link", { name: "Upload", exact: true })).toHaveCount(0);
     await expect(admin.page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
-    await expectNavigationTargets(admin.page);
+    await expectNavigationTargets(admin.page, viewport.width <= 768 ? 44 : 24);
 
-    await expectKeyboardScrollableManageTable(admin.page, "Repository settings table");
+    await expectKeyboardScrollableRegion(
+      admin.page,
+      admin.page.getByRole("region", { name: "Repository settings table" }),
+    );
     const save = admin.page.getByRole("button", { name: "Save changes" }).first();
     await expectStickyActionReachable(save);
 
     await admin.page.goto(`${origin}/admin/tokens`);
-    await expectKeyboardScrollableManageTable(admin.page, "Issued token settings table");
+    await expectKeyboardScrollableRegion(
+      admin.page,
+      admin.page.getByRole("region", { name: "Issued token settings table" }),
+    );
     const revoke = admin.page.locator("[data-confirm-token-revoke]:not(:disabled)").first();
     await expectStickyActionReachable(revoke);
 
@@ -1234,24 +1579,47 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
   });
 }
 
-test("keyboard operation creates a repository without pointer input", async ({ browser }) => {
+test("keyboard operation creates a repository without pointer input", async ({
+  browser,
+  browserName,
+}) => {
   const { context, page } = await contextWithState(browser, seeded.adminStorageState);
   const slug = `keyboard-${nonce}`;
   await page.goto(`${origin}/admin/repositories`);
+  const createButton = page.getByRole("button", { name: "Create repository" });
+  await createButton.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#repository-create-dialog")).toBeVisible();
   await page.locator("#repository-slug").focus();
   await page.keyboard.type(slug);
   await page.keyboard.press("Tab");
+  await expect(page.locator("#repository-display-name")).toBeFocused();
   await page.keyboard.type(`Keyboard ${nonce}`);
   await page.keyboard.press("Tab");
-  await page.keyboard.press("ArrowUp");
+  await expect(page.locator("#repository-visibility")).toBeFocused();
   await page.keyboard.press("Tab");
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  await expect(page.locator("#repository-version-policy")).toBeFocused();
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  await expect(page.locator('#repository-create-dialog [name="allowRedeploy"]')).toBeFocused();
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  const submit = page.locator("#repository-create-dialog").getByRole("button", {
+    name: "Create repository",
+  });
+  await expect(submit).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("[data-repository-create-status]")).toContainText(/created/i);
   await page.reload();
-  await expect(repositoryRow(page, slug)).toBeVisible();
+  const createdRepositoryRow = repositoryRow(page, slug);
+  for (
+    let pageIndex = 0;
+    pageIndex < 100 && (await createdRepositoryRow.count()) === 0;
+    pageIndex += 1
+  ) {
+    const nextAdminPage = page.getByRole("link", { name: "Next repositories", exact: true });
+    if ((await nextAdminPage.count()) === 0) break;
+    await nextAdminPage.click();
+  }
+  await expect(createdRepositoryRow).toBeVisible();
 
   const toggle = page.locator("[data-theme-toggle]");
   await expect(toggle.locator("svg")).toBeVisible();

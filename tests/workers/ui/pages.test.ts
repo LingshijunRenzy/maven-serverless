@@ -123,20 +123,21 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(headerHtml).toContain("data-session-sign-in");
     expect(headerHtml).toContain("data-session-sign-out");
     expect(headerHtml).toContain("data-theme-toggle");
-    expect(headerHtml).not.toContain("Acme Maven");
-    expect(headerHtml).not.toContain("Internal artifacts for platform teams");
-    expect(headerHtml).not.toContain("https://example.com/platform");
+    expect(headerHtml).toContain("Acme Maven");
+    expect(headerHtml).toContain("Internal artifacts for platform teams");
+    expect(headerHtml).toContain("https://example.com/platform");
     expect(headerHtml).not.toContain("Primary navigation");
 
     const mainHtml =
       /<main id="main-content"[^>]*>([\s\S]*?)<\/main>/u.exec(customizedHtml)?.[1] ?? "";
     expect(mainHtml).not.toBe("");
-    expect(mainHtml).toContain('class="site-identity"');
-    expect(mainHtml).toContain("<h1>Acme Maven</h1>");
+    expect(mainHtml).not.toContain('class="site-identity"');
+    expect(mainHtml).toContain("All repositories");
+    expect(mainHtml).toContain('class="sidebar-repository-list"');
     expect(mainHtml).not.toContain("Private Maven repository");
-    expect(mainHtml).toContain("Internal artifacts for platform teams");
-    expect(mainHtml).toContain('href="https://example.com/platform"');
-    expect(mainHtml).toContain('src="https://cdn.example.com/acme.svg"');
+    expect(mainHtml).not.toContain("Internal artifacts for platform teams");
+    expect(mainHtml).not.toContain('href="https://example.com/platform"');
+    expect(mainHtml).not.toContain('src="https://cdn.example.com/acme.svg"');
     expect(mainHtml).toContain('class="workspace-navigation"');
     expect(mainHtml).toContain("data-workspace-content");
     expect(mainHtml).not.toContain("Artifact hosting");
