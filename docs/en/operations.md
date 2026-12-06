@@ -6,6 +6,8 @@ An instance consists of a Worker, a private R2 bucket, and a D1 database. D1 is 
 
 ## Routine operation
 
+Use [template updates](template-updates.md) to merge upstream code while preserving instance configuration. Review the update PR and validate staging before deploying production; the updater does not apply remote migrations or publish cloud resources.
+
 Use separate staging and production resources. Track the deployed commit, migration version, runtime configuration, domains, cron schedule, secret rotation dates, and backup identifier. `GET /healthz` confirms that the request handler and runtime configuration respond; it does not verify D1, R2, or recovery readiness. Verify an authorized download and a controlled publication in staging before promotion.
 
 Monitor HTTP failures, D1/R2 errors, scheduled run failures, due GC backlog, exhausted GC jobs, upload quota rejection, session admission rejection, and storage growth. Diagnostics contain stable event/error codes and request IDs; the administrator-only `/api/v1/audit` exposes recorded management/publication events. Restrict logs and avoid credential-bearing request bodies and headers.

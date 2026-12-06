@@ -36,6 +36,8 @@ pnpm template:configure --help
 pnpm template:check
 ```
 
+生成仓库可通过 `pnpm template:update --check` 检查、通过 `pnpm template:update --apply` 应用源码更新。更新 PR、实例配置保留规则和旧仓库首次接入方式见[模板更新](template-updates.md)。
+
 `template:configure --help` 显示参数；实际配置必须提供名称、两个主机名和两个真实 D1 UUID，完整命令见部署指南。`template:check` 检查双语正式文件、链接和模板工作流保护；两者都不创建 D1/R2，不部署 Worker。账户资源、环境、秘密和升级流程见[部署](deployment.md)。云凭据和 bootstrap secret 不得进入版本控制。
 
 ## 本地环境
@@ -83,6 +85,8 @@ pnpm local:seed
 | `pnpm test:recovery` | 隔离本地 D1+R2 备份恢复验证 |
 | `pnpm check:budgets` | 构建并检查客户端 gzip 预算、资源引用与秘密模式暴露 |
 | `pnpm validate:deploy` | 构建资源并使用 dry-run 输出验证 staging/production 配置；原始模板使用临时示例值，已配置仓库验证真实配置 |
+| `pnpm template:update --check` | 获取模板改动并生成报告，不修改项目文件 |
+| `pnpm template:update --apply` | 对干净的生成仓库应用无冲突更新，保留实例配置 |
 | `pnpm check` | 构建、类型、lint、格式、单元与 Workers 测试 |
 | `pnpm test:all` | 构建/静态/单元/Workers/安全/客户端/恢复/浏览器/资源预算验证，不含负载测试 |
 | `pnpm test:load` | 本地负载与资源验证，时间较长且占用较多资源 |

@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { formatJsonConfiguration } from "./json-configuration.mjs";
 import { validateEnvironmentSet } from "./validate-deployment-config.mjs";
 
 const help = `Configure a repository generated from the Maven Serverless template.
@@ -279,8 +280,8 @@ async function main() {
   const manifest = JSON.parse(packageBytes.toString("utf8"));
   manifest.name = values.name;
   await replaceFiles([
-    { path: configPath, previous: configBytes, bytes: `${JSON.stringify(generated, null, 2)}\n` },
-    { path: packagePath, previous: packageBytes, bytes: `${JSON.stringify(manifest, null, 2)}\n` },
+    { path: configPath, previous: configBytes, bytes: formatJsonConfiguration(generated) },
+    { path: packagePath, previous: packageBytes, bytes: formatJsonConfiguration(manifest) },
   ]);
   process.stdout.write(
     `${JSON.stringify({ status: "configured", name: values.name, cloudResourcesCreated: false, files: ["wrangler.jsonc", "package.json"] })}\n`,

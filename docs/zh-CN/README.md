@@ -10,6 +10,7 @@
 | --- | --- |
 | [快速开始](getting-started.md) | 前置条件、创建模板仓库、本地准备及样例凭据 |
 | [部署](deployment.md) | 云资源、配置、密钥、初始化与 GitHub Actions |
+| [模板更新](template-updates.md) | 更新 PR、保留实例配置与处理冲突 |
 | [Maven 和 Gradle](maven.md) | 仓库地址、客户端凭据、制品发布与下载 |
 | [配置](configuration.md) | Wrangler 绑定、origin、运行时参数与资源预算 |
 | [API](api.md) | 鉴权、仓库与 token 管理、浏览和诊断接口 |

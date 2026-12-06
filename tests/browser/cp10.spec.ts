@@ -514,7 +514,9 @@ test("repository admin page creates, edits with revision conflict, and archives"
   await second.context.close();
 });
 
-test("token admin page issues a scoped token once and revokes it", async ({ browser }) => {
+test("token admin page combines Read and Write in one grant and revokes the token", async ({
+  browser,
+}) => {
   const { context, page } = await contextWithState(browser, seeded.adminStorageState);
   const label = `UI token ${nonce}`;
   const navigatedUrls: string[] = [];
@@ -531,14 +533,26 @@ test("token admin page issues a scoped token once and revokes it", async ({ brow
   await expect(page.locator("#token-label")).toBeFocused();
   await page.locator("#token-label").fill(label);
   await page.locator("[data-token-role]").selectOption("service");
-  for (const capability of ["read", "deploy", "delete"] as const) {
-    await page.getByRole("button", { name: "Add repository grant" }).click();
-    const grant = page.locator("[data-token-grant-row]").last();
-    await grant.locator("[data-token-grant-repository]").selectOption(seeded.repositoryId);
-    await grant.locator("[data-token-grant-prefix]").fill("com/acme");
-    await grant.locator("[data-token-grant-capability]").selectOption(capability);
-  }
+  await page.getByRole("button", { name: "Add repository grant" }).click();
+  const grant = page.locator("[data-token-grant-row]").last();
+  await grant.locator("[data-token-grant-repository]").selectOption(seeded.repositoryId);
+  await grant.locator("[data-token-grant-prefix]").fill("com/acme");
+  await expect(grant.getByRole("checkbox", { name: "Read", exact: true })).toBeChecked();
+  await grant.getByRole("checkbox", { name: "Write", exact: true }).check();
+  const issueResponse = page.waitForResponse(
+    (response) =>
+      response.url() === `${origin}/api/v1/tokens` && response.request().method() === "POST",
+  );
   await issueDialog.getByRole("button", { name: "Issue token" }).click();
+  const issued = (await (await issueResponse).json()) as {
+    token: { grants: { repositoryId: string; prefix: string; capability: string }[] };
+  };
+  expect(issued.token.grants.map((entry) => entry.capability).sort()).toEqual([
+    "delete",
+    "deploy",
+    "read",
+  ]);
+  expect(issued.token.grants.every((entry) => entry.prefix === "com/acme")).toBe(true);
   await expect(page.locator("[data-token-form-status]")).toContainText(/Token issued/i);
   const issuedSecret = await page.locator("[data-token-secret]").textContent();
   expect(issuedSecret).toMatch(/^[A-Za-z0-9_-]{43}$/u);
@@ -550,6 +564,21 @@ test("token admin page issues a scoped token once and revokes it", async ({ brow
   expect(tokenId).toMatch(/^t_[A-Za-z0-9_-]{16}$/u);
   expect(await tokenRow.textContent()).not.toContain(issuedSecret ?? "");
 
+  const artifactUrl = `${origin}${mavenPath(seeded.repositorySlug, `com/acme/ui-token/1.0.0-${nonce}/ui-token-1.0.0-${nonce}.jar`)}`;
+  const tokenHeaders = {
+    Authorization: `Basic ${Buffer.from(`${tokenId}:${issuedSecret}`).toString("base64")}`,
+  };
+  const artifactBytes = Buffer.from(`read-write token ${nonce}`);
+  expect(
+    (
+      await context.request.put(artifactUrl, { headers: tokenHeaders, data: artifactBytes })
+    ).status(),
+  ).toBe(201);
+  const downloaded = await context.request.get(artifactUrl, { headers: tokenHeaders });
+  expect(downloaded.status()).toBe(200);
+  expect(await downloaded.body()).toEqual(artifactBytes);
+  expect((await context.request.delete(artifactUrl, { headers: tokenHeaders })).status()).toBe(204);
+
   page.once("dialog", (dialog) => dialog.accept());
   await tokenRow.getByRole("button", { name: `Revoke token ${label}` }).click();
   await expect(tokenRow.locator("[data-token-revoke-status]")).toContainText(/Token revoked/i);
@@ -560,6 +589,104 @@ test("token admin page issues a scoped token once and revokes it", async ({ brow
     [bootstrapSecret, seeded.admin.secret, seeded.service.secret, issuedSecret ?? ""],
     navigatedUrls,
   );
+  await context.close();
+});
+
+test("token admin page keeps Read and Write independent and rejects an empty access selection", async ({
+  browser,
+}) => {
+  const { context, page } = await contextWithState(browser, seeded.adminStorageState);
+  const artifactUrl = `${origin}${mavenPath(seeded.repositorySlug, `com/acme/access-selection/1.0.0-${nonce}/access-selection-1.0.0-${nonce}.jar`)}`;
+
+  for (const access of ["Read", "Write"] as const) {
+    await page.goto(`${origin}/admin/tokens`);
+    await page.getByRole("button", { name: "Issue token", exact: true }).click();
+    await page.locator("#token-label").fill(`UI ${access} only ${nonce}`);
+    await page.getByRole("button", { name: "Add repository grant" }).click();
+    const grant = page.locator("[data-token-grant-row]").last();
+    await grant.locator("[data-token-grant-repository]").selectOption(seeded.repositoryId);
+    await grant.locator("[data-token-grant-prefix]").fill("com/acme");
+    const read = grant.getByRole("checkbox", { name: "Read", exact: true });
+    const write = grant.getByRole("checkbox", { name: "Write", exact: true });
+    await read.uncheck();
+    await write.uncheck();
+    await page
+      .locator("#token-issue-dialog")
+      .getByRole("button", { name: "Issue token", exact: true })
+      .click();
+    await expect(page.locator("[data-token-form-status]")).toContainText("Choose Read or Write");
+    await expect(read).toHaveAttribute("aria-invalid", "true");
+    await grant.getByRole("checkbox", { name: access, exact: true }).focus();
+    await page.keyboard.press("Space");
+    await expect(grant.getByRole("checkbox", { name: access, exact: true })).toBeChecked();
+    const responsePromise = page.waitForResponse(
+      (response) =>
+        response.url() === `${origin}/api/v1/tokens` && response.request().method() === "POST",
+    );
+    await page
+      .locator("#token-issue-dialog")
+      .getByRole("button", { name: "Issue token", exact: true })
+      .click();
+    const response = await responsePromise;
+    expect(response.status()).toBe(201);
+    const issued = (await response.json()) as {
+      token: { tokenId: string; grants: { capability: string }[] };
+      secret: string;
+    };
+    expect(issued.token.grants.map((entry) => entry.capability).sort()).toEqual(
+      access === "Read" ? ["read"] : ["delete", "deploy"],
+    );
+    const headers = {
+      Authorization: `Basic ${Buffer.from(`${issued.token.tokenId}:${issued.secret}`).toString("base64")}`,
+    };
+    if (access === "Read") {
+      expect(
+        (await context.request.put(artifactUrl, { headers, data: "read-only data" })).status(),
+      ).toBe(403);
+      expect((await context.request.delete(artifactUrl, { headers })).status()).toBe(403);
+    } else {
+      expect(
+        (await context.request.put(artifactUrl, { headers, data: "write-only data" })).status(),
+      ).toBe(201);
+      expect((await context.request.get(artifactUrl, { headers })).status()).toBe(403);
+      expect((await context.request.delete(artifactUrl, { headers })).status()).toBe(204);
+    }
+    const revoked = await authenticatedFetch(
+      page,
+      `/api/v1/tokens/${issued.token.tokenId}/revoke`,
+      { method: "POST" },
+    );
+    expect(revoked.status).toBe(204);
+  }
+  await context.close();
+});
+
+test("token admin page caps expanded permissions before sending an issue request", async ({
+  browser,
+}) => {
+  const { context, page } = await contextWithState(browser, seeded.adminStorageState);
+  await page.goto(`${origin}/admin/tokens`);
+  await page.getByRole("button", { name: "Issue token", exact: true }).click();
+  await page.locator("#token-label").fill(`UI permission limit ${nonce}`);
+  let issueRequests = 0;
+  page.on("request", (request) => {
+    if (request.url() === `${origin}/api/v1/tokens` && request.method() === "POST")
+      issueRequests += 1;
+  });
+  for (let index = 0; index < 11; index += 1) {
+    await page.getByRole("button", { name: "Add repository grant" }).click();
+    const grant = page.locator("[data-token-grant-row]").last();
+    await grant.locator("[data-token-grant-repository]").selectOption(seeded.repositoryId);
+    await grant.locator("[data-token-grant-prefix]").fill(`com/acme/rule-${index}`);
+    await grant.getByRole("checkbox", { name: "Write", exact: true }).check();
+  }
+  await page
+    .locator("#token-issue-dialog")
+    .getByRole("button", { name: "Issue token", exact: true })
+    .click();
+  await expect(page.locator("[data-token-form-status]")).toContainText("reduce the number");
+  expect(issueRequests).toBe(0);
+  await expect(page.locator("[data-token-secret]")).toBeEmpty();
   await context.close();
 });
 

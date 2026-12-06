@@ -121,7 +121,7 @@ pnpm exec wrangler deploy --env staging
 
 Once the Custom Domain and HTTPS are available, open `https://maven-staging.example.com/setup` and enter the staging bootstrap secret. The application issues a new administrator token and initializes the `releases`, `snapshots`, and `private` repositories. Save the token ID and the secret shown once, then continue to `/login` with those credentials.
 
-At `/admin/tokens`, issue service tokens for Maven or Gradle clients. Select the repository and path prefix, then add `read` grants for consumers and `deploy` grants for publishers. A publisher resolving private artifacts also needs separate `read` grants. Keep administrator tokens for administration and client secrets outside committed build files. See [Maven and Gradle](maven.md).
+At `/admin/tokens`, issue service tokens for Maven or Gradle clients. Select the repository and path prefix, then select Read for consumers and Read plus Write for publishers resolving private artifacts. Write grants publishing and deletion; it does not imply Read. Use the API for narrower publish-only or delete-only grants. Keep administrator tokens for administration and client secrets outside committed build files. See [Maven and Gradle](maven.md).
 
 Verify staging through its real HTTPS host: sign in, check repository visibility, publish and resolve a test artifact with scoped service tokens, and verify a client without a grant is denied access to private artifacts. Local dry-runs do not perform these checks.
 
@@ -157,6 +157,8 @@ Under **Settings → Secrets and variables → Actions → Variables**, create t
 Deployment is manual (`workflow_dispatch`) and requires `ENABLE_DEPLOY=true`, a generated repository, and the default branch. It uses the selected GitHub environment's secrets and protection rules. The workflow validates locally, applies remote D1 migrations, then deploys the Worker. It does not create buckets or databases, or accept bootstrap secrets as parameters.
 
 After a first workflow deployment, complete `/setup` and the cloud checks for that environment. See [security](security.md) for credential handling and [operations](operations.md) for ongoing maintenance.
+
+For later source updates, use the [template update workflow](template-updates.md). It opens a PR with merged code and preserved instance configuration; deployment remains a separate manual action after review.
 
 ## Official references
 

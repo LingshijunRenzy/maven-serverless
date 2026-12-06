@@ -95,6 +95,9 @@ describe("CP10 management SSR and browser identity boundaries", { concurrent: fa
     expect(tokens.status).toBe(200);
     const tokenHtml = await tokens.text();
     expect(tokenHtml).toContain("data-token-form");
+    expect(tokenHtml).toContain("data-token-grant-read");
+    expect(tokenHtml).toContain("data-token-grant-write");
+    expect(tokenHtml).not.toContain("data-token-grant-capability");
     expect(tokenHtml).toContain("data-token-revoke");
     expect(tokenHtml).toContain(fixture.token.tokenId);
     expect(tokenHtml).not.toContain(fixture.token.secret);
@@ -114,6 +117,32 @@ describe("CP10 management SSR and browser identity boundaries", { concurrent: fa
     const uploadHtml = await upload.text();
     expect(uploadHtml).toContain("data-upload-form");
     expect(uploadHtml).toContain(fixture.slug);
+  });
+
+  it("labels an existing deploy-only token accurately without expanding its grants", async () => {
+    const fixture = await seedMaven({ visibility: "private", versionPolicy: "mixed" });
+    const app = createApplication();
+    const session = await login(app, fixture.token);
+    const response = await requestUrl(app, "https://maven.test/api/v1/tokens", {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${btoa(`${fixture.token.tokenId}:${fixture.token.secret}`)}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        label: "Legacy publisher",
+        role: "service",
+        grants: [{ repositoryId: fixture.repositoryId, prefix: "com/acme", capability: "deploy" }],
+      }),
+    });
+    expect(response.status).toBe(201);
+    const issued = (await response.json()) as { token: { grants: { capability: string }[] } };
+    expect(issued.token.grants.map((grant) => grant.capability)).toEqual(["deploy"]);
+    const page = await requestUrl(app, "https://maven.test/admin/tokens", {
+      headers: { Cookie: session.cookie },
+    });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("Publish only");
   });
 
   it("paginates management and includes later repositories in token grants", async () => {

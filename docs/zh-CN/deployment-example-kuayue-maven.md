@@ -134,7 +134,7 @@ git push origin HEAD
 https://maven-staging.example.com/setup
 ```
 
-输入 staging 的 `BOOTSTRAP_SECRET`。保存页面签发的管理员 token ID 和只显示一次的 secret，然后用它们访问 `/login`。在管理界面检查仓库，并在 `/admin/tokens` 创建受限 service token：消费者授予 `read`；发布者授予 `deploy`，若还需读取私有制品，也要单独授予 `read`。
+输入 staging 的 `BOOTSTRAP_SECRET`。保存页面签发的管理员 token ID 和只显示一次的 secret，然后用它们访问 `/login`。在管理界面检查仓库，并在 `/admin/tokens` 创建受限 service token：消费者勾选 Read，需要读取私有制品的发布者同时勾选 Read 和 Write。Write 包含发布与删除；更窄的独立授权仍可通过 API 签发。
 
 每个 D1 数据库只能通过 `/setup` 初始化一次；之后更换 `BOOTSTRAP_SECRET` 不会重置实例。
 
@@ -167,3 +167,5 @@ https://maven.example.com/maven/private
 Basic 认证用户名是 service token ID，密码是 token secret。把凭据放在 Maven `settings.xml`、Gradle 私有配置或 CI Secret 中，不要写入公开源码、命令行参数或构建日志。
 
 完整资源限制、密钥规则和运维要求见[部署指南](deployment.md)、[配置说明](configuration.md)、[安全指南](security.md)及[运维指南](operations.md)。
+
+后续使用[模板更新](template-updates.md)合并源码升级，并保留 Kuayue 的部署配置和 logo。

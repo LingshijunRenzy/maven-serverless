@@ -1131,6 +1131,33 @@ form .form-check-row input[type="checkbox"] {
   margin: 0;
 }
 
+.token-grant-access {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.token-grant-access-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.token-grant-access .token-access-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-block-size: 2.75rem;
+  min-inline-size: 4.5rem;
+  cursor: pointer;
+}
+
+form .token-access-option input[type="checkbox"] {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  margin: 0;
+}
+
 .manage-table tbody select,
 .manage-table tbody button {
   min-block-size: 2.25rem;

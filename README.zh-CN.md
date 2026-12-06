@@ -57,6 +57,7 @@ CI 默认关闭。在自己生成的仓库中设置 `ENABLE_CI=true` 可启用�
 | --- | --- |
 | [快速开始](docs/zh-CN/getting-started.md) | 创建自己的仓库并在本地体验 |
 | [部署](docs/zh-CN/deployment.md) | 创建资源、配置及发布 staging 和 production |
+| [模板更新](docs/zh-CN/template-updates.md) | 获取源码更新并保留实例配置 |
 | [Maven 和 Gradle](docs/zh-CN/maven.md) | 配置客户端及发布制品 |
 | [配置](docs/zh-CN/configuration.md) | 运行时参数、限制与环境绑定 |
 | [API](docs/zh-CN/api.md) | 鉴权及 HTTP 接口 |

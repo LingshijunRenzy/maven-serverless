@@ -18,6 +18,7 @@
   "scripts": {
     "template:configure": "node scripts/template-configure.mjs",
     "template:check": "node scripts/check-template.mjs",
+    "template:update": "node scripts/update-template.mjs",
     "manifest:update": "node scripts/update-behavior-manifest.mjs",
     "build:web": "vite build --config vite.config.ts",
     "build:worker": "pnpm build:web && wrangler deploy --dry-run --outdir dist/worker --config wrangler.local.jsonc --metafile",

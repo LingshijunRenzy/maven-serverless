@@ -1,6 +1,7 @@
 import type { AuditRecord } from "../application/audit";
 import type { RepositoryRecord } from "../application/repositories";
 import type { ManagedToken } from "../application/token-management";
+import { repositoryAccessLabels } from "../domain/repository-access";
 import type { Capability } from "../domain/types";
 import type { SiteSettings } from "../env";
 import { Page } from "./layout";
@@ -10,7 +11,6 @@ const REPOSITORY_VISIBILITIES = ["private", "public"] as const;
 const VERSION_POLICIES = ["release", "snapshot", "mixed"] as const;
 const REPOSITORY_STATUSES = ["active", "disabled", "archived"] as const;
 const TOKEN_ROLES = ["service", "admin"] as const;
-const CAPABILITIES: readonly Capability[] = ["read", "deploy", "delete"];
 
 function AdminCardHeading({
   id,
@@ -329,6 +329,36 @@ function repositoryLabel(repositoryId: string, repositories: readonly Repository
   return repository === undefined ? repositoryId : `${repository.displayName} (${repository.slug})`;
 }
 
+function TokenRepositoryGrants({
+  grants,
+  repositories,
+}: {
+  readonly grants: ManagedToken["grants"];
+  readonly repositories: readonly RepositoryRecord[];
+}) {
+  const access = new Map<
+    string,
+    { repositoryId: string; prefix: string; capabilities: Capability[] }
+  >();
+  for (const grant of grants) {
+    const key = `${grant.repositoryId}\0${grant.prefix}`;
+    const row = access.get(key) ?? { ...grant, capabilities: [] };
+    row.capabilities.push(grant.capability);
+    access.set(key, row);
+  }
+  return (
+    <ul>
+      {[...access.values()].map((grant) => (
+        <li>
+          {repositoryLabel(grant.repositoryId, repositories)}
+          <code> /{grant.prefix}</code>
+          <span> · {repositoryAccessLabels(grant.capabilities).join(" + ")}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function AdminTokensPage({ tokens, repositories, site }: AdminTokensPageProps) {
   return (
     <Page
@@ -417,8 +447,9 @@ export function AdminTokensPage({ tokens, repositories, site }: AdminTokensPageP
             <fieldset data-token-grants aria-describedby="token-grant-help">
               <legend>Repository grants</legend>
               <p id="token-grant-help" class="muted">
-                Add one or more grants for a service token. An empty prefix means the repository
-                root. Administrator tokens do not use grants.
+                Choose Read, Write, or both for each repository. Write allows publishing and
+                deletion. An empty prefix covers the whole repository. Administrator tokens do not
+                use repository grants.
               </p>
               <div data-token-grant-list></div>
               <button class="button button-secondary" type="button" data-token-grant-add>
@@ -452,16 +483,30 @@ export function AdminTokensPage({ tokens, repositories, site }: AdminTokensPageP
                     data-token-grant-prefix
                   />
                 </label>
-                <label>
-                  Capability
-                  <select name="capability" data-token-grant-capability>
-                    {CAPABILITIES.map((capability) => (
-                      <option value={capability} selected={capability === "read"}>
-                        {capability}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <fieldset class="token-grant-access" aria-describedby="token-grant-help">
+                  <legend>Access</legend>
+                  <div class="token-grant-access-options">
+                    <label class="token-access-option">
+                      <input
+                        type="checkbox"
+                        name="accessRead"
+                        value="read"
+                        checked
+                        data-token-grant-read
+                      />
+                      <span>Read</span>
+                    </label>
+                    <label class="token-access-option">
+                      <input
+                        type="checkbox"
+                        name="accessWrite"
+                        value="write"
+                        data-token-grant-write
+                      />
+                      <span>Write</span>
+                    </label>
+                  </div>
+                </fieldset>
                 <button class="button button-secondary" type="button" data-token-grant-remove>
                   Remove grant
                 </button>
@@ -537,15 +582,7 @@ export function AdminTokensPage({ tokens, repositories, site }: AdminTokensPageP
                       {token.grants.length === 0 ? (
                         <span class="muted">No repository grants</span>
                       ) : (
-                        <ul>
-                          {token.grants.map((grant) => (
-                            <li>
-                              {repositoryLabel(grant.repositoryId, repositories)}
-                              <code> /{grant.prefix}</code>
-                              <span> · {grant.capability}</span>
-                            </li>
-                          ))}
-                        </ul>
+                        <TokenRepositoryGrants grants={token.grants} repositories={repositories} />
                       )}
                     </td>
                     <td>

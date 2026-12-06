@@ -36,6 +36,8 @@ pnpm template:configure --help
 pnpm template:check
 ```
 
+Generated repositories can check and apply source updates with `pnpm template:update --check` and `pnpm template:update --apply`. See [template updates](template-updates.md) for the PR workflow, preservation of instance configuration, and bootstrap instructions for older repositories.
+
 `template:configure --help` shows its arguments. Actual configuration requires a name, two hostnames, and two real D1 UUIDs; the deployment guide supplies the full command. `template:check` checks bilingual public files, links, and template workflow guards. Neither provisions D1/R2 resources nor deploys a Worker. For account resources, environments, secrets, and promotion, use [Deployment](deployment.md). Keep cloud credentials and bootstrap secrets out of source control.
 
 ## Local environment
@@ -83,6 +85,8 @@ Local persistence is disposable development data. To start over, stop the server
 | `pnpm test:recovery` | Isolated local D1+R2 backup/restore validation |
 | `pnpm check:budgets` | Build and validate client gzip budgets, asset references, and exposed secret patterns |
 | `pnpm validate:deploy` | Build assets and validate staging/production configuration with dry-run output; untouched templates use temporary example values, configured repositories use their configuration |
+| `pnpm template:update --check` | Fetch template changes and report them without editing project files |
+| `pnpm template:update --apply` | Apply a conflict-free update to a clean generated checkout; preserves instance configuration |
 | `pnpm check` | Build, typecheck, lint, formatting, unit, and Workers tests |
 | `pnpm test:all` | Build/static/unit/Workers/security/clients/recovery/browser/budget validation; does not include load tests |
 | `pnpm test:load` | Local load/resource validation; longer and resource-intensive |

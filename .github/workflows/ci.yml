@@ -38,6 +38,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm template:check
+      - run: pnpm validate:deploy
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm format:check

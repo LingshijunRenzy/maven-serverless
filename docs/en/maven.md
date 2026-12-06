@@ -10,6 +10,8 @@ Basic authentication uses **token ID as username and secret as password** (`toke
 
 Consumers need `read`. Publishers should receive separate `read` and `deploy` grants because Maven and Gradle read metadata while publishing. Neither capability implies the other; `delete` is independent. Scope grants to the repository ID and the smallest usable group path, such as `com/acme`; use the empty prefix only for repository-wide access. An artifact-specific prefix may exclude parent metadata that the client needs.
 
+The browser token form exposes Read and Write. Select both for publishing and reading private artifacts; Write also permits deletion. If a publisher must not delete artifacts, issue the narrower `read` and `deploy` grants through the API.
+
 Inject `MAVEN_TOKEN_ID` and `MAVEN_TOKEN_SECRET` through your shell's secret manager or CI secret environment. Use a consumer token for dependency builds and a publisher token for publishing jobs. Keep secrets, rendered settings files, private Gradle properties, and signing keys out of Git and logs. Do not place credentials in repository URLs or command-line properties.
 
 ## Maven settings.xml

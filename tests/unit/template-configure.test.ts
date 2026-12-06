@@ -1,5 +1,8 @@
 /// <reference types="node" />
-import { readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { createTemplateConfiguration } from "../../scripts/template-configure.mjs";
@@ -19,6 +22,51 @@ async function template(): Promise<unknown> {
 }
 
 describe("generated repository configuration", () => {
+  it("writes CLI output that passes the pinned formatter while retaining configured identities", async () => {
+    const sourceRoot = process.cwd();
+    const root = await mkdtemp(join(tmpdir(), "maven-configure-format-"));
+    try {
+      await writeFile(join(root, "wrangler.jsonc"), await readFile("wrangler.jsonc"));
+      await writeFile(join(root, "package.json"), '{"name":"maven-serverless"}\n');
+      execFileSync(
+        process.execPath,
+        [
+          resolve("scripts/template-configure.mjs"),
+          "--name",
+          settings.name,
+          "--staging-host",
+          settings.stagingHost,
+          "--staging-database-id",
+          settings.stagingDatabaseId,
+          "--production-host",
+          settings.productionHost,
+          "--production-database-id",
+          settings.productionDatabaseId,
+          "--site-title",
+          "Configured Maven",
+        ],
+        { cwd: root, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      for (const file of ["wrangler.jsonc", "package.json"]) {
+        const actual = await readFile(join(root, file));
+        const formatted = execFileSync(
+          "pnpm",
+          ["exec", "biome", "format", `--stdin-file-path=${file}`],
+          { cwd: sourceRoot, input: actual },
+        );
+        expect(actual).toEqual(formatted);
+      }
+      const configured = JSON.parse(await readFile(join(root, "wrangler.jsonc"), "utf8"));
+      expect(configured.env.staging.vars.APP_ORIGIN).toBe(`https://${settings.stagingHost}`);
+      expect(configured.env.production.d1_databases[0].database_id).toBe(
+        settings.productionDatabaseId,
+      );
+      expect(configured.env.production.vars.SITE_TITLE).toBe("Configured Maven");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("creates isolated named resources while preserving all security and budget settings", async () => {
     const original = await template();
     const before = JSON.stringify(original);

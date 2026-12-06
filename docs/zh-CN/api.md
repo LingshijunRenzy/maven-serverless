@@ -8,6 +8,8 @@
 
 发送 `Authorization: Basic <base64(tokenId:secret)>` 或 `Authorization: Bearer tokenId.secret`。无效凭据会导致失败，即使公开仓库原本允许匿名读取。`admin` 是具有仓库与令牌管理权限的角色；`service` 令牌按仓库、路径前缀和 capability 显式授权。`read`、`deploy`、`delete` 相互独立。
 
+前端签发页面为每个仓库与路径提供独立的 **Read**、**Write** checkbox。Read 对应 `read`，Write 对应 `deploy` 和 `delete`；发布私有制品并读取元数据时应同时勾选。已有 token 保留原授权，API 仍接受三种独立 capability，以便签发更窄的权限。32 条授权限制按展开后的 capability 计算，Read 和 Write 同选占三条。
+
 浏览器登录创建 HttpOnly 会话 cookie。部署环境使用 `__Host-maven_session; Secure; Path=/; SameSite=Lax`，本地使用 `maven_session_dev`。会话寿命不能超过配置 TTL 或令牌到期时间，每次验证都会检查令牌当前到期与撤销状态。
 
 会话认证的写请求必须携带精确的 `Origin: <APP_ORIGIN>` 和登录或 `GET /session` 返回的 `X-CSRF-Token`；登录要求 Origin，但此时无需已有 CSRF token。Authorization 认证的写请求可以省略 Origin，但提供时必须匹配。两种方式都拒绝 `Sec-Fetch-Site: cross-site`。Authorization 优先于 cookie；`DELETE /session` 必须使用会话，因此注销时不要携带 Authorization。

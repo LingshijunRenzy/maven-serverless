@@ -1,4 +1,6 @@
 import { canonicalPathToUrlPath, parseDecodedLogicalPath } from "../../src/domain/path";
+import { repositoryAccessCapabilities } from "../../src/domain/repository-access";
+import type { Capability } from "../../src/domain/types";
 import { showModalWithInvoker } from "./native-dialog";
 import { apiFetch, getSessionCsrfToken } from "./session-controller";
 
@@ -33,7 +35,8 @@ const SELECTORS = {
   tokenGrantRemove: "[data-token-grant-remove]",
   tokenGrantRepository: "[data-token-grant-repository]",
   tokenGrantPrefix: "[data-token-grant-prefix]",
-  tokenGrantCapability: "[data-token-grant-capability]",
+  tokenGrantRead: "[data-token-grant-read]",
+  tokenGrantWrite: "[data-token-grant-write]",
   tokenIssueResult: "[data-token-issue-result]",
   tokenSecret: "[data-token-secret]",
   tokenCopyStatus: "[data-copy-status]",
@@ -67,7 +70,6 @@ type RepositoryStatus = "active" | "disabled" | "archived";
 type VersionPolicy = "release" | "snapshot" | "mixed";
 type RepositoryVisibility = "private" | "public";
 type TokenRole = "admin" | "service";
-type Capability = "read" | "deploy" | "delete";
 
 interface TokenGrantInput {
   readonly repositoryId: string;
@@ -440,8 +442,13 @@ function isTokenRole(value: string): value is TokenRole {
   return value === "admin" || value === "service";
 }
 
-function isCapability(value: string): value is Capability {
-  return value === "read" || value === "deploy" || value === "delete";
+function syncTokenGrantValidity(row: HTMLFieldSetElement): void {
+  const read = row.querySelector<HTMLInputElement>(SELECTORS.tokenGrantRead);
+  const write = row.querySelector<HTMLInputElement>(SELECTORS.tokenGrantWrite);
+  if (read === null || write === null) return;
+  const valid = read.checked || write.checked;
+  read.setCustomValidity(valid ? "" : "Choose Read or Write for this repository.");
+  if (valid) read.removeAttribute("aria-invalid");
 }
 
 function syncGrantControls(form: HTMLFormElement): void {
@@ -475,14 +482,15 @@ function addTokenGrantRow(form: HTMLFormElement): void {
   }
   const repository = row.querySelector<HTMLSelectElement>(SELECTORS.tokenGrantRepository);
   const prefix = row.querySelector<HTMLInputElement>(SELECTORS.tokenGrantPrefix);
-  const capability = row.querySelector<HTMLSelectElement>(SELECTORS.tokenGrantCapability);
-  if (repository === null || prefix === null || capability === null) {
+  const read = row.querySelector<HTMLInputElement>(SELECTORS.tokenGrantRead);
+  const write = row.querySelector<HTMLInputElement>(SELECTORS.tokenGrantWrite);
+  if (repository === null || prefix === null || read === null || write === null) {
     setStatus(form, SELECTORS.tokenStatus, "Repository grant controls are incomplete.");
     return;
   }
   repository.required = true;
-  capability.required = true;
   list.append(row);
+  syncTokenGrantValidity(row);
   syncGrantControls(form);
   setStatus(form, SELECTORS.tokenStatus, "Repository grant added.");
 }
@@ -498,14 +506,16 @@ function parseTokenGrants(form: HTMLFormElement): readonly TokenGrantInput[] | n
   for (const row of rows) {
     const repository = row.querySelector<HTMLSelectElement>(SELECTORS.tokenGrantRepository);
     const prefixInput = row.querySelector<HTMLInputElement>(SELECTORS.tokenGrantPrefix);
-    const capabilityInput = row.querySelector<HTMLSelectElement>(SELECTORS.tokenGrantCapability);
+    const readInput = row.querySelector<HTMLInputElement>(SELECTORS.tokenGrantRead);
+    const writeInput = row.querySelector<HTMLInputElement>(SELECTORS.tokenGrantWrite);
     const repositoryId = repository?.value ?? "";
     const prefix = prefixInput?.value ?? "";
-    const capability = capabilityInput?.value ?? "";
     if (
       !REPOSITORY_ID_PATTERN.test(repositoryId) ||
-      !isCapability(capability) ||
-      prefixInput === null
+      prefixInput === null ||
+      readInput === null ||
+      writeInput === null ||
+      (!readInput.checked && !writeInput.checked)
     ) {
       return null;
     }
@@ -515,12 +525,13 @@ function parseTokenGrants(form: HTMLFormElement): readonly TokenGrantInput[] | n
     } catch {
       return null;
     }
-    const key = JSON.stringify([repositoryId, prefix, capability]);
-    if (seen.has(key)) {
-      return null;
+    for (const capability of repositoryAccessCapabilities(readInput.checked, writeInput.checked)) {
+      const key = JSON.stringify([repositoryId, prefix, capability]);
+      if (seen.has(key)) return null;
+      seen.add(key);
+      grants.push({ repositoryId, prefix, capability });
+      if (grants.length > 32) return null;
     }
-    seen.add(key);
-    grants.push({ repositoryId, prefix, capability });
   }
   return grants;
 }
@@ -604,7 +615,11 @@ async function submitTokenIssue(form: HTMLFormElement): Promise<void> {
 
     const grants = role === "admin" ? [] : parseTokenGrants(form);
     if (grants === null) {
-      setStatus(form, SELECTORS.tokenStatus, "Check each repository grant and remove duplicates.");
+      setStatus(
+        form,
+        SELECTORS.tokenStatus,
+        "Check repository access, remove duplicate permissions, or reduce the number of selections.",
+      );
       return;
     }
 
@@ -735,7 +750,29 @@ function initTokenForms(): void {
       if (event.target instanceof HTMLSelectElement && event.target.matches(SELECTORS.tokenRole)) {
         syncGrantControls(element);
       }
+      if (
+        event.target instanceof HTMLInputElement &&
+        (event.target.matches(SELECTORS.tokenGrantRead) ||
+          event.target.matches(SELECTORS.tokenGrantWrite))
+      ) {
+        const row = event.target.closest(SELECTORS.tokenGrantRow);
+        if (row instanceof HTMLFieldSetElement) syncTokenGrantValidity(row);
+      }
     });
+
+    element.addEventListener(
+      "invalid",
+      (event) => {
+        if (
+          event.target instanceof HTMLInputElement &&
+          event.target.matches(SELECTORS.tokenGrantRead)
+        ) {
+          event.target.setAttribute("aria-invalid", "true");
+          setStatus(element, SELECTORS.tokenStatus, "Choose Read or Write for each repository.");
+        }
+      },
+      true,
+    );
 
     element.addEventListener("click", (event) => {
       if (!(event.target instanceof Element)) {

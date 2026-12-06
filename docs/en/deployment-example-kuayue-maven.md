@@ -134,7 +134,7 @@ After deployment succeeds and HTTPS is available, open:
 https://maven-staging.example.com/setup
 ```
 
-Enter the staging `BOOTSTRAP_SECRET`. Save the administrator token ID and its secret, which is displayed only once, then use them to sign in at `/login`. Check the repositories in the admin interface and create a restricted service token at `/admin/tokens`: grant `read` to consumers and `deploy` to publishers. Publishers that also need to read private artifacts must receive `read` separately.
+Enter the staging `BOOTSTRAP_SECRET`. Save the administrator token ID and its secret, which is displayed only once, then use them to sign in at `/login`. Check the repositories in the admin interface and create a restricted service token at `/admin/tokens`: select Read for consumers and Read plus Write for publishers that read private artifacts. Write allows publishing and deletion; narrower independent grants remain available through the API.
 
 Each D1 database can be initialized through `/setup` only once. Changing `BOOTSTRAP_SECRET` afterward does not reset the instance.
 
@@ -167,3 +167,5 @@ https://maven.example.com/maven/private
 For Basic authentication, use the service token ID as the username and its secret as the password. Store credentials in Maven `settings.xml`, private Gradle configuration, or CI Secrets; do not put them in public source, command-line arguments, or build logs.
 
 See the [deployment guide](deployment.md), [configuration guide](configuration.md), [security guide](security.md), and [operations guide](operations.md) for resource limits, secret requirements, and ongoing maintenance.
+
+Use [template updates](template-updates.md) to merge later source changes while preserving Kuayue's deployment configuration and logo.

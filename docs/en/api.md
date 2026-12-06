@@ -8,6 +8,8 @@ Management endpoints are under `/api/v1`. Repository management uses the reposit
 
 Send `Authorization: Basic <base64(tokenId:secret)>` or `Authorization: Bearer tokenId.secret`. Invalid credentials fail even when a public repository would otherwise allow anonymous reads. `admin` is a token role with repository and token management authority; `service` tokens receive explicit repository/prefix/capability grants. `read`, `deploy`, and `delete` are independent.
 
+The token-issue form provides independent **Read** and **Write** checkboxes for each repository and prefix. Read creates a `read` grant; Write creates `deploy` and `delete` grants. Select both for private publishing with read access. Existing tokens keep their original grants, and the API still accepts the three independent capabilities for narrower access. The 32-grant limit counts expanded capabilities: Read and Write together use three grants.
+
 Browser login creates an HttpOnly session cookie. Deployed cookies are `__Host-maven_session; Secure; Path=/; SameSite=Lax`; local development uses `maven_session_dev`. Session lifetime is bounded by the configured TTL and token expiry. Each verification checks the current token's expiry and revocation.
 
 Unsafe requests using a session require an exact `Origin: <APP_ORIGIN>` and `X-CSRF-Token` from login or `GET /session`; login requires Origin but has no prior CSRF token. Unsafe requests using an Authorization header may omit Origin, but a supplied Origin must match. Both mechanisms reject `Sec-Fetch-Site: cross-site`. Authorization headers take precedence over cookies. `DELETE /session` requires a session, so omit an Authorization header when logging out.

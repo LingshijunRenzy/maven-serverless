@@ -10,6 +10,7 @@ Create your repository with **[Use this template](https://github.com/LingshijunR
 | --- | --- |
 | [Getting started](getting-started.md) | Prerequisites, template creation, local preparation, and sample credentials |
 | [Deployment](deployment.md) | Cloud resources, configuration, secrets, initialization, and GitHub Actions |
+| [Template updates](template-updates.md) | Update pull requests, preservation of instance settings, and conflict handling |
 | [Maven and Gradle](maven.md) | Repository URLs, client credentials, publishing, and resolution |
 | [Configuration](configuration.md) | Wrangler bindings, origins, runtime settings, and resource budgets |
 | [API](api.md) | Authentication, repository and token management, browsing, and diagnostics |

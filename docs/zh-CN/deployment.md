@@ -121,7 +121,7 @@ pnpm exec wrangler deploy --env staging
 
 Custom Domain 和 HTTPS 可用后，打开 `https://maven-staging.example.com/setup`，输入 staging 初始化密钥。应用会签发新的管理员 token，并初始化 `releases`、`snapshots` 和 `private` 仓库。保存 token ID 和只显示一次的 secret，再进入 `/login` 使用这组凭据登录。
 
-在 `/admin/tokens` 为 Maven 或 Gradle 客户端签发 service token，选择仓库与路径前缀，为下载者添加 `read` 授权，为发布者添加 `deploy` 授权。发布者需要下载私有制品时，还需单独添加 `read` 授权。管理员 token 用于管理操作，客户端密钥应保存在已提交的构建文件之外，详见 [Maven 和 Gradle](maven.md)。
+在 `/admin/tokens` 为 Maven 或 Gradle 客户端签发 service token，选择仓库与路径前缀，为下载者勾选 Read，为需要读取私有制品的发布者同时勾选 Read 和 Write。Write 包含发布与删除，不隐含 Read；更窄的仅发布或仅删除授权可通过 API 签发。管理员 token 用于管理操作，客户端密钥应保存在已提交的构建文件之外，详见 [Maven 和 Gradle](maven.md)。
 
 通过真实 HTTPS 域名验证 staging：登录、检查仓库可见性、使用受限 service token 发布和下载测试制品，并确认没有授权的客户端不能访问私有制品。本地干跑不会执行这些检查。
 
@@ -157,6 +157,8 @@ pnpm exec wrangler deploy --env production
 部署只由 `workflow_dispatch` 手动触发，同时要求 `ENABLE_DEPLOY=true`、从模板生成的仓库以及默认分支。工作流使用所选 GitHub environment 的 secrets 和保护规则，先本地验证，再应用远程 D1 迁移，最后部署 Worker；不会创建 bucket 或数据库，也不接受初始化密钥参数。
 
 首次通过工作流部署后，仍需完成对应环境的 `/setup` 和云端检查。凭据管理见[安全指南](security.md)，持续维护见[运维指南](operations.md)。
+
+后续源码升级使用[模板更新工作流](template-updates.md)，由 PR 审核合并代码并保留实例配置，审核后的部署仍单独手动触发。
 
 ## 官方参考
 

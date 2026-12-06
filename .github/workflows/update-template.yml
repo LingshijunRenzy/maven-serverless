@@ -1,0 +1,83 @@
+name: Update from template
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: template-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: ${{ github.repository != 'LingshijunRenzy/maven-serverless' && !github.event.repository.is_template && github.ref_name == github.event.repository.default_branch && (github.event_name == 'workflow_dispatch' || vars.ENABLE_TEMPLATE_UPDATES == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.TEMPLATE_UPDATE_TOKEN || github.token }}
+      HAS_UPDATE_TOKEN: ${{ secrets.TEMPLATE_UPDATE_TOKEN != '' }}
+      AUTOMATIC_CI: ${{ vars.ENABLE_CI }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Check template changes
+        id: plan
+        run: node scripts/update-template.mjs --check
+      - name: Find an existing update pull request
+        if: steps.plan.outputs.available == 'true'
+        id: existing
+        env:
+          UPDATE_BRANCH: ${{ steps.plan.outputs.branch }}
+        run: |
+          existing_url=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$UPDATE_BRANCH" --state open --json url --jq '.[0].url // empty')
+          if [ -n "$existing_url" ]; then
+            printf 'exists=true\n' >> "$GITHUB_OUTPUT"
+            printf 'An update pull request already exists: %s\n' "$existing_url" >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf 'exists=false\n' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Require a workflow-capable token for workflow file changes
+        if: steps.plan.outputs.available == 'true' && steps.existing.outputs.exists == 'false' && steps.plan.outputs.workflow_changes == 'true' && env.HAS_UPDATE_TOKEN != 'true'
+        run: |
+          printf '%s\n' 'This update changes workflow files. Set TEMPLATE_UPDATE_TOKEN with Contents, Pull requests, Actions, and Workflows write access, then run again.' >&2
+          exit 1
+      - name: Create the update pull request and run CI
+        if: steps.plan.outputs.available == 'true' && steps.existing.outputs.exists == 'false'
+        env:
+          UPDATE_BRANCH: ${{ steps.plan.outputs.branch }}
+          UPSTREAM_REVISION: ${{ steps.plan.outputs.revision }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          git switch -c "$UPDATE_BRANCH"
+          node scripts/update-template.mjs --apply --expected-revision "$UPSTREAM_REVISION"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add --all -- . ':(exclude).state'
+          git commit -m "Update Maven Serverless template to $UPSTREAM_REVISION"
+          gh auth setup-git --hostname github.com
+          git push origin "HEAD:refs/heads/$UPDATE_BRANCH"
+          gh pr create --repo "$GITHUB_REPOSITORY" --base "$DEFAULT_BRANCH" --head "$UPDATE_BRANCH" \
+            --title 'Update Maven Serverless template' --body-file .state/template-update/report.md
+          if [ "$HAS_UPDATE_TOKEN" != 'true' ] || [ "$AUTOMATIC_CI" != 'true' ]; then
+            gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$UPDATE_BRANCH"
+          fi
+      - name: Publish the update report
+        if: always()
+        run: |
+          if [ -f .state/template-update/report.md ]; then
+            cat .state/template-update/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi

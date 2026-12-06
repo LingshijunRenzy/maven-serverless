@@ -115,6 +115,7 @@ async function main() {
     ".github/workflows/ci.yml",
     ".github/workflows/validation.yml",
     ".github/workflows/deploy.yml",
+    ".github/workflows/update-template.yml",
   ]) {
     const workflow = await readFile(resolve(root, path), "utf8");
     if (!workflow.includes("!github.event.repository.is_template"))
@@ -124,6 +125,18 @@ async function main() {
     if (path.endsWith("deploy.yml")) {
       if (!workflow.includes("ENABLE_DEPLOY") || /^ {2}(?:push|pull_request):/mu.test(workflow))
         failures.push("Deployment must be manual and explicitly enabled");
+    }
+    if (path.endsWith("update-template.yml")) {
+      if (
+        !workflow.includes("ENABLE_TEMPLATE_UPDATES") ||
+        !workflow.includes("workflow_dispatch") ||
+        /^ {2}(?:push|pull_request):/mu.test(workflow)
+      ) {
+        failures.push("Template updates must be manual or explicitly enabled on a schedule");
+      }
+      if (!workflow.includes("gh pr create") || !workflow.includes("gh workflow run ci.yml")) {
+        failures.push("Template updates must create a pull request and dispatch CI");
+      }
     }
   }
   if (failures.length > 0) throw new Error(failures.join("\n"));

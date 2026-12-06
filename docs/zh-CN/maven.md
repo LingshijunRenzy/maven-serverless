@@ -10,6 +10,8 @@ Basic 认证使用**令牌 ID 作为用户名、secret 作为密码**（`tokenId
 
 消费依赖需要 `read`；发布令牌建议分别授予 `read` 和 `deploy`，因为 Maven、Gradle 发布时需要读取元数据。两者互不包含，`delete` 也是独立权限。授权绑定仓库 ID 和最小可用组路径，例如 `com/acme`；空前缀表示整个仓库。仅覆盖单个 artifact 的前缀可能无法读取上级元数据。
 
+前端签发表单提供 Read 和 Write；同时勾选可发布并读取私有制品，Write 也包含删除权限。如果发布者不应删除制品，可通过 API 只签发 `read` 和 `deploy` 两项授权。
+
 通过终端的秘密管理工具或 CI secret 环境注入 `MAVEN_TOKEN_ID`、`MAVEN_TOKEN_SECRET`。依赖构建使用消费令牌，发布任务使用发布令牌。秘密、展开凭据后的 settings、私有 Gradle properties、签名私钥不得进入 Git 或日志，也不要将凭据放入 URL 或命令行属性。
 
 ## Maven settings.xml

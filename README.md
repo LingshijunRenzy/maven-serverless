@@ -57,6 +57,7 @@ CI is disabled by default. In your generated repository, set `ENABLE_CI=true` to
 | --- | --- |
 | [Getting started](docs/en/getting-started.md) | Create your repository and try it locally |
 | [Deployment](docs/en/deployment.md) | Provision, configure, and publish staging and production |
+| [Template updates](docs/en/template-updates.md) | Receive reviewed code updates while preserving instance configuration |
 | [Maven and Gradle](docs/en/maven.md) | Configure clients and publish artifacts |
 | [Configuration](docs/en/configuration.md) | Runtime settings, limits, and environment bindings |
 | [API](docs/en/api.md) | Authentication and HTTP endpoints |
