@@ -8,7 +8,7 @@
 
 - 完成[本地准备](getting-started.md)，安装锁文件中的依赖。
 - 选择已开通 Workers、R2、D1 的 Cloudflare 账号，确认服务限制和计费。
-- 在已接入 Cloudflare 的 DNS zone 中准备两个不同的域名，例如 `maven-staging.example.com` 和 `maven.example.com`，绑定 Custom Domain 前处理冲突的 DNS 记录。
+- 准备两个不同且归你所有的域名，例如 `maven-staging.example.com` 和 `maven.example.com`，并将所在 DNS zone 接入目标 Cloudflare 账号。配置中的 `custom_domain: true` 会在部署时由 Cloudflare 自动创建所需 DNS 记录并签发证书，无需手动添加 A/CNAME；目标主机名不能已有 CNAME 记录，部署凭据还需具备 Custom Domain 管理权限。
 - 为 staging 和 production 准备独立的存储、数据库和密钥。
 - 使用 `pnpm exec wrangler login` 登录，或使用限制在目标账号的 API token 和 `CLOUDFLARE_ACCOUNT_ID`；为目标账号和 zone 授予 Worker 部署、D1 迁移、资源创建及 Custom Domain 管理所需权限。
 
