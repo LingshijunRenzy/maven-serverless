@@ -3,6 +3,9 @@ import { Hono } from "hono";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { ApplicationBindings } from "../../../src/application/tokens";
+import { AuthorizationService } from "../../../src/application/tokens";
+import { D1TokenRepository } from "../../../src/adapters/d1/tokens";
+import { parseDecodedLogicalPath } from "../../../src/domain/path";
 import { createTokensRouter, type TokenManagementVariables } from "../../../src/http/api/tokens";
 import {
   insertGrant,
@@ -22,7 +25,7 @@ interface TokenGrantPayload {
 
 interface TokenMetadataPayload {
   readonly tokenId: string;
-  readonly label: string;
+  readonly tag: string;
   readonly role: "admin" | "service";
   readonly status: "active" | "revoked" | "expired";
   readonly expiresAt: number;
@@ -126,6 +129,7 @@ describe("admin token management API", () => {
     });
     expect(Object.keys(listed ?? {})).not.toContain("secret");
     expect(Object.keys(listed ?? {})).not.toContain("secretHash");
+    expect(Object.keys(listed ?? {})).not.toContain("label");
   });
 
   it("fails closed instead of exposing a corrupt database grant", async () => {
@@ -147,7 +151,7 @@ describe("admin token management API", () => {
     const before = Date.now();
 
     const response = await issueRequest(app, {
-      label: "CI publisher",
+      tag: "CI publisher",
       role: "service",
       grants: [
         {
@@ -168,8 +172,9 @@ describe("admin token management API", () => {
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     const payload = JSON.parse(text) as IssuePayload;
     expect(payload.secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(payload.token).not.toHaveProperty("label");
     expect(payload.token).toMatchObject({
-      label: "CI publisher",
+      tag: "CI publisher",
       role: "service",
       status: "active",
       grants: [
@@ -244,20 +249,101 @@ describe("admin token management API", () => {
     const app = createTokensTestApp(actor.tokenId);
 
     const response = await issueRequest(app, {
-      label: "Replacement admin",
+      tag: "Replacement admin",
       role: "admin",
     });
     expect(response.status).toBe(201);
     const payload = (await response.json()) as IssuePayload;
+    expect(payload.token).not.toHaveProperty("label");
 
     expect(payload.token).toMatchObject({
-      label: "Replacement admin",
+      tag: "Replacement admin",
       role: "admin",
       status: "active",
       grants: [],
     });
     expect(payload.token.expiresAt - payload.token.createdAt).toBe(365 * 24 * 60 * 60 * 1_000);
     expect(payload.secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it("issues a custom token ID with an hour-based expiry and rejects duplicate IDs", async () => {
+    const actor = await insertToken(env.DB, { role: "admin" });
+    const app = createTokensTestApp(actor.tokenId);
+    const tokenId = "t_KuayueMavenCi001";
+
+    const response = await issueRequest(app, {
+      tokenId,
+      tag: "CI publisher",
+      role: "service",
+      expiresIn: 2,
+      expiresUnit: "hour",
+      grants: [
+        {
+          repositoryId: TEST_REPOSITORY_ID,
+          prefix: "com/acme",
+          capability: "read",
+        },
+      ],
+    });
+    expect(response.status).toBe(201);
+    const payload = (await response.json()) as IssuePayload;
+    expect(payload.token).toMatchObject({
+      tokenId,
+      tag: "CI publisher",
+      role: "service",
+    });
+    expect(payload.token.expiresAt - payload.token.createdAt).toBe(2 * 60 * 60 * 1_000);
+
+    const duplicate = await issueRequest(app, {
+      tokenId,
+      tag: "Duplicate",
+      role: "service",
+      expiresIn: 1,
+      expiresUnit: "day",
+    });
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({
+      error: { code: "TOKEN_ID_TAKEN" },
+    });
+  });
+
+  it("issues a permanent token when expiry is zero and keeps it authorized without an expiry timestamp", async () => {
+    const actor = await insertToken(env.DB, { role: "admin" });
+    const app = createTokensTestApp(actor.tokenId);
+    const response = await issueRequest(app, {
+      tag: "Permanent reader",
+      role: "service",
+      expiresIn: 0,
+      expiresUnit: "year",
+      grants: [{ repositoryId: TEST_REPOSITORY_ID, prefix: "com/acme", capability: "read" }],
+    });
+    expect(response.status).toBe(201);
+    const payload = (await response.json()) as IssuePayload;
+    expect(payload.token).toMatchObject({ expiresAt: null, status: "active" });
+
+    const stored = await env.DB.prepare("SELECT expires_at FROM tokens WHERE id = ?")
+      .bind(payload.token.tokenId)
+      .first<{ expires_at: number }>();
+    expect(stored?.expires_at).toBe(Number.MAX_SAFE_INTEGER);
+
+    const authorization = new AuthorizationService(new D1TokenRepository(env.DB), {
+      now: () => Date.now() + 100 * 365 * 24 * 60 * 60 * 1_000,
+    });
+    const decision = await authorization.authorize(
+      { tokenId: payload.token.tokenId, secret: payload.secret },
+      {
+        repositorySlug: "auth-fixture",
+        path: parseDecodedLogicalPath("com/acme/permanent"),
+        capability: "read",
+      },
+    );
+    expect(decision.kind).toBe("authorized");
+
+    const listed = await request(app, "/api/v1/tokens");
+    const token = ((await listed.json()) as ListPayload).items.find(
+      (item) => item.tokenId === payload.token.tokenId,
+    );
+    expect(token).toMatchObject({ expiresAt: null, status: "active", tag: "Permanent reader" });
   });
 
   it("rolls back issuance for invalid requests and repository grants", async () => {
@@ -273,16 +359,16 @@ describe("admin token management API", () => {
     };
 
     const requests = [
-      { label: "Owner", role: "owner" },
-      { label: "Zero", role: "service", expiresInDays: 0 },
-      { label: "Too long", role: "service", expiresInDays: 366 },
+      { tag: "Owner", role: "owner" },
+      { tag: "Negative expiry", role: "service", expiresIn: -1, expiresUnit: "day" },
+      { tag: "Too long", role: "service", expiresIn: 9, expiresUnit: "year" },
       {
-        label: "Admin grant",
+        tag: "Admin grant",
         role: "admin",
         grants: [validGrant],
       },
       {
-        label: "Thirty-three",
+        tag: "Thirty-three",
         role: "service",
         grants: Array.from({ length: 33 }, (_, index) => ({
           ...validGrant,
@@ -290,11 +376,13 @@ describe("admin token management API", () => {
         })),
       },
       {
-        label: "Missing repository",
+        tag: "Missing repository",
         role: "service",
         grants: [{ ...validGrant, repositoryId: "00000000-0000-4000-8000-000000000000" }],
       },
-      { label: "Unknown field", role: "service", admin: true },
+      { tag: "Legacy label only", label: "Legacy label only", role: "service" },
+      { tag: "Legacy expiry", role: "service", expiresInDays: 30 },
+      { tag: "Unknown field", role: "service", admin: true },
     ];
 
     for (const body of requests) {
@@ -328,7 +416,7 @@ describe("admin token management API", () => {
     const wrongContentType = await request(app, "/api/v1/tokens", {
       method: "POST",
       headers: { "Content-Type": "text/plain" },
-      body: JSON.stringify({ label: "CI", role: "service" }),
+      body: JSON.stringify({ tag: "CI", role: "service" }),
     });
     const encoded = await request(app, "/api/v1/tokens", {
       method: "POST",
@@ -336,13 +424,13 @@ describe("admin token management API", () => {
         "Content-Type": "application/json",
         "Content-Encoding": "gzip",
       },
-      body: JSON.stringify({ label: "CI", role: "service" }),
+      body: JSON.stringify({ tag: "CI", role: "service" }),
     });
     const oversized = await request(app, "/api/v1/tokens", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        label: "CI",
+        tag: "CI",
         role: "service",
         ignoredPadding: "x".repeat(40 * 1_024),
       }),
@@ -427,7 +515,7 @@ describe("admin token management API", () => {
     const app = createTokensTestApp(actor.tokenId);
 
     const response = await issueRequest(app, {
-      label: "Revoked actor",
+      tag: "Revoked actor",
       role: "service",
     });
     expect(response.status).toBe(403);

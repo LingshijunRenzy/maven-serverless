@@ -15,6 +15,7 @@ export interface PageOptions {
   readonly nextRepositoryCursor?: string | null;
   readonly repositoryPagePath?: string;
   readonly selectedRepositorySlug?: string;
+  readonly loginDialogOpen?: boolean;
 }
 
 export type NavigationSection = "repositories" | "admin-repositories" | "tokens" | "audit";
@@ -184,6 +185,7 @@ export function Page({
   nextRepositoryCursor = null,
   repositoryPagePath = "/",
   selectedRepositorySlug,
+  loginDialogOpen = false,
 }: PageOptions) {
   return (
     <html lang="en" data-theme="system">
@@ -239,9 +241,16 @@ export function Page({
               </svg>
             </button>
             <div class="session-actions">
-              <a href="/login" data-session-sign-in>
+              <button
+                class="header-action"
+                type="button"
+                data-session-sign-in
+                data-management-dialog-open="login-dialog"
+                aria-haspopup="dialog"
+                aria-controls="login-dialog"
+              >
                 Sign in
-              </a>
+              </button>
               <button class="header-action" type="button" data-session-sign-out hidden>
                 Sign out
               </button>
@@ -283,7 +292,65 @@ export function Page({
               )}
             </main>
           </div>
-          <footer class="site-footer">Private by default. Maven compatible by design.</footer>
+          {site.footer === "" ? null : <footer class="site-footer">{site.footer}</footer>}
+          <dialog
+            class="form-dialog login-dialog"
+            id="login-dialog"
+            data-management-dialog
+            data-light-dismiss-dialog
+            data-login-auto-open={loginDialogOpen ? "true" : undefined}
+            closedby="any"
+            aria-labelledby="login-heading"
+          >
+            <div class="form-dialog-content">
+              <header class="dialog-heading">
+                <div>
+                  <h1 id="login-heading">Sign in</h1>
+                  <p>Use a repository token issued by an administrator.</p>
+                </div>
+                <form method="dialog" class="dialog-close-form">
+                  <button
+                    class="icon-button dialog-close"
+                    type="submit"
+                    value="close"
+                    aria-label="Close sign-in form"
+                  >
+                    <span aria-hidden="true">×</span>
+                  </button>
+                </form>
+              </header>
+              <form
+                method="post"
+                action="/api/v1/session"
+                data-login-form
+                aria-labelledby="login-heading"
+              >
+                <label for="token-id">Token ID</label>
+                <input
+                  id="token-id"
+                  name="tokenId"
+                  autocomplete="username"
+                  autocapitalize="off"
+                  spellcheck={false}
+                  required
+                  autofocus
+                />
+                <label for="token-secret">Token secret</label>
+                <input
+                  id="token-secret"
+                  name="secret"
+                  type="password"
+                  autocomplete="current-password"
+                  required
+                  enterkeyhint="done"
+                />
+                <button class="button button-primary" type="submit">
+                  Sign in
+                </button>
+                <p data-form-status role="status" aria-live="polite" aria-atomic="true"></p>
+              </form>
+            </div>
+          </dialog>
         </div>
       </body>
     </html>

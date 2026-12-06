@@ -96,6 +96,14 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     const homeHtml = await home.text();
     expect(homeHtml).toContain(fixture.slug);
     expect(homeHtml).toContain(`/browse/${fixture.slug}/`);
+    expect(homeHtml).toContain('class="repository-card"');
+    expect(homeHtml).not.toContain("workspace-status-bar");
+
+    const publicBrowse = await requestUrl(app, `https://maven.test/browse/${fixture.slug}/`);
+    expect(publicBrowse.status).toBe(200);
+    const publicBrowseHtml = await publicBrowse.text();
+    expect(publicBrowseHtml).not.toContain("No credentials are required");
+    expect(publicBrowseHtml).not.toContain("workspace-status-bar");
 
     const customized = await app.request(
       "https://maven.test/",
@@ -107,6 +115,7 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
         SITE_LINK: "https://example.com/platform",
         SITE_ICON: "https://cdn.example.com/acme.svg",
         SITE_BRAND_COLOR: "#AABBCC",
+        SITE_FOOTER: "Acme artifact service",
       },
     );
     expect(customized.status).toBe(200);
@@ -114,6 +123,7 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
       "img-src 'self' data: https:",
     );
     const customizedHtml = await customized.text();
+    expect(customizedHtml).toContain("Acme artifact service");
     expect(customizedHtml).toContain("<title>Repositories · Acme Maven</title>");
     expect(customizedHtml).toContain('href="/_site/theme.css"');
     const headerHtml = /<header class="site-header">([\s\S]*?)<\/header>/u.exec(
@@ -127,6 +137,10 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(headerHtml).toContain("Internal artifacts for platform teams");
     expect(headerHtml).toContain("https://example.com/platform");
     expect(headerHtml).not.toContain("Primary navigation");
+
+    const hiddenFooter = await app.request("https://maven.test/", {}, { ...env, SITE_FOOTER: "" });
+    expect(hiddenFooter.status).toBe(200);
+    expect(await hiddenFooter.text()).not.toContain('<footer class="site-footer">');
 
     const mainHtml =
       /<main id="main-content"[^>]*>([\s\S]*?)<\/main>/u.exec(customizedHtml)?.[1] ?? "";
@@ -177,7 +191,7 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(directoryHtml).toContain("data-code-tabs");
     expect(directoryHtml).toContain('data-code-tab="groovy"');
     expect(directoryHtml).toContain('data-code-tab="kotlin"');
-    expect(directoryHtml).toContain("No credentials are required");
+    expect(directoryHtml).not.toContain("No credentials are required");
     expect(directoryHtml).toContain('<th scope="col">Last Changed</th>');
     expect(directoryHtml).toContain("data-local-time=");
     expect(directoryHtml).toMatch(/>\s*\.\.\s*<\/a>/u);
@@ -398,6 +412,10 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
       expect(response.headers.get("Cache-Control")).toBe("no-store");
       const html = await response.text();
       expect(html).toContain("<form");
+      if (path === "/login") {
+        expect(html).toContain('data-login-auto-open="true"');
+        expect(html).toContain("<title>Sign in · maven-serverless</title>");
+      }
       expect(html).not.toContain("BOOTSTRAP_SECRET=");
       expect(html).not.toContain("localStorage");
     }

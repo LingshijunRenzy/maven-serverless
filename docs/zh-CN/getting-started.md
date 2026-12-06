@@ -50,7 +50,7 @@ pnpm local:artifacts
 
 ## 体验界面
 
-打开 `/login`，使用 `.state/local-fixtures/credentials.json` 中的 `tokens.admin.tokenId` 和 `tokens.admin.secret` 登录。通过 `/admin/repositories` 管理仓库，通过 `/admin/tokens` 签发或撤销 token。
+点击页头的 **Sign in**，使用 `.state/local-fixtures/credentials.json` 中的 `tokens.admin.tokenId` 和 `tokens.admin.secret` 登录。通过 `/admin/repositories` 管理仓库，通过 `/admin/tokens` 签发或撤销 token。
 
 样例仓库为 `local-public`、`local-private` 和 `local-disabled`。样例 service token 为 `readOnly`、`deployOnly` 和 `deleteOnly`，分别授予 `local-private` 仓库 `com/acme` 前缀下对应的能力。各能力相互独立，deploy 授权不会同时授予 read 权限。
 

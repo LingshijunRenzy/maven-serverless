@@ -3,19 +3,29 @@ import type { CanonicalPath, Capability } from "../domain/types";
 import { createTokenMaterial, type RandomBytes, type TokenRole } from "./tokens";
 
 const TOKEN_ID_PATTERN = /^t_[A-Za-z0-9_-]{16}$/;
-const MAX_LABEL_CHARACTERS = 200;
+const MAX_TAG_CHARACTERS = 200;
 const MAX_GRANT_RULES = 32;
-const MAX_EXPIRY_DAYS = 365;
+const MAX_EXPIRY_MS = 365 * 24 * 60 * 60 * 1_000;
+// D1 uses this exact safe integer as the stored permanent-expiry sentinel; API/domain values use null.
+export const PERMANENT_TOKEN_EXPIRY = Number.MAX_SAFE_INTEGER;
 const DEFAULT_EXPIRY_DAYS = {
   admin: 365,
   service: 90,
 } as const satisfies Record<TokenRole, number>;
 const DAY_MS = 24 * 60 * 60 * 1_000;
+const EXPIRY_UNIT_MS = {
+  hour: 60 * 60 * 1_000,
+  day: DAY_MS,
+  week: 7 * DAY_MS,
+  month: 30 * DAY_MS,
+  year: 365 * DAY_MS,
+} as const;
 const controlCharacterPattern = /\p{Cc}/u;
 
 export const TOKEN_MANAGEMENT_ERROR_CODES = [
   "INVALID_INPUT",
   "INVALID_GRANT_REPOSITORY",
+  "TOKEN_ID_TAKEN",
   "TOKEN_NOT_FOUND",
   "LAST_ADMIN",
   "ACTOR_NOT_AUTHORIZED",
@@ -27,6 +37,7 @@ export type TokenManagementErrorCode = (typeof TOKEN_MANAGEMENT_ERROR_CODES)[num
 const SAFE_MESSAGES = {
   INVALID_INPUT: "Token input is invalid",
   INVALID_GRANT_REPOSITORY: "A grant repository does not exist",
+  TOKEN_ID_TAKEN: "The requested token ID is already in use",
   TOKEN_NOT_FOUND: "Token was not found",
   LAST_ADMIN: "The last current valid administrator cannot be revoked",
   ACTOR_NOT_AUTHORIZED: "An active administrator is required",
@@ -51,9 +62,9 @@ export interface ManagedTokenGrant {
 
 export interface StoredManagedToken {
   readonly tokenId: string;
-  readonly label: string;
+  readonly tag: string;
   readonly role: TokenRole;
-  readonly expiresAt: number;
+  readonly expiresAt: number | null;
   readonly revokedAt: number | null;
   readonly createdAt: number;
   readonly grants: readonly ManagedTokenGrant[];
@@ -95,9 +106,10 @@ export interface IssuedToken {
 }
 
 interface NormalizedIssueInput {
-  readonly label: string;
+  readonly tokenId: string | null;
+  readonly tag: string;
   readonly role: TokenRole;
-  readonly expiresInDays: number;
+  readonly expiresInMs: number | null;
   readonly grants: readonly ManagedTokenGrant[];
 }
 
@@ -146,14 +158,14 @@ function hasUnpairedSurrogate(value: string): boolean {
   return false;
 }
 
-function validLabel(value: unknown): value is string {
+function validTag(value: unknown): value is string {
   return (
     typeof value === "string" &&
     value.length > 0 &&
     value.trim() === value &&
     !hasUnpairedSurrogate(value) &&
     !controlCharacterPattern.test(value) &&
-    Array.from(value).length <= MAX_LABEL_CHARACTERS
+    Array.from(value).length <= MAX_TAG_CHARACTERS
   );
 }
 
@@ -200,21 +212,41 @@ function parseGrant(value: unknown): ManagedTokenGrant {
 function normalizeIssueInput(value: unknown): NormalizedIssueInput {
   if (
     !isRecord(value) ||
-    !hasOnlyKeys(value, ["label", "role", "expiresInDays", "grants"]) ||
-    !validLabel(value.label) ||
+    !hasOnlyKeys(value, ["tokenId", "tag", "role", "expiresIn", "expiresUnit", "grants"]) ||
+    !validTag(value.tag) ||
     (value.role !== "admin" && value.role !== "service")
   ) {
     return invalidInput();
   }
 
-  const expiresInDays = value.expiresInDays ?? DEFAULT_EXPIRY_DAYS[value.role];
-  if (
-    typeof expiresInDays !== "number" ||
-    !Number.isSafeInteger(expiresInDays) ||
-    expiresInDays < 1 ||
-    expiresInDays > MAX_EXPIRY_DAYS
-  ) {
+  const hasCustomTokenId = Object.hasOwn(value, "tokenId");
+  if (hasCustomTokenId && !validTokenId(value.tokenId)) {
     return invalidInput();
+  }
+  const tokenId = hasCustomTokenId ? (value.tokenId as string) : null;
+
+  let expiresInMs: number | null;
+  if (value.expiresIn === undefined && value.expiresUnit === undefined) {
+    expiresInMs = DEFAULT_EXPIRY_DAYS[value.role] * DAY_MS;
+  } else {
+    if (
+      typeof value.expiresIn !== "number" ||
+      !Number.isSafeInteger(value.expiresIn) ||
+      value.expiresIn < 0 ||
+      typeof value.expiresUnit !== "string" ||
+      !Object.hasOwn(EXPIRY_UNIT_MS, value.expiresUnit)
+    ) {
+      return invalidInput();
+    }
+    if (value.expiresIn === 0) {
+      expiresInMs = null;
+    } else {
+      expiresInMs =
+        value.expiresIn * EXPIRY_UNIT_MS[value.expiresUnit as keyof typeof EXPIRY_UNIT_MS];
+      if (!Number.isSafeInteger(expiresInMs) || expiresInMs > MAX_EXPIRY_MS) {
+        return invalidInput();
+      }
+    }
   }
 
   const rawGrants = value.grants ?? [];
@@ -250,9 +282,10 @@ function normalizeIssueInput(value: unknown): NormalizedIssueInput {
   });
 
   return {
-    label: value.label,
+    tokenId,
+    tag: value.tag,
     role: value.role,
-    expiresInDays,
+    expiresInMs,
     grants,
   };
 }
@@ -267,10 +300,14 @@ function cloneGrant(grant: ManagedTokenGrant): ManagedTokenGrant {
 
 function publicToken(token: StoredManagedToken, now: number): ManagedToken {
   const status: ManagedTokenStatus =
-    token.revokedAt !== null ? "revoked" : token.expiresAt <= now ? "expired" : "active";
+    token.revokedAt !== null
+      ? "revoked"
+      : token.expiresAt !== null && token.expiresAt <= now
+        ? "expired"
+        : "active";
   return {
     tokenId: token.tokenId,
-    label: token.label,
+    tag: token.tag,
     role: token.role,
     expiresAt: token.expiresAt,
     revokedAt: token.revokedAt,
@@ -318,22 +355,23 @@ export class TokenManagementService {
     }
     const normalized = normalizeIssueInput(input);
     const now = readNow(this.#now);
-    const expiresAt = now + normalized.expiresInDays * DAY_MS;
-    if (!Number.isSafeInteger(expiresAt)) {
+    const expiresAt = normalized.expiresInMs === null ? null : now + normalized.expiresInMs;
+    if (expiresAt !== null && !Number.isSafeInteger(expiresAt)) {
       throw new TokenManagementError("STORAGE_UNAVAILABLE");
     }
 
     let material: Awaited<ReturnType<typeof createTokenMaterial>>;
     try {
-      material = await createTokenMaterial(
-        this.#randomBytes === undefined ? {} : { randomBytes: this.#randomBytes },
-      );
+      material = await createTokenMaterial({
+        ...(this.#randomBytes === undefined ? {} : { randomBytes: this.#randomBytes }),
+        ...(normalized.tokenId === null ? {} : { tokenId: normalized.tokenId }),
+      });
     } catch {
       throw new TokenManagementError("STORAGE_UNAVAILABLE");
     }
     const stored: StoredManagedToken = {
       tokenId: material.tokenId,
-      label: normalized.label,
+      tag: normalized.tag,
       role: normalized.role,
       expiresAt,
       revokedAt: null,

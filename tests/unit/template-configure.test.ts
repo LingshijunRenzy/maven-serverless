@@ -44,6 +44,8 @@ describe("generated repository configuration", () => {
           settings.productionDatabaseId,
           "--site-title",
           "Configured Maven",
+          "--site-footer",
+          "Acme artifact service",
         ],
         { cwd: root, stdio: ["ignore", "pipe", "pipe"] },
       );
@@ -62,6 +64,7 @@ describe("generated repository configuration", () => {
         settings.productionDatabaseId,
       );
       expect(configured.env.production.vars.SITE_TITLE).toBe("Configured Maven");
+      expect(configured.env.production.vars.SITE_FOOTER).toBe("Acme artifact service");
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -85,6 +88,7 @@ describe("generated repository configuration", () => {
       SITE_LINK: "https://maven.example.com",
       SITE_ICON: "",
       SITE_BRAND_COLOR: "#2563eb",
+      SITE_FOOTER: "Private by default. Maven compatible by design.",
     });
     expect(generated.env.production.vars).toMatchObject({
       SITE_TITLE: "acme-maven",
@@ -92,6 +96,7 @@ describe("generated repository configuration", () => {
       SITE_LINK: "https://maven.example.com",
       SITE_ICON: "",
       SITE_BRAND_COLOR: "#2563eb",
+      SITE_FOOTER: "Private by default. Maven compatible by design.",
     });
     expect(generated.env.production.workers_dev).toBe(false);
     expect(generated.env.production.preview_urls).toBe(false);
@@ -113,6 +118,7 @@ describe("generated repository configuration", () => {
       siteLink: "https://docs.example.com/maven?view=public",
       siteIcon: icon,
       siteBrandColor: "#AABBCC",
+      siteFooter: "An Acme registry",
     };
     const generated = createTemplateConfiguration(await template(), customizedSettings);
 
@@ -123,6 +129,7 @@ describe("generated repository configuration", () => {
         SITE_LINK: customizedSettings.siteLink,
         SITE_ICON: customizedSettings.siteIcon,
         SITE_BRAND_COLOR: "#aabbcc",
+        SITE_FOOTER: "An Acme registry",
       });
     }
     const checks: Record<string, boolean> = {};
@@ -151,6 +158,7 @@ describe("generated repository configuration", () => {
     ["empty title", { siteTitle: "" }],
     ["title over 100 UTF-8 bytes", { siteTitle: "界".repeat(34) }],
     ["subtitle over 500 UTF-8 bytes", { siteSubtitle: "a".repeat(501) }],
+    ["footer over 500 UTF-8 bytes", { siteFooter: "a".repeat(501) }],
     ["relative link", { siteLink: "docs.example.com/maven" }],
     ["non-HTTP link", { siteLink: "ftp://example.com/maven" }],
     ["link credentials", { siteLink: "https://user:password@example.com/maven" }],

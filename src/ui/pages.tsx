@@ -24,6 +24,7 @@ export interface RepositoryPageOptions {
   readonly site: SiteSettings;
   readonly appOrigin: string;
   readonly selectedDirectory?: RepositoryDirectorySelection | null;
+  readonly loginDialogOpen?: boolean;
 }
 
 export function HomePage({
@@ -32,18 +33,22 @@ export function HomePage({
   site,
   appOrigin,
   selectedDirectory = null,
+  loginDialogOpen = false,
 }: RepositoryPageOptions) {
   const primaryRepository = selectedDirectory?.repository ?? null;
   const dependency = selectedDirectory === null ? null : directoryDependency(selectedDirectory);
   return (
     <Page
       title={
-        selectedDirectory === null
-          ? "Repositories"
-          : `${selectedDirectory.repository.displayName} · Browse`
+        loginDialogOpen
+          ? "Sign in"
+          : selectedDirectory === null
+            ? "Repositories"
+            : `${selectedDirectory.repository.displayName} · Browse`
       }
       site={site}
       showNavigation={false}
+      loginDialogOpen={loginDialogOpen}
     >
       <section class="tab-shell repository-tab-shell">
         <WorkspaceNavigation
@@ -58,18 +63,9 @@ export function HomePage({
             class={`home-workspace${primaryRepository === null ? " repository-index-workspace" : ""}`}
           >
             <section
-              aria-labelledby={
-                selectedDirectory === null && repositories.length > 0
-                  ? "repository-heading"
-                  : undefined
-              }
+              aria-labelledby={selectedDirectory === null ? "repository-heading" : undefined}
               class="repository-browser"
             >
-              {selectedDirectory === null && repositories.length > 0 ? (
-                <h1 id="repository-heading" class="visually-hidden">
-                  Repositories
-                </h1>
-              ) : null}
               {selectedDirectory === null ? (
                 repositories.length === 0 ? (
                   <section class="workspace-empty-state" aria-labelledby="repository-heading">
@@ -77,9 +73,28 @@ export function HomePage({
                     <p>Ask an administrator for access, or create a repository after signing in.</p>
                   </section>
                 ) : (
-                  <section class="workspace-empty-state" aria-labelledby="repository-heading">
-                    <h1 id="repository-heading">Choose a repository</h1>
-                    <p>Select a repository in the sidebar to browse its published files.</p>
+                  <section class="repository-index" aria-labelledby="repository-heading">
+                    <h1 id="repository-heading">Repositories</h1>
+                    <ul class="repository-card-grid">
+                      {repositories.map((repository) => (
+                        <li>
+                          <a
+                            class="repository-card"
+                            href={`/browse/${repository.slug}/`}
+                            data-content-navigation
+                          >
+                            <span class="repository-card-name">{repository.displayName}</span>
+                            <code>{repository.slug}</code>
+                            <span class="repository-card-visibility">
+                              {repository.visibility} repository
+                            </span>
+                            <span class="repository-card-arrow" aria-hidden="true">
+                              →
+                            </span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
                   </section>
                 )
               ) : (
@@ -94,17 +109,6 @@ export function HomePage({
               />
             )}
           </div>
-          {selectedDirectory === null ? (
-            <WorkspaceStatusBar
-              path="Repositories"
-              count={`${repositories.length}${nextCursor === null ? "" : "+"} ${repositories.length === 1 && nextCursor === null ? "repository" : "repositories"}`}
-            />
-          ) : (
-            <WorkspaceStatusBar
-              path={`${selectedDirectory.repository.slug}${selectedDirectory.prefix === "" ? "" : ` / ${selectedDirectory.prefix}`}`}
-              count={`${selectedDirectory.entries.items.length}${selectedDirectory.entries.nextCursor === null ? "" : "+"} ${selectedDirectory.entries.items.length === 1 && selectedDirectory.entries.nextCursor === null ? "item" : "items"}`}
-            />
-          )}
         </div>
       </section>
     </Page>
@@ -261,11 +265,9 @@ function ImportCard({
           />
         </section>
       </div>
-      <p class="quickstart-note">
-        {repository?.visibility === "private"
-          ? "Credentials are included because this repository is private."
-          : "No credentials are required because this repository is public."}
-      </p>
+      {repository?.visibility === "private" ? (
+        <p class="quickstart-note">Credentials are included because this repository is private.</p>
+      ) : null}
     </aside>
   );
 }
@@ -399,15 +401,6 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
         />
       )}
     </section>
-  );
-}
-
-function WorkspaceStatusBar({ path, count }: { readonly path: string; readonly count: string }) {
-  return (
-    <div class="workspace-status-bar">
-      <code>{path}</code>
-      <span>{count}</span>
-    </div>
   );
 }
 
@@ -920,29 +913,7 @@ export function FilePage({
             </section>
             <ImportCard repository={repository} appOrigin={appOrigin} dependency={dependency} />
           </div>
-          <WorkspaceStatusBar path={`${repository.slug} / ${file.path}`} count="1 file" />
         </div>
-      </section>
-    </Page>
-  );
-}
-
-export function LoginPage({ site }: { readonly site: SiteSettings }) {
-  return (
-    <Page title="Sign in" site={site}>
-      <section class="form-card">
-        <h1>Sign in</h1>
-        <p class="lede">Use a repository token issued by an administrator.</p>
-        <form method="post" action="/api/v1/session" data-login-form>
-          <label for="token-id">Token ID</label>
-          <input id="token-id" name="tokenId" autocomplete="username" required />
-          <label for="token-secret">Token secret</label>
-          <input id="token-secret" name="secret" type="password" autocomplete="off" required />
-          <button class="button button-primary" type="submit">
-            Sign in
-          </button>
-          <p data-form-status aria-live="polite"></p>
-        </form>
       </section>
     </Page>
   );

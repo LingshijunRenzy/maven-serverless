@@ -97,13 +97,17 @@ describe("CP10 management SSR and browser identity boundaries", { concurrent: fa
     expect(tokenHtml).toContain("data-token-form");
     expect(tokenHtml).toContain("data-token-grant-read");
     expect(tokenHtml).toContain("data-token-grant-write");
+    expect(tokenHtml).toContain('id="token-id-custom"');
+    expect(tokenHtml).toContain('id="token-tag"');
     expect(tokenHtml).not.toContain("data-token-grant-capability");
     expect(tokenHtml).toContain("data-token-revoke");
     expect(tokenHtml).toContain(fixture.token.tokenId);
     expect(tokenHtml).not.toContain(fixture.token.secret);
-    expect(tokenHtml).toMatch(
-      /<div class="manage-row-name"><strong>[^<]+<\/strong><span class="badge">active<\/span>/u,
-    );
+    expect(tokenHtml).toContain('<th scope="col">Token ID</th>');
+    expect(tokenHtml).toContain('<th scope="col">Tag</th>');
+    expect(tokenHtml).toContain('<th scope="col">Status</th>');
+    expect(tokenHtml).toContain("<td>active</td>");
+    expect(tokenHtml).not.toContain('class="badge">active');
     expect(tokenHtml).not.toContain('<p class="eyebrow">Administration</p>');
 
     const audit = await requestUrl(app, "https://maven.test/admin/audit", { headers });
@@ -119,7 +123,7 @@ describe("CP10 management SSR and browser identity boundaries", { concurrent: fa
     expect(uploadHtml).toContain(fixture.slug);
   });
 
-  it("labels an existing deploy-only token accurately without expanding its grants", async () => {
+  it("shows an existing deploy-only token accurately without expanding its grants", async () => {
     const fixture = await seedMaven({ visibility: "private", versionPolicy: "mixed" });
     const app = createApplication();
     const session = await login(app, fixture.token);
@@ -130,7 +134,7 @@ describe("CP10 management SSR and browser identity boundaries", { concurrent: fa
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        label: "Legacy publisher",
+        tag: "Existing publisher",
         role: "service",
         grants: [{ repositoryId: fixture.repositoryId, prefix: "com/acme", capability: "deploy" }],
       }),
@@ -222,9 +226,10 @@ describe("CP10 management SSR and browser identity boundaries", { concurrent: fa
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        label: "Later repository reader",
+        tag: "Later repository reader",
         role: "service",
-        expiresInDays: 90,
+        expiresIn: 3,
+        expiresUnit: "month",
         grants: [
           {
             repositoryId: fixture.repositoryId,
@@ -247,6 +252,39 @@ describe("CP10 management SSR and browser identity boundaries", { concurrent: fa
         ],
       },
     });
+  });
+
+  it("keeps disabled repositories out of management sidebars while retaining them in the repository table", async () => {
+    const fixture = await seedMaven({
+      slug: "disabled-sidebar-repository",
+      visibility: "private",
+      versionPolicy: "mixed",
+    });
+    await env.DB.prepare("UPDATE repositories SET status = 'disabled' WHERE id = ?")
+      .bind(fixture.repositoryId)
+      .run();
+    const app = createApplication();
+    const session = await login(app, fixture.token);
+    for (const path of ["/admin/repositories", "/admin/tokens", "/admin/audit"]) {
+      const response = await requestUrl(app, `https://maven.test${path}`, {
+        headers: { Cookie: session.cookie },
+      });
+      expect(response.status, path).toBe(200);
+      const html = await response.text();
+      const sidebar = html
+        .split(
+          '<section class="sidebar-section" aria-labelledby="sidebar-repositories-heading">',
+        )[1]
+        ?.split("</section>", 1)[0];
+      expect(sidebar, path).not.toContain(fixture.slug);
+      if (path === "/admin/repositories") {
+        expect(html).toContain(fixture.slug);
+        expect(html).toContain('<option value="disabled" selected="">disabled</option>');
+      }
+      if (path === "/admin/tokens") {
+        expect(html).toContain(fixture.slug);
+      }
+    }
   });
 
   it("lists only upload-eligible repositories for a read/deploy service", async () => {

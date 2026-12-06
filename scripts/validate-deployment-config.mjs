@@ -176,6 +176,8 @@ function siteCustomizationValid(vars) {
     (vars.SITE_ICON === "" ||
       safeRelativeIconPath(vars.SITE_ICON) ||
       validAbsoluteHttpUrl(vars.SITE_ICON)) &&
+    validBoundedUtf8(vars?.SITE_FOOTER, 500) &&
+    !hasUnsafeControlCharacter(vars.SITE_FOOTER) &&
     validBrandColor(vars?.SITE_BRAND_COLOR)
   );
 }
@@ -186,6 +188,7 @@ function siteCustomizationsConsistent(environments) {
     subtitle: environment?.vars?.SITE_SUBTITLE,
     link: environment?.vars?.SITE_LINK,
     icon: environment?.vars?.SITE_ICON,
+    footer: environment?.vars?.SITE_FOOTER,
     brandColor: environment?.vars?.SITE_BRAND_COLOR,
   }));
   return (
@@ -195,12 +198,14 @@ function siteCustomizationsConsistent(environments) {
         typeof value.subtitle === "string" &&
         typeof value.link === "string" &&
         typeof value.icon === "string" &&
+        typeof value.footer === "string" &&
         typeof value.brandColor === "string",
     ) &&
     values[0].title === values[1].title &&
     values[0].subtitle === values[1].subtitle &&
     values[0].link === values[1].link &&
     values[0].icon === values[1].icon &&
+    values[0].footer === values[1].footer &&
     values[0].brandColor.toLowerCase() === values[1].brandColor.toLowerCase()
   );
 }
@@ -486,6 +491,7 @@ async function main() {
       SITE_SUBTITLE: defaultSiteSubtitle,
       SITE_LINK: `https://${replacements.production.host}`,
       SITE_ICON: "",
+      SITE_FOOTER: "Private by default. Maven compatible by design.",
       SITE_BRAND_COLOR: "#2563eb",
     };
     for (const environmentName of ["staging", "production"]) {

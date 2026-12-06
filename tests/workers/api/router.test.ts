@@ -206,7 +206,7 @@ describe("integrated management API router", { concurrent: false }, () => {
       "/api/v1/tokens",
       jsonRequest(
         "POST",
-        { label: "router token", role: "service", expiresInDays: 30 },
+        { tag: "router token", role: "service", expiresIn: 30, expiresUnit: "day" },
         {
           Cookie: cookie,
           Origin: origin,

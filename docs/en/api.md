@@ -8,7 +8,7 @@ Management endpoints are under `/api/v1`. Repository management uses the reposit
 
 Send `Authorization: Basic <base64(tokenId:secret)>` or `Authorization: Bearer tokenId.secret`. Invalid credentials fail even when a public repository would otherwise allow anonymous reads. `admin` is a token role with repository and token management authority; `service` tokens receive explicit repository/prefix/capability grants. `read`, `deploy`, and `delete` are independent.
 
-The token-issue form provides independent **Read** and **Write** checkboxes for each repository and prefix. Read creates a `read` grant; Write creates `deploy` and `delete` grants. Select both for private publishing with read access. Existing tokens keep their original grants, and the API still accepts the three independent capabilities for narrower access. The 32-grant limit counts expanded capabilities: Read and Write together use three grants.
+The token-issue form lets administrators choose a custom token ID, set a tag, choose an expiry unit, and select independent **Read** and **Write** checkboxes for each repository and prefix. Read creates a `read` grant; Write creates `deploy` and `delete` grants. Select both for private publishing with read access. Existing tokens keep their original grants, and the API still accepts the three independent capabilities for narrower access. The 32-grant limit counts expanded capabilities: Read and Write together use three grants.
 
 Browser login creates an HttpOnly session cookie. Deployed cookies are `__Host-maven_session; Secure; Path=/; SameSite=Lax`; local development uses `maven_session_dev`. Session lifetime is bounded by the configured TTL and token expiry. Each verification checks the current token's expiry and revocation.
 
@@ -38,7 +38,7 @@ All rows below are relative to `/api/v1`. JSON bodies use `Content-Type: applica
 
 Repository creation fields are `slug`, `displayName`, `versionPolicy` (`release`, `snapshot`, `mixed`), `allowRedeploy` (boolean), and optional `visibility` (`public`, `private`, default `private`). Slugs match `[a-z0-9][a-z0-9-]{0,62}` and cannot be changed. PATCH accepts a nonempty selection of `displayName`, `visibility`, `versionPolicy`, `allowRedeploy`, `status` (`active`, `disabled`, `archived`). Inactive repositories reject Maven traffic; archival does not physically delete artifacts.
 
-Token creation fields are `label`, `role` (`admin` or `service`), optional `expiresInDays` (1–365), and optional `grants` (at most 32). Each grant is `{ repositoryId, prefix, capability }`, using canonical case-sensitive path segments; `""` covers the repository. Admin tokens must not have grants. Service tokens may have no grants, in which case they receive no private repository capabilities. Default expiry is 365 days for admin, 90 for service. Issue a replacement and revoke the old token to change credentials or grants; there is no token-edit endpoint. Timestamps are Unix milliseconds.
+Token creation fields are `tag`, `role` (`admin` or `service`), optional `tokenId` matching `t_` plus 16 URL-safe characters, optional `expiresIn` with `expiresUnit` (`hour`, `day`, `week`, `month`, or `year`), and optional `grants` (at most 32). Months are 30 days and years are 365 days; the maximum finite expiry is 365 days. Leave `expiresIn` empty in the UI or set it to `0` with a unit to issue a permanent token. `tag` is required; provide both expiry fields or neither to use the role's default. Each grant is `{ repositoryId, prefix, capability }`, using canonical case-sensitive path segments; `""` covers the repository. Admin tokens must not have grants. Service tokens may have no grants, in which case they receive no private repository capabilities. Default expiry is 365 days for admin, 90 for service. Issue a replacement and revoke the old token to change credentials or grants; there is no token-edit endpoint. Timestamps are Unix milliseconds; permanent tokens return `expiresAt: null`.
 
 Repository, browse, and audit lists default to 50 items, maximum 100. Follow `nextCursor` until null, retaining the same query scope. Cursors are opaque and bound to their intended query/access context. Browse prefix defaults to root (`""`); paths are logical repository paths, without a leading slash. URL-encode query values.
 
@@ -71,7 +71,7 @@ api "$APP_URL/api/v1/repositories" \
 # Set REPOSITORY_ID to the returned id, not the slug.
 api "$APP_URL/api/v1/tokens" \
   --header 'Content-Type: application/json' \
-  --data "{\"label\":\"CI publisher\",\"role\":\"service\",\"expiresInDays\":30,\"grants\":[{\"repositoryId\":\"$REPOSITORY_ID\",\"prefix\":\"com/acme\",\"capability\":\"read\"},{\"repositoryId\":\"$REPOSITORY_ID\",\"prefix\":\"com/acme\",\"capability\":\"deploy\"}]}"
+  --data "{\"tokenId\":\"t_KuayueMavenCi001\",\"tag\":\"CI publisher\",\"role\":\"service\",\"expiresIn\":30,\"expiresUnit\":\"day\",\"grants\":[{\"repositoryId\":\"$REPOSITORY_ID\",\"prefix\":\"com/acme\",\"capability\":\"read\"},{\"repositoryId\":\"$REPOSITORY_ID\",\"prefix\":\"com/acme\",\"capability\":\"deploy\"}]}"
 
 api "$APP_URL/api/v1/repositories/$REPOSITORY_ID"
 

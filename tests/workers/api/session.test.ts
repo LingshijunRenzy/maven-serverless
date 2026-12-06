@@ -271,6 +271,24 @@ describe("session and CSRF API", () => {
     expect(new Set(failures.map((failure) => JSON.stringify(failure))).size).toBe(1);
   });
 
+  it("accepts a permanent token for login and session verification after a long elapsed time", async () => {
+    const token = await insertToken({ expiresAt: Number.MAX_SAFE_INTEGER });
+    const now = NOW + 100 * 365 * 24 * 60 * 60 * 1_000;
+    const app = createSessionTestApp({ now: () => now });
+    const { cookie, payload } = await loginSuccess(app, token);
+
+    expect(payload.expiresAt).toBeGreaterThan(now);
+    expect(payload.expiresAt).toBeLessThanOrEqual(now + 8 * 60 * 60 * 1_000);
+    const current = await request(app, "/api/v1/session", {
+      headers: { Cookie: cookie },
+    });
+    expect(current.status, await current.clone().text()).toBe(200);
+    expect(await current.json()).toMatchObject({
+      identity: { tokenId: token.tokenId, role: "service" },
+      expiresAt: payload.expiresAt,
+    });
+  });
+
   it("invalidates sessions when their token is revoked or either expiry passes", async () => {
     let now = NOW;
     const token = await insertToken({ expiresAt: NOW + 20_000 });

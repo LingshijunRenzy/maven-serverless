@@ -47,7 +47,7 @@ pnpm template:configure \
   --site-brand-color '#2563eb'
 ```
 
-五个 `--site-*` 参数都是可选的，会同时写入两个环境的 `SITE_TITLE`、`SITE_SUBTITLE`、`SITE_LINK`、`SITE_ICON` 和 `SITE_BRAND_COLOR`。未提供时，命令使用项目名称作为标题、`Public Maven repository hosted with Maven Serverless` 作为副标题、`https://<production-host>` 作为链接，icon 为空，品牌色为 `#2563eb`。`--site-brand-color` 必须是一个不透明的 `#RRGGBB` 值。`--site-title` 不能为空且最多 100 个 UTF-8 字节，`--site-subtitle` 最多 500 字节；`--site-link` 最多 2048 字节，必须为空或不含内嵌凭据的绝对 HTTP(S) URL；`--site-icon` 最多 2048 字节，必须为空、安全的相对或根相对路径，或不含内嵌凭据的绝对 HTTP(S) URL。subtitle、link 或 icon 传入空字符串会隐藏对应元素，未提供 icon 时保留内置字母标记。使用同源 icon 时，将文件放在 `web/public/icon.svg` 并传入 `icon.svg` 或 `/icon.svg`。渲染、URL 与色板生成的完整规则见[配置说明](configuration.md#站点身份)。
+可选的 `--site-*` 参数会同时写入两个环境的 `SITE_TITLE`、`SITE_SUBTITLE`、`SITE_LINK`、`SITE_ICON`、`SITE_BRAND_COLOR` 和 `SITE_FOOTER`。未提供时，命令使用项目名称作为标题、`Public Maven repository hosted with Maven Serverless` 作为副标题、`https://<production-host>` 作为链接，icon 为空，品牌色为 `#2563eb`，页脚为 `Private by default. Maven compatible by design.`。`--site-brand-color` 必须是一个不透明的 `#RRGGBB` 值；页脚最多 500 个 UTF-8 字节，传入空字符串会隐藏它。`--site-title` 不能为空且最多 100 个 UTF-8 字节，`--site-subtitle` 最多 500 字节；`--site-link` 最多 2048 字节，必须为空或不含内嵌凭据的绝对 HTTP(S) URL；`--site-icon` 最多 2048 字节，必须为空、安全的相对或根相对路径，或不含内嵌凭据的绝对 HTTP(S) URL。subtitle、link 或 icon 传入空字符串会隐藏对应元素，未提供 icon 时保留内置字母标记。使用同源 icon 时，将文件放在 `web/public/icon.svg` 并传入 `icon.svg` 或 `/icon.svg`。渲染、URL 与色板生成的完整规则见[配置说明](configuration.md#站点身份)。
 
 可以追加 `--account-id '<32-hex-character-account-id>'`，将账号写入配置；不使用该参数时，通过 Wrangler 登录身份或 `CLOUDFLARE_ACCOUNT_ID` 选择账号。
 
@@ -119,7 +119,7 @@ pnpm exec wrangler secret put BOOTSTRAP_SECRET --env production
 pnpm exec wrangler deploy --env staging
 ```
 
-Custom Domain 和 HTTPS 可用后，打开 `https://maven-staging.example.com/setup`，输入 staging 初始化密钥。应用会签发新的管理员 token，并初始化 `releases`、`snapshots` 和 `private` 仓库。保存 token ID 和只显示一次的 secret，再进入 `/login` 使用这组凭据登录。
+Custom Domain 和 HTTPS 可用后，打开 `https://maven-staging.example.com/setup`，输入 staging 初始化密钥。应用会签发新的管理员 token，并初始化 `releases`、`snapshots` 和 `private` 仓库。保存 token ID 和只显示一次的 secret，返回仓库首页后点击页头的 **Sign in** 登录。
 
 在 `/admin/tokens` 为 Maven 或 Gradle 客户端签发 service token，选择仓库与路径前缀，为下载者勾选 Read，为需要读取私有制品的发布者同时勾选 Read 和 Write。Write 包含发布与删除，不隐含 Read；更窄的仅发布或仅删除授权可通过 API 签发。管理员 token 用于管理操作，客户端密钥应保存在已提交的构建文件之外，详见 [Maven 和 Gradle](maven.md)。
 

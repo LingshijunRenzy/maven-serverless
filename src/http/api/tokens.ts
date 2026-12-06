@@ -13,18 +13,19 @@ import type { ApplicationBindings, Principal } from "../../application/tokens";
 import { CAPABILITIES } from "../../domain/types";
 import { parseRuntimeConfig } from "../../env";
 import { BoundedBodyError, boundedBodySource, readBoundedBody } from "../bounded-body";
-import { emitApiFailureDiagnostic } from "./diagnostics";
 import { apiErrorBody, requestId } from "../middleware/authenticate";
+import { emitApiFailureDiagnostic } from "./diagnostics";
 
 const MAX_ISSUE_BODY_BYTES = 32 * 1_024;
 const TOKEN_ID_PATTERN = /^t_[A-Za-z0-9_-]{16}$/;
 const textDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 
-const labelSchema = z
+const tagSchema = z
   .string()
   .min(1)
   .refine((value) => Array.from(value).length <= 200)
   .refine((value) => value.trim() === value && !/\p{Cc}/u.test(value));
+const tokenIdSchema = z.string().regex(TOKEN_ID_PATTERN);
 
 const grantSchema = z.strictObject({
   repositoryId: z.string().min(16).max(128),
@@ -32,12 +33,20 @@ const grantSchema = z.strictObject({
   capability: z.enum(CAPABILITIES),
 });
 
-const issueTokenSchema = z.strictObject({
-  label: labelSchema,
-  role: z.enum(["admin", "service"]),
-  expiresInDays: z.number().int().min(1).max(365).optional(),
-  grants: z.array(grantSchema).max(32).optional(),
-});
+const issueTokenSchema = z
+  .strictObject({
+    tokenId: tokenIdSchema.optional(),
+    tag: tagSchema,
+    role: z.enum(["admin", "service"]),
+    expiresIn: z.number().int().min(0).optional(),
+    expiresUnit: z.enum(["hour", "day", "week", "month", "year"]).optional(),
+    grants: z.array(grantSchema).max(32).optional(),
+  })
+  .refine(
+    (value) =>
+      (value.expiresIn === undefined && value.expiresUnit === undefined) ||
+      (value.expiresIn !== undefined && value.expiresUnit !== undefined),
+  );
 
 export interface TokenManagementVariables {
   readonly apiPrincipal: Principal;
@@ -122,7 +131,7 @@ function publicGrant(grant: ManagedTokenGrant): ManagedTokenGrant {
 function publicToken(token: ManagedToken): ManagedToken {
   return {
     tokenId: token.tokenId,
-    label: token.label,
+    tag: token.tag,
     role: token.role,
     expiresAt: token.expiresAt,
     revokedAt: token.revokedAt,
@@ -164,6 +173,8 @@ function tokenErrorResponse(context: AppContext, error: TokenManagementError): R
       return fail(context, 400, "INVALID_TOKEN_INPUT", "Token input is invalid");
     case "INVALID_GRANT_REPOSITORY":
       return fail(context, 400, "INVALID_GRANT_REPOSITORY", "A grant repository does not exist");
+    case "TOKEN_ID_TAKEN":
+      return fail(context, 409, "TOKEN_ID_TAKEN", "The requested token ID is already in use");
     case "TOKEN_NOT_FOUND":
       return fail(context, 404, "TOKEN_NOT_FOUND", "Token was not found");
     case "LAST_ADMIN":

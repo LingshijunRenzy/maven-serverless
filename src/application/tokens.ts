@@ -183,15 +183,20 @@ export async function tokenSecretHash(tokenId: string, secret: string): Promise<
 }
 
 export async function createTokenMaterial(
-  options: { readonly randomBytes?: RandomBytes } = {},
+  options: { readonly randomBytes?: RandomBytes; readonly tokenId?: string } = {},
 ): Promise<TokenMaterial> {
   const randomBytes = options.randomBytes ?? secureRandomBytes;
-  const tokenIdBytes = randomBytes(12);
-  assertByteLength(tokenIdBytes, 12);
+  let tokenId = options.tokenId;
+  if (tokenId === undefined) {
+    const tokenIdBytes = randomBytes(12);
+    assertByteLength(tokenIdBytes, 12);
+    tokenId = `t_${base64UrlEncode(tokenIdBytes)}`;
+  } else if (!TOKEN_ID_PATTERN.test(tokenId)) {
+    throw new Error("Token ID is invalid");
+  }
   const secretBytes = randomBytes(32);
   assertByteLength(secretBytes, 32);
 
-  const tokenId = `t_${base64UrlEncode(tokenIdBytes)}`;
   const secret = base64UrlEncode(secretBytes);
   return {
     tokenId,

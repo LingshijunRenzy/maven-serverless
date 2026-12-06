@@ -59,7 +59,7 @@ pnpm local:seed
 
 `local:seed` runs the runtime doctor; it creates or reuses private fixture credentials in `.state/local-fixtures/credentials.json` and seeds public, private, and disabled repositories plus separate admin/read/deploy/delete fixture tokens. Existing conflicting credentials are rejected rather than silently replaced. Run `local:prepare` before seeding a new database.
 
-`pnpm dev` builds web assets and starts local Wrangler on `http://127.0.0.1:8787`, with persistence in `.state/dev` and scheduled-test support. It does not prepare or seed the database automatically. Keep `.dev.vars` and fixture credential files private and untracked. The repository index is at `/`; browse a repository at `/browse/<repository-slug>/`. Open `/login` for sign-in and `/healthz` for basic handler status. See [API](api.md) for bootstrap and credentials.
+`pnpm dev` builds web assets and starts local Wrangler on `http://127.0.0.1:8787`, with persistence in `.state/dev` and scheduled-test support. It does not prepare or seed the database automatically. Keep `.dev.vars` and fixture credential files private and untracked. The repository index is at `/`; browse a repository at `/browse/<repository-slug>/`. Click **Sign in** in the header on any page to open the credential dialog; `/healthz` reports basic handler status. See [API](api.md) for bootstrap and credentials.
 
 Local persistence is disposable development data. To start over, stop the server and move your local state to a private backup before recreating it. Do not delete `.state` indiscriminately: it may contain fixture secrets, caches, or recovery sets you still need.
 

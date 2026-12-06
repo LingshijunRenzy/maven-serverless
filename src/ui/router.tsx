@@ -37,14 +37,7 @@ import {
 import { THEME_STYLESHEET_PATH, themeStylesheet } from "../theme";
 import { AdminAuditPage, AdminRepositoriesPage, AdminTokensPage, UploadPage } from "./admin-pages";
 import { secureHtmlHeaders } from "./layout";
-import {
-  ErrorPage,
-  FilePage,
-  HomePage,
-  type ImportCoordinate,
-  LoginPage,
-  SetupPage,
-} from "./pages";
+import { ErrorPage, FilePage, HomePage, type ImportCoordinate, SetupPage } from "./pages";
 
 type UiEnvironment = {
   readonly Bindings: ApplicationBindings;
@@ -333,7 +326,7 @@ function mapError(context: UiContext, error: unknown) {
   );
 }
 
-async function renderHome(context: UiContext) {
+async function renderHome(context: UiContext, loginDialogOpen = false) {
   try {
     const principal = getApiPrincipal(context);
     const cursor = parseCursor(context.req.url);
@@ -346,6 +339,7 @@ async function renderHome(context: UiContext) {
         nextCursor={page.nextCursor}
         site={site}
         appOrigin={appOrigin}
+        loginDialogOpen={loginDialogOpen}
       />,
     );
   } catch (error) {
@@ -471,16 +465,23 @@ async function renderAdminRepositories(context: UiContext) {
     return denied;
   }
   try {
-    const page = await repositoryService(context.env).list(getApiPrincipal(context), {
-      includeInactive: true,
-      cursor: parseCursor(context.req.url),
-      limit: 100,
-    });
+    const principal = getApiPrincipal(context);
+    const service = repositoryService(context.env);
+    const [page, navigationPage] = await Promise.all([
+      service.list(principal, {
+        includeInactive: true,
+        cursor: parseCursor(context.req.url),
+        limit: 100,
+      }),
+      service.list(principal, { limit: 50 }),
+    ]);
     return html(
       context,
       <AdminRepositoriesPage
         repositories={page.items}
+        navigationRepositories={navigationPage.items}
         nextCursor={page.nextCursor}
+        nextNavigationCursor={navigationPage.nextCursor}
         site={parseRuntimeConfig(context.env).site}
       />,
     );
@@ -515,15 +516,18 @@ async function renderAdminTokens(context: UiContext) {
   try {
     const principal = getApiPrincipal(context);
     const repositoryListing = repositoryService(context.env);
-    const [tokens, repositories] = await Promise.all([
+    const [tokens, repositories, navigationPage] = await Promise.all([
       new TokenManagementService(new D1TokenManagementStore(context.env.DB)).list(),
       listAllAdminRepositories(repositoryListing, principal),
+      repositoryListing.list(principal, { limit: 50 }),
     ]);
     return html(
       context,
       <AdminTokensPage
         tokens={tokens.items}
         repositories={repositories}
+        navigationRepositories={navigationPage.items}
+        nextNavigationCursor={navigationPage.nextCursor}
         site={parseRuntimeConfig(context.env).site}
       />,
     );
@@ -547,15 +551,17 @@ async function renderAdminAudit(context: UiContext) {
       store: new D1Audit(context.env.DB),
       cursorCodec: new HmacAuditCursorCodec(new D1CursorSigningKeyStore(context.env.DB)),
     });
-    const page = await service.listPage({ cursor: parseCursor(context.req.url), limit: 50 });
+    const [page, navigationPage] = await Promise.all([
+      service.listPage({ cursor: parseCursor(context.req.url), limit: 50 }),
+      repositoryService(context.env).list(getApiPrincipal(context), { limit: 50 }),
+    ]);
     return html(
       context,
       <AdminAuditPage
         events={page.items}
         nextCursor={page.nextCursor}
-        repositories={
-          await listAllAdminRepositories(repositoryService(context.env), getApiPrincipal(context))
-        }
+        repositories={navigationPage.items}
+        nextRepositoryCursor={navigationPage.nextCursor}
         site={parseRuntimeConfig(context.env).site}
       />,
     );
@@ -597,13 +603,11 @@ export function createUiRouter(options: ApiAuthOptions = {}): Hono<UiEnvironment
       "X-Content-Type-Options": "nosniff",
     }),
   );
-  router.get("/", optionalAuth, renderHome);
+  router.get("/", optionalAuth, (context) => renderHome(context));
   router.get("/browse/:slug", optionalAuth, renderBrowse);
   router.get("/browse/:slug/", optionalAuth, renderBrowse);
   router.get("/browse/:slug/*", optionalAuth, renderBrowse);
-  router.get("/login", (context) =>
-    html(context, <LoginPage site={parseRuntimeConfig(context.env).site} />),
-  );
+  router.get("/login", optionalAuth, (context) => renderHome(context, true));
   router.get("/setup", (context) =>
     html(context, <SetupPage site={parseRuntimeConfig(context.env).site} />),
   );

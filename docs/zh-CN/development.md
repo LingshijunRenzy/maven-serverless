@@ -59,7 +59,7 @@ pnpm local:seed
 
 `local:seed` 使用运行时 doctor，创建或复用 `.state/local-fixtures/credentials.json` 私有凭据，种入公开、私有、停用仓库及独立 admin/read/deploy/delete 测试令牌。已有凭据冲突会报错，不会悄悄替换。新数据库应先 prepare 再 seed。
 
-`pnpm dev` 构建网页资源，并在 `http://127.0.0.1:8787` 启动本地 Wrangler，状态保存在 `.state/dev`，启用定时任务测试支持；它不自动准备或填充数据库。`.dev.vars` 和夹具凭据必须保持私有且不提交。仓库索引位于 `/`，单个仓库的浏览路径为 `/browse/<repository-slug>/`；登录页为 `/login`，基本处理状态为 `/healthz`。初始化和凭据见 [API](api.md)。
+`pnpm dev` 构建网页资源，并在 `http://127.0.0.1:8787` 启动本地 Wrangler，状态保存在 `.state/dev`，启用定时任务测试支持；它不自动准备或填充数据库。`.dev.vars` 和夹具凭据必须保持私有且不提交。仓库索引位于 `/`，单个仓库的浏览路径为 `/browse/<repository-slug>/`；点击任意页面页头的 **Sign in** 会打开登录浮窗，基本处理状态为 `/healthz`。初始化和凭据见 [API](api.md)。
 
 本地持久化是可丢弃的开发数据。重新开始前停止服务，将需要保留的状态移入私有备份再重建。不要无差别删除 `.state`，其中可能保存仍需要的夹具秘密、缓存或恢复集。
 

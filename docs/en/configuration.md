@@ -2,7 +2,7 @@
 
 [简体中文](../zh-CN/configuration.md) · [Deployment](deployment.md) · [Operations](operations.md)
 
-`src/env.ts` defines runtime validation. Missing variables do not receive runtime defaults: the template values below are explicit starting values in the Wrangler files. Missing or invalid configuration returns `503 CONFIGURATION_UNAVAILABLE` and causes scheduled runs to fail.
+`src/env.ts` defines runtime validation. Missing variables use documented runtime defaults; the template values below are explicit starting values in the Wrangler files. Missing or invalid required configuration returns `503 CONFIGURATION_UNAVAILABLE` and causes scheduled runs to fail.
 
 ## Bindings and secrets
 
@@ -24,8 +24,9 @@ The optional `SITE_*` variables provide the equivalent of Reposilite's `title`, 
 - `SITE_LINK` maps to `organizationWebsite`. It supplies the organization link shown below the hero. An empty value hides the link; otherwise use an absolute URL with HTTPS in staging and production (HTTP is additionally accepted locally).
 - `SITE_ICON` maps to `organizationLogo`. An empty value keeps the built-in monogram mark, while a safe relative path such as `icon.svg`, a root-relative path such as `/icon.svg`, or an absolute HTTP(S) URL displays an image. Staging and production require HTTPS for absolute URLs.
 - `SITE_BRAND_COLOR` is the light-theme source color. Use one opaque six-digit HEX value such as `#2563eb`; three-digit, named, and alpha colors are rejected.
+- `SITE_FOOTER` is the customizable footer string. It may be empty to hide the footer and is limited to 500 UTF-8 bytes.
 
-`SITE_LINK` and `SITE_ICON` are limited to 2048 UTF-8 bytes and reject URLs containing embedded credentials. `SITE_ICON` also accepts relative and root-relative paths; such paths must not contain `..` segments. When these variables are absent, the application uses `maven-serverless`, the default Maven/Worker description, the Cloudflare Workers website, and the built-in monogram mark. Each deployment environment stores its own runtime vars, but `validate:deploy` requires staging and production site identity values to match; redeploy after changing them.
+`SITE_LINK` and `SITE_ICON` are limited to 2048 UTF-8 bytes and reject URLs containing embedded credentials. `SITE_ICON` also accepts relative and root-relative paths; such paths must not contain `..` segments. When these variables are absent, the application uses `maven-serverless`, the default Maven/Worker description, the Cloudflare Workers website, the built-in monogram mark, and “Private by default. Maven compatible by design.” Each deployment environment stores its own runtime vars, but `validate:deploy` requires staging and production site identity values to match; redeploy after changing them.
 
 The Worker serves the normalized brand color and its derived palette at same-origin `/_site/theme.css`. It mixes colors in the perceptually uniform OKLab space, keeps success/info/warning/error hues semantic, and adjusts text, control borders, focus indicators, and status foregrounds to WCAG contrast thresholds. The source color remains available as `--brand-color`; derived light and dark roles include page, surface, text, border, accent, hover, soft, contrast, and focus colors. The stylesheet remains compatible with `style-src 'self'`. See [Material 3 color roles](https://m3.material.io/styles/color/roles), [WCAG contrast minimum](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html), [WCAG non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html), and [CSS Color 4](https://www.w3.org/TR/css-color-4/).
 
@@ -43,6 +44,7 @@ Except enums, origins, and fixed values, numbers must be positive decimal intege
 | `SITE_LINK` | absent → Cloudflare Workers URL | `≤ 2048 UTF-8 bytes; empty or HTTP(S)` | Organization website; Reposilite `organizationWebsite` |
 | `SITE_ICON` | empty | `≤ 2048 UTF-8 bytes; empty, relative/root-relative path, or HTTP(S)` | Organization logo; Reposilite `organizationLogo` |
 | `SITE_BRAND_COLOR` | `#2563eb` | exactly `#RRGGBB`, case-insensitive | Light-theme source color used to derive the light and dark palettes |
+| `SITE_FOOTER` | `Private by default. Maven compatible by design.` | `≤ 500 UTF-8 bytes; may be empty` | Custom footer copy; empty hides the footer |
 | `HSTS_MAX_AGE_SECONDS` | `31536000 (deployment)` | `exactly 31536000` | Required in staging/production; ignored locally |
 | `MAX_ARTIFACT_BYTES` | `67108864` | `67108864` | 64 MiB per artifact |
 | `MAX_METADATA_BYTES` | `1048576` | `1048576` | 1 MiB per exact metadata XML |

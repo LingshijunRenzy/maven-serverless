@@ -173,9 +173,10 @@ export async function seedBrowserState(
       }>(issuerPage, "/api/v1/tokens", {
         method: "POST",
         body: {
-          label: `Browser ${browserName} admin`,
+          tag: `Browser ${browserName} admin`,
           role: "admin",
-          expiresInDays: 365,
+          expiresIn: 1,
+          expiresUnit: "year",
           grants: [],
         },
       });
@@ -243,9 +244,10 @@ export async function seedBrowserState(
   const tokenIssue = await adminPage.request.post(`${origin}/api/v1/tokens`, {
     headers: writeHeaders(adminSession.session.csrfToken),
     data: {
-      label: `browser service ${nonce}`,
+      tag: `browser service ${nonce}`,
       role: "service",
-      expiresInDays: 1,
+      expiresIn: 1,
+      expiresUnit: "day",
       grants: [
         {
           repositoryId: repositoryDocument.id,

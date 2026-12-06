@@ -5,6 +5,7 @@ import {
   type TokenManagementStore,
   type TokenRevokeInput,
   type TokenWriteInput,
+  PERMANENT_TOKEN_EXPIRY,
 } from "../../application/token-management";
 import type { TokenRole } from "../../application/tokens";
 import { parseDecodedLogicalPath, rootCanonicalPath } from "../../domain/path";
@@ -13,7 +14,7 @@ import { TransactionGuardBatch } from "./guards";
 
 interface TokenRow {
   readonly token_id: string;
-  readonly label: string;
+  readonly tag: string;
   readonly role: string;
   readonly expires_at: number;
   readonly revoked_at: number | null;
@@ -77,7 +78,7 @@ export class D1TokenManagementStore implements TokenManagementStore {
           .prepare(`
             SELECT
               id AS token_id,
-              label,
+              label AS tag,
               role,
               expires_at,
               revoked_at,
@@ -119,9 +120,9 @@ export class D1TokenManagementStore implements TokenManagementStore {
         }
         return {
           tokenId: row.token_id,
-          label: row.label,
+          tag: row.tag,
           role: row.role,
-          expiresAt: row.expires_at,
+          expiresAt: row.expires_at === PERMANENT_TOKEN_EXPIRY ? null : row.expires_at,
           revokedAt: row.revoked_at,
           createdAt: row.created_at,
           grants: (grantsByToken.get(row.token_id) ?? []).map(cloneGrant),
@@ -168,10 +169,10 @@ export class D1TokenManagementStore implements TokenManagementStore {
           `)
           .bind(
             input.tokenId,
-            input.label,
+            input.tag,
             input.secretHash,
             input.role,
-            input.expiresAt,
+            input.expiresAt ?? PERMANENT_TOKEN_EXPIRY,
             input.createdAt,
           ),
       )
@@ -286,6 +287,14 @@ export class D1TokenManagementStore implements TokenManagementStore {
         .first<ExistsRow>();
       if (actor === null) {
         return new TokenManagementError("ACTOR_NOT_AUTHORIZED");
+      }
+
+      const existing = await this.#db
+        .prepare("SELECT 1 AS present FROM tokens WHERE id = ?")
+        .bind(input.tokenId)
+        .first<ExistsRow>();
+      if (existing !== null) {
+        return new TokenManagementError("TOKEN_ID_TAKEN");
       }
 
       if (repositoryIds.length > 0) {

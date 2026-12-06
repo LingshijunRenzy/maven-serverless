@@ -33,7 +33,7 @@ pnpm dev
 pnpm local:artifacts
 ```
 
-Open <http://127.0.0.1:8787>. Sign in at `/login` with `tokens.admin.tokenId` and `tokens.admin.secret` from `.state/local-fixtures/credentials.json`. The fixtures include public, private, and disabled repositories and scoped service tokens. Run `local:artifacts` while the local Worker is running to add idempotent public and private Maven artifacts for frontend testing.
+Open <http://127.0.0.1:8787> and click **Sign in** in the header. Use `tokens.admin.tokenId` and `tokens.admin.secret` from `.state/local-fixtures/credentials.json`. The fixtures include public, private, and disabled repositories and scoped service tokens. Run `local:artifacts` while the local Worker is running to add idempotent public and private Maven artifacts for frontend testing.
 
 Local preparation uses `wrangler.local.jsonc`, stores data in `.state/dev`, and creates a local bootstrap secret in `.dev.vars`. Keep these files private; create new credentials for cloud deployments.
 

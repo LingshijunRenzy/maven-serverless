@@ -50,7 +50,7 @@ The credential and state files are ignored by Git. Do not copy them into staging
 
 ## Try the interface
 
-Open `/login` and use `tokens.admin.tokenId` as the token ID and `tokens.admin.secret` as the secret from `.state/local-fixtures/credentials.json`. Open `/admin/repositories` to manage repositories and `/admin/tokens` to issue or revoke tokens.
+Click **Sign in** in the header and use `tokens.admin.tokenId` as the token ID and `tokens.admin.secret` as the secret from `.state/local-fixtures/credentials.json`. Open `/admin/repositories` to manage repositories and `/admin/tokens` to issue or revoke tokens.
 
 The sample repositories are `local-public`, `local-private`, and `local-disabled`. Sample service tokens are `readOnly`, `deployOnly`, and `deleteOnly`; each grants its named capability on the `com/acme` prefix of `local-private`. Capabilities are independent: a deploy grant does not grant read access.
 

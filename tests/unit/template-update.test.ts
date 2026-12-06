@@ -52,6 +52,7 @@ function configuration() {
           SITE_TITLE: "Maven Serverless",
           SITE_ICON: "",
           SITE_BRAND_COLOR: "#2563eb",
+          SITE_FOOTER: "Private by default. Maven compatible by design.",
           MAX_ARTIFACT_BYTES: "100",
         },
       },
@@ -119,6 +120,7 @@ describe("updating a repository generated from a template", () => {
       SITE_TITLE: "Kuayue Maven",
       SITE_ICON: "/assets/logo.png",
       SITE_BRAND_COLOR: "#123456",
+      SITE_FOOTER: "Kuayue Maven packages",
       MAX_ARTIFACT_BYTES: "80",
     });
     const localJson = JSON.stringify(localConfig, null, 2).replace(
@@ -151,6 +153,7 @@ describe("updating a repository generated from a template", () => {
     Object.assign(next.env.staging.vars, {
       NEW_RUNTIME_SETTING: "enabled",
       SITE_TITLE: "New template title",
+      SITE_FOOTER: "New default footer",
     });
     await put(source, "wrangler.jsonc", JSON.stringify(next));
     await put(

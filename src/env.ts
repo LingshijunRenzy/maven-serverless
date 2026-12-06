@@ -8,6 +8,7 @@ export interface SiteSettings {
   readonly link: string;
   readonly icon: string;
   readonly brandColor: string;
+  readonly footer: string;
 }
 
 interface RuntimeConfigBase {
@@ -75,11 +76,13 @@ const MAX_GC_BACKLOG_LIMIT = 10_000;
 const MAX_CLEANUP_BATCH_LIMIT = 100;
 const MAX_SITE_TITLE_BYTES = 100;
 const MAX_SITE_SUBTITLE_BYTES = 500;
+const MAX_SITE_FOOTER_BYTES = 500;
 const MAX_SITE_URL_BYTES = 2_048;
 const DEFAULT_SITE_TITLE = "maven-serverless";
 const DEFAULT_SITE_SUBTITLE =
   "A private Maven repository with D1 metadata and R2 artifact storage.";
 const DEFAULT_SITE_LINK = "https://developers.cloudflare.com/workers/";
+const DEFAULT_SITE_FOOTER = "Private by default. Maven compatible by design.";
 export const HSTS_MAX_AGE_SECONDS = 31_536_000;
 
 const environments = new Set<RuntimeEnvironment>(["local", "staging", "production"]);
@@ -228,6 +231,13 @@ function parseSiteSettings(
     true,
   );
   const rawIcon = optionalBoundedText(input, "SITE_ICON", "", MAX_SITE_URL_BYTES, true);
+  const footer = optionalBoundedText(
+    input,
+    "SITE_FOOTER",
+    DEFAULT_SITE_FOOTER,
+    MAX_SITE_FOOTER_BYTES,
+    true,
+  );
   const rawBrandColor = optionalBoundedText(
     input,
     "SITE_BRAND_COLOR",
@@ -247,6 +257,7 @@ function parseSiteSettings(
     link: parseSiteLink(rawLink, environment),
     icon: normalizeSiteIcon(rawIcon, appOrigin, environment),
     brandColor,
+    footer,
   });
 }
 

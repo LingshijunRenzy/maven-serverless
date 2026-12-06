@@ -70,10 +70,11 @@ pnpm template:configure \
   --site-subtitle 'Kuayue artifact repository' \
   --site-link 'https://www.example.com' \
   --site-icon '/icon.svg' \
-  --site-brand-color '#2563eb'
+  --site-brand-color '#2563eb' \
+  --site-footer 'Kuayue Maven 制品仓库'
 ```
 
-五个 `--site-*` 参数均可省略；示例网站地址要替换成自己的组织网站。使用 `/icon.svg` 时，将图标文件放在仓库 `web/public/icon.svg`。品牌配置会同时写入 `wrangler.jsonc` 的 `env.staging.vars` 和 `env.production.vars`，对应 `SITE_TITLE`、`SITE_SUBTITLE`、`SITE_LINK`、`SITE_ICON`、`SITE_BRAND_COLOR`。后续调整时，可直接编辑这两处 `vars`，提交推送后在 Actions 中重新运行对应环境的 **Deploy instance**。品牌色必须是不透明的六位 `#RRGGBB` 值，完整限制见[站点身份配置](configuration.md#站点身份)。
+`--site-*` 参数均可省略；示例网站地址要替换成自己的组织网站。使用 `/icon.svg` 时，将图标文件放在仓库 `web/public/icon.svg`。品牌配置（包括自定义页脚）会同时写入 `wrangler.jsonc` 的 `env.staging.vars` 和 `env.production.vars`，对应 `SITE_TITLE`、`SITE_SUBTITLE`、`SITE_LINK`、`SITE_ICON`、`SITE_BRAND_COLOR`、`SITE_FOOTER`。后续调整时，可直接编辑这两处 `vars`，提交推送后在 Actions 中重新运行对应环境的 **Deploy instance**；页脚设为空字符串即可隐藏。品牌色必须是不透明的六位 `#RRGGBB` 值，完整限制见[站点身份配置](configuration.md#站点身份)。
 
 该命令在本地修改 `wrangler.jsonc` 和 `package.json`，不会创建或修改 Cloudflare 资源。检查生成结果和本地干跑：
 
@@ -134,7 +135,7 @@ git push origin HEAD
 https://maven-staging.example.com/setup
 ```
 
-输入 staging 的 `BOOTSTRAP_SECRET`。保存页面签发的管理员 token ID 和只显示一次的 secret，然后用它们访问 `/login`。在管理界面检查仓库，并在 `/admin/tokens` 创建受限 service token：消费者勾选 Read，需要读取私有制品的发布者同时勾选 Read 和 Write。Write 包含发布与删除；更窄的独立授权仍可通过 API 签发。
+输入 staging 的 `BOOTSTRAP_SECRET`。保存页面签发的管理员 token ID 和只显示一次的 secret，返回仓库首页后点击页头的 **Sign in** 登录。在管理界面检查仓库，并在 `/admin/tokens` 创建受限 service token：消费者勾选 Read，需要读取私有制品的发布者同时勾选 Read 和 Write。Write 包含发布与删除；更窄的独立授权仍可通过 API 签发。
 
 每个 D1 数据库只能通过 `/setup` 初始化一次；之后更换 `BOOTSTRAP_SECRET` 不会重置实例。
 

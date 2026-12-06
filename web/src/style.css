@@ -661,7 +661,7 @@ nav ol {
 
 .dialog-heading {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
   margin-block-end: 1rem;
@@ -839,6 +839,10 @@ tbody tr:hover {
 
 .manage-table tbody tr:hover td:last-child {
   background: var(--surface-muted);
+}
+
+.manage-table tbody form[data-repository-save-form][hidden] {
+  display: none;
 }
 
 .entry-link {

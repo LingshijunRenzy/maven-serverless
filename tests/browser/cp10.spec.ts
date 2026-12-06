@@ -162,9 +162,10 @@ async function createFreshServiceStorageState(
   }>(adminPage, "/api/v1/tokens", {
     method: "POST",
     body: {
-      label: `responsive service ${nonce}`,
+      tag: `responsive service ${nonce}`,
       role: "service",
-      expiresInDays: 1,
+      expiresIn: 1,
+      expiresUnit: "day",
       grants: [
         {
           repositoryId: seeded.repositoryId,
@@ -212,9 +213,10 @@ async function createFreshAdminCredential(
   }>(page, "/api/v1/tokens", {
     method: "POST",
     body: {
-      label: `browser login admin ${nonce}`,
+      tag: `browser login admin ${nonce}`,
       role: "admin",
-      expiresInDays: 1,
+      expiresIn: 1,
+      expiresUnit: "day",
       grants: [],
     },
   });
@@ -286,7 +288,9 @@ test("setup form reports the initialized state without a credential URL", async 
   await page.goto(`${origin}/setup`);
   await page.locator("#bootstrap-secret").fill(bootstrapSecret);
   await page.getByRole("button", { name: "Initialize service" }).click();
-  await expect(page.locator("[data-form-status]")).toContainText(/already initialized/i);
+  await expect(page.locator("[data-setup-form] [data-form-status]")).toContainText(
+    /already initialized/i,
+  );
   expect(new URL(page.url()).pathname).toBe("/setup");
   await assertNoCredentialPersistence(
     page,
@@ -317,7 +321,7 @@ test("login form creates an opaque session and redirects to admin", async ({ bro
   await page.goto(`${origin}/login`);
   await page.locator("#token-id").fill(loginCredential.tokenId);
   await page.locator("#token-secret").fill(loginCredential.secret);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.locator("#login-dialog").getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/admin\/repositories$/u);
   expect(loginSecretClearedBeforeNavigation).toBe(true);
   await assertNoCredentialPersistence(
@@ -342,12 +346,12 @@ test("login then logout updates shared navigation without persisting session val
   });
 
   await page.goto(`${origin}/login`);
-  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(page.locator(".site-header [data-session-sign-in]")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
 
   await page.locator("#token-id").fill(loginCredential.tokenId);
   await page.locator("#token-secret").fill(loginCredential.secret);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.locator("#login-dialog").getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/admin\/repositories$/u);
 
   const session = await page.request.get(`${origin}/api/v1/session`);
@@ -356,7 +360,7 @@ test("login then logout updates shared navigation without persisting session val
     csrfToken: string;
   };
   expect(sessionPayload.csrfToken).toMatch(/^[A-Za-z0-9_-]{43}$/u);
-  await expect(page.getByRole("link", { name: "Sign in" })).toBeHidden();
+  await expect(page.locator(".site-header [data-session-sign-in]")).toBeHidden();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 
   let failedOnce = false;
@@ -382,7 +386,7 @@ test("login then logout updates shared navigation without persisting session val
     "Sign out was not confirmed. Your session remains active; try again.",
   );
   await expect(page.getByRole("button", { name: "Sign out" })).toBeEnabled();
-  await expect(page.getByRole("link", { name: "Sign in" })).toBeHidden();
+  await expect(page.locator(".site-header [data-session-sign-in]")).toBeHidden();
   expect(new URL(page.url()).pathname).toBe("/admin/repositories");
   await page.unroute("**/api/v1/session");
 
@@ -401,7 +405,7 @@ test("login then logout updates shared navigation without persisting session val
   expect(logoutResponse.status()).toBe(204);
 
   await expect(page).toHaveURL(`${origin}/`);
-  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(page.locator(".site-header [data-session-sign-in]")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
   const renderedPage = await page.locator("body").innerHTML();
   expect(renderedPage).not.toContain(sessionPayload.csrfToken);
@@ -462,8 +466,25 @@ test("repository admin page creates, edits with revision conflict, and archives"
   await page
     .locator(`[data-repository-edit]:has-text("${slug}") [data-repository-redeploy]`)
     .check();
+  const saveAlignment = await page
+    .locator(`[data-repository-edit]:has-text("${slug}") td:last-child`)
+    .evaluate((cell) => {
+      const button = cell.querySelector("button[form]");
+      if (!(button instanceof HTMLElement)) return null;
+      const cellBounds = cell.getBoundingClientRect();
+      const buttonBounds = button.getBoundingClientRect();
+      return {
+        cellCenter: (cellBounds.top + cellBounds.bottom) / 2,
+        buttonCenter: (buttonBounds.top + buttonBounds.bottom) / 2,
+      };
+    });
+  expect(saveAlignment).not.toBeNull();
+  expect(
+    Math.abs((saveAlignment?.buttonCenter ?? 0) - (saveAlignment?.cellCenter ?? 0)),
+    JSON.stringify(saveAlignment),
+  ).toBeLessThanOrEqual(1);
   await page
-    .locator(`[data-repository-edit]:has-text("${slug}") [data-repository-save-form]`)
+    .locator(`[data-repository-edit]:has-text("${slug}")`)
     .getByRole("button", { name: "Save changes" })
     .click();
   await expect(
@@ -518,7 +539,8 @@ test("token admin page combines Read and Write in one grant and revokes the toke
   browser,
 }) => {
   const { context, page } = await contextWithState(browser, seeded.adminStorageState);
-  const label = `UI token ${nonce}`;
+  const tag = `UI token ${nonce}`;
+  const customTokenId = `t_${nonce}feed`;
   const navigatedUrls: string[] = [];
   page.on("framenavigated", (frame) => {
     if (frame === page.mainFrame()) {
@@ -530,11 +552,44 @@ test("token admin page combines Read and Write in one grant and revokes the toke
   const issueDialog = page.locator("#token-issue-dialog");
   await page.getByRole("button", { name: "Issue token" }).click();
   await expect(issueDialog).toBeVisible();
-  await expect(page.locator("#token-label")).toBeFocused();
-  await page.locator("#token-label").fill(label);
+  const roleControlHeight = await page
+    .locator("#token-role")
+    .evaluate((node) => node.getBoundingClientRect().height);
+  const expiryControlHeight = await page
+    .locator("#token-expiry")
+    .evaluate((node) => node.getBoundingClientRect().height);
+  expect(roleControlHeight).toBe(expiryControlHeight);
+  expect(
+    await issueDialog
+      .locator(".dialog-close-form .dialog-close")
+      .evaluate((node) => getComputedStyle(node).borderWidth),
+  ).toBe("0px");
+  const tokenHeadingAlignment = await issueDialog.locator(".dialog-heading").evaluate((header) => {
+    const title = header.querySelector("h1");
+    const close = header.querySelector(".dialog-close");
+    if (!(title instanceof HTMLElement) || !(close instanceof HTMLElement)) return null;
+    const titleBounds = title.getBoundingClientRect();
+    const closeBounds = close.getBoundingClientRect();
+    return Math.abs(
+      (titleBounds.top + titleBounds.bottom) / 2 - (closeBounds.top + closeBounds.bottom) / 2,
+    );
+  });
+  expect(tokenHeadingAlignment).not.toBeNull();
+  expect(tokenHeadingAlignment ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(1);
+  await expect(page.locator("#token-id-custom")).toBeFocused();
+  await page.locator("#token-id-custom").fill(customTokenId);
+  await page.locator("#token-tag").fill(tag);
+  await page.locator("#token-expiry").fill("2");
+  await page.locator("[data-token-expiry-unit]").selectOption("hour");
   await page.locator("[data-token-role]").selectOption("service");
   await page.getByRole("button", { name: "Add repository grant" }).click();
   const grant = page.locator("[data-token-grant-row]").last();
+  await expect(page.locator("[data-token-form-status]")).toBeEmpty();
+  expect(
+    await page.locator("#token-expiry-help").evaluate((element) => getComputedStyle(element).color),
+  ).toBe(
+    await page.locator("#token-id-help").evaluate((element) => getComputedStyle(element).color),
+  );
   await grant.locator("[data-token-grant-repository]").selectOption(seeded.repositoryId);
   await grant.locator("[data-token-grant-prefix]").fill("com/acme");
   await expect(grant.getByRole("checkbox", { name: "Read", exact: true })).toBeChecked();
@@ -545,8 +600,15 @@ test("token admin page combines Read and Write in one grant and revokes the toke
   );
   await issueDialog.getByRole("button", { name: "Issue token" }).click();
   const issued = (await (await issueResponse).json()) as {
-    token: { grants: { repositoryId: string; prefix: string; capability: string }[] };
+    token: {
+      tokenId: string;
+      expiresAt: number;
+      createdAt: number;
+      grants: { repositoryId: string; prefix: string; capability: string }[];
+    };
   };
+  expect(issued.token.tokenId).toBe(customTokenId);
+  expect(issued.token.expiresAt - issued.token.createdAt).toBe(2 * 60 * 60 * 1_000);
   expect(issued.token.grants.map((entry) => entry.capability).sort()).toEqual([
     "delete",
     "deploy",
@@ -558,10 +620,10 @@ test("token admin page combines Read and Write in one grant and revokes the toke
   expect(issuedSecret).toMatch(/^[A-Za-z0-9_-]{43}$/u);
 
   await page.reload();
-  const tokenRow = configuredTokenRow(page, label);
+  const tokenRow = configuredTokenRow(page, tag);
   await expect(tokenRow).toBeVisible();
   const tokenId = (await tokenRow.locator("code").first().textContent())?.trim() ?? "";
-  expect(tokenId).toMatch(/^t_[A-Za-z0-9_-]{16}$/u);
+  expect(tokenId).toBe(customTokenId);
   expect(await tokenRow.textContent()).not.toContain(issuedSecret ?? "");
 
   const artifactUrl = `${origin}${mavenPath(seeded.repositorySlug, `com/acme/ui-token/1.0.0-${nonce}/ui-token-1.0.0-${nonce}.jar`)}`;
@@ -580,9 +642,11 @@ test("token admin page combines Read and Write in one grant and revokes the toke
   expect((await context.request.delete(artifactUrl, { headers: tokenHeaders })).status()).toBe(204);
 
   page.once("dialog", (dialog) => dialog.accept());
-  await tokenRow.getByRole("button", { name: `Revoke token ${label}` }).click();
+  await tokenRow.getByRole("button", { name: `Revoke token ${customTokenId}` }).click();
   await expect(tokenRow.locator("[data-token-revoke-status]")).toContainText(/Token revoked/i);
-  await expect(tokenRow.getByRole("button", { name: `Revoke token ${label}` })).toBeDisabled();
+  await expect(
+    tokenRow.getByRole("button", { name: `Revoke token ${customTokenId}` }),
+  ).toBeDisabled();
 
   await assertNoCredentialPersistence(
     page,
@@ -601,7 +665,7 @@ test("token admin page keeps Read and Write independent and rejects an empty acc
   for (const access of ["Read", "Write"] as const) {
     await page.goto(`${origin}/admin/tokens`);
     await page.getByRole("button", { name: "Issue token", exact: true }).click();
-    await page.locator("#token-label").fill(`UI ${access} only ${nonce}`);
+    await page.locator("#token-tag").fill(`UI ${access} only ${nonce}`);
     await page.getByRole("button", { name: "Add repository grant" }).click();
     const grant = page.locator("[data-token-grant-row]").last();
     await grant.locator("[data-token-grant-repository]").selectOption(seeded.repositoryId);
@@ -661,13 +725,46 @@ test("token admin page keeps Read and Write independent and rejects an empty acc
   await context.close();
 });
 
+test("token admin page accepts a blank expiry and lists the token as never expiring", async ({
+  browser,
+}) => {
+  const { context, page } = await contextWithState(browser, seeded.adminStorageState);
+  const tag = `UI permanent ${nonce}`;
+  await page.goto(`${origin}/admin/tokens`);
+  await page.getByRole("button", { name: "Issue token", exact: true }).click();
+  await page.locator("#token-tag").fill(tag);
+  await page.locator("#token-expiry").fill("");
+  await page.getByRole("button", { name: "Add repository grant" }).click();
+  const grant = page.locator("[data-token-grant-row]").last();
+  await grant.locator("[data-token-grant-repository]").selectOption(seeded.repositoryId);
+  await grant.locator("[data-token-grant-prefix]").fill("com/acme");
+
+  const issueResponse = page.waitForResponse(
+    (response) =>
+      response.url() === `${origin}/api/v1/tokens` && response.request().method() === "POST",
+  );
+  await page.locator("#token-issue-dialog").getByRole("button", { name: "Issue token" }).click();
+  const issued = (await (await issueResponse).json()) as {
+    token: { tokenId: string; expiresAt: number | null; status: string };
+  };
+  expect(issued.token.expiresAt).toBeNull();
+  expect(issued.token.status).toBe("active");
+
+  await page.reload();
+  const row = configuredTokenRow(page, tag);
+  await expect(row).toBeVisible();
+  await expect(row.locator("td").nth(2)).toHaveText("Never");
+  await expect(row.locator("td").nth(3)).toHaveText("active");
+  await context.close();
+});
+
 test("token admin page caps expanded permissions before sending an issue request", async ({
   browser,
 }) => {
   const { context, page } = await contextWithState(browser, seeded.adminStorageState);
   await page.goto(`${origin}/admin/tokens`);
   await page.getByRole("button", { name: "Issue token", exact: true }).click();
-  await page.locator("#token-label").fill(`UI permission limit ${nonce}`);
+  await page.locator("#token-tag").fill(`UI permission limit ${nonce}`);
   let issueRequests = 0;
   page.on("request", (request) => {
     if (request.url() === `${origin}/api/v1/tokens` && request.method() === "POST")
@@ -1280,14 +1377,14 @@ test("revoked session page navigation redirects to sign in and accepts a valid a
 
   await publisher.page.goto(`${origin}/upload`);
   await expect(publisher.page).toHaveURL(`${origin}/login`);
-  await expect(publisher.page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(publisher.page.locator(".site-header [data-session-sign-in]")).toBeVisible();
   await expect(publisher.page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
   expect((await publisher.page.request.get(`${origin}/api/v1/session`)).status()).toBe(401);
 
   const administratorLogin = await createFreshAdminCredential(browser);
   await publisher.page.locator("#token-id").fill(administratorLogin.tokenId);
   await publisher.page.locator("#token-secret").fill(administratorLogin.secret);
-  await publisher.page.getByRole("button", { name: "Sign in" }).click();
+  await publisher.page.locator("#login-dialog").getByRole("button", { name: "Sign in" }).click();
   await expect(publisher.page).toHaveURL(/\/admin\/repositories$/u);
   await expect(publisher.page.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
@@ -1301,7 +1398,24 @@ test("Finder toolbar keeps the brand, theme control, and collapsible navigation"
 
   const header = page.locator("header.site-header");
   await expect(header.getByRole("link", { name: /maven-serverless/u })).toBeVisible();
-  await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
+  const signIn = header.getByRole("button", { name: "Sign in" });
+  await expect(signIn).toBeVisible();
+  const homeUrl = page.url();
+  await signIn.click();
+  await expect(page.locator("#login-dialog")).toBeVisible();
+  await expect(page).toHaveURL(homeUrl);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#login-dialog")).toBeHidden();
+  await expect(signIn).toBeFocused();
+  await signIn.click();
+  const loginDialogBounds = await page.locator("#login-dialog").boundingBox();
+  expect(loginDialogBounds).not.toBeNull();
+  await page.mouse.click(
+    Math.max(1, (loginDialogBounds?.x ?? 1) - 8),
+    Math.max(1, (loginDialogBounds?.y ?? 1) - 8),
+  );
+  await expect(page.locator("#login-dialog")).toBeHidden();
+  await expect(page).toHaveURL(homeUrl);
   await expect(header.getByRole("navigation")).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
   const sidebarToggle = header.locator("[data-sidebar-toggle]");
@@ -1359,7 +1473,7 @@ test("repository navigation updates only the workspace and keeps the page shell"
 
   const design = await page.evaluate(() => {
     const header = document.querySelector("header.site-header");
-    const signIn = header?.querySelector('a[href="/login"]');
+    const signIn = header?.querySelector("[data-session-sign-in]");
     const icon = document.querySelector(".site-identity-icon");
     const repository = document.querySelector(".sidebar-repository-link");
     if (
@@ -1589,8 +1703,9 @@ test("management cards and rows use the compact shared layout", async ({ browser
 
   await page.goto(`${origin}/admin/tokens`);
   const tokenRow = page.locator("tbody tr").first();
-  await expect(tokenRow.locator("th .manage-row-name .badge")).toBeVisible();
-  await expect(tokenRow.locator("td").first()).toHaveText(/^(admin|service)$/u);
+  await expect(tokenRow.locator("td").nth(3)).toHaveText(/^(active|revoked|expired)$/u);
+  await expect(tokenRow.locator("th code")).toBeVisible();
+  await expect(tokenRow.locator("td").nth(1)).toHaveText(/^(admin|service)$/u);
   await context.close();
 });
 
@@ -1609,7 +1724,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
     await expect(
       anonymousPage.getByRole("link", { name: "All repositories", exact: true }),
     ).toBeVisible();
-    await expect(anonymousPage.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await expect(anonymousPage.getByRole("button", { name: "Sign in" })).toBeVisible();
     await expect(anonymousPage.getByRole("link", { name: "Upload" })).toHaveCount(0);
     await expect(anonymousPage.getByRole("button", { name: "Sign out" })).toHaveCount(0);
     await expectNavigationTargets(anonymousPage, viewport.width <= 768 ? 44 : 24);
@@ -1641,7 +1756,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
       `${viewport.width}px directory document overflow`,
     ).toBeLessThanOrEqual(directoryOverflow.clientWidth);
     await expect(service.page.getByRole("link", { name: "Upload" })).toHaveCount(0);
-    await expect(service.page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+    await expect(service.page.getByRole("button", { name: "Sign in" })).toHaveCount(0);
     for (const inaccessible of ["Manage repositories", "Tokens", "Audit"]) {
       await expect(service.page.getByRole("link", { name: inaccessible })).toHaveCount(0);
     }
@@ -1678,7 +1793,7 @@ for (const viewport of RESPONSIVE_VIEWPORTS) {
       await expect(admin.page.getByRole("link", { name: accessible, exact: true })).toBeVisible();
     }
     await expect(admin.page.getByRole("link", { name: "Upload", exact: true })).toHaveCount(0);
-    await expect(admin.page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+    await expect(admin.page.getByRole("button", { name: "Sign in" })).toHaveCount(0);
     await expectNavigationTargets(admin.page, viewport.width <= 768 ? 44 : 24);
 
     await expectKeyboardScrollableRegion(

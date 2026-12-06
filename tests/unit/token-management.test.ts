@@ -22,7 +22,7 @@ class RecordingStore implements TokenManagementStore {
     return [
       {
         tokenId: TOKEN_ID,
-        label: "CI",
+        tag: "CI",
         role: "service" as const,
         expiresAt: 1_000,
         revokedAt: null,
@@ -61,7 +61,7 @@ describe("token management application service", () => {
 
     const issued = await service.issue(
       {
-        label: "CI publisher",
+        tag: "CI publisher",
         role: "service",
         grants: [
           {
@@ -77,7 +77,7 @@ describe("token management application service", () => {
 
     expect(issued.token).toMatchObject({
       tokenId: TOKEN_ID,
-      label: "CI publisher",
+      tag: "CI publisher",
       role: "service",
       expiresAt: 10_000 + 90 * 24 * 60 * 60 * 1_000,
       revokedAt: null,
@@ -100,7 +100,7 @@ describe("token management application service", () => {
     });
 
     const issued = await service.issue(
-      { label: "Replacement admin", role: "admin" },
+      { tag: "Replacement admin", role: "admin" },
       ACTOR_ID,
       "req_admin",
     );
@@ -110,7 +110,7 @@ describe("token management application service", () => {
     await expect(
       service.issue(
         {
-          label: "Invalid admin",
+          tag: "Invalid admin",
           role: "admin",
           grants: [
             {
@@ -126,6 +126,37 @@ describe("token management application service", () => {
     ).rejects.toMatchObject({ code: "INVALID_INPUT" });
   });
 
+  it("accepts a custom token ID with an hour-based expiry", async () => {
+    const store = new RecordingStore();
+    const service = new TokenManagementService(store, { now: () => 10_000, randomBytes });
+    const tokenId = "t_KuayueMavenCi001";
+    const issued = await service.issue(
+      { tokenId, tag: "CI publisher", role: "service", expiresIn: 2, expiresUnit: "hour" },
+      ACTOR_ID,
+      "req_custom_id",
+    );
+
+    expect(issued.token.tokenId).toBe(tokenId);
+    expect(issued.token.tag).toBe("CI publisher");
+    expect(issued.token.expiresAt).toBe(10_000 + 2 * 60 * 60 * 1_000);
+    expect(store.writes[0]?.tokenId).toBe(tokenId);
+    expect(store.writes[0]?.secretHash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("represents a zero expiry as permanent", async () => {
+    const store = new RecordingStore();
+    const service = new TokenManagementService(store, { now: () => 10_000, randomBytes });
+    const issued = await service.issue(
+      { tag: "Permanent service", role: "service", expiresIn: 0, expiresUnit: "year" },
+      ACTOR_ID,
+      "req_permanent",
+    );
+
+    expect(issued.token.expiresAt).toBeNull();
+    expect(issued.token.status).toBe("active");
+    expect(store.writes[0]?.expiresAt).toBeNull();
+  });
+
   it("rejects unknown roles, unsafe expiry, oversized/duplicate grants, and non-canonical prefixes", async () => {
     const service = new TokenManagementService(new RecordingStore(), {
       now: () => 10_000,
@@ -138,25 +169,28 @@ describe("token management application service", () => {
     } as const;
 
     const invalidInputs: unknown[] = [
-      { label: "Owner", role: "owner" },
-      { label: "Zero", role: "service", expiresInDays: 0 },
-      { label: "Too long", role: "service", expiresInDays: 366 },
-      { label: "Fractional", role: "service", expiresInDays: 1.5 },
-      { label: "", role: "service" },
-      { label: "\uD800", role: "service" },
-      { label: "x".repeat(201), role: "service" },
-      { label: "Trailing", role: "service", extra: true },
+      { tag: "Owner", role: "owner" },
+      { tag: "Too long", role: "service", expiresIn: 9, expiresUnit: "year" },
+      { tag: "Incomplete duration", role: "service", expiresIn: 1 },
+      { tag: "Incomplete permanent duration", role: "service", expiresIn: 0 },
+      { tag: "Invalid ID", tokenId: "custom", role: "service" },
+      { tag: "", role: "service" },
+      { tag: "\uD800", role: "service" },
+      { tag: "x".repeat(201), role: "service" },
+      { tag: "Trailing", role: "service", extra: true },
+      { label: "Legacy field", role: "service" },
+      { tag: "Legacy expiry", role: "service", expiresInDays: 30 },
       {
-        label: "Thirty-three",
+        tag: "Thirty-three",
         role: "service",
         grants: Array.from({ length: 33 }, (_, index) => ({
           ...validGrant,
           repositoryId: `repository-${index.toString().padStart(4, "0")}`,
         })),
       },
-      { label: "Duplicate", role: "service", grants: [validGrant, validGrant] },
+      { tag: "Duplicate", role: "service", grants: [validGrant, validGrant] },
       {
-        label: "Non-canonical",
+        tag: "Non-canonical",
         role: "service",
         grants: [{ ...validGrant, prefix: "/com/acme" }],
       },
@@ -176,7 +210,7 @@ describe("token management application service", () => {
     expect(listed.items).toEqual([
       {
         tokenId: TOKEN_ID,
-        label: "CI",
+        tag: "CI",
         role: "service",
         expiresAt: 1_000,
         revokedAt: null,
@@ -194,7 +228,7 @@ describe("token management application service", () => {
     expect(JSON.stringify(listed)).not.toMatch(/secret|hash/i);
   });
 
-  it("accepts the exact label and grant-count boundaries", async () => {
+  it("accepts the exact tag and grant-count boundaries", async () => {
     const store = new RecordingStore();
     const service = new TokenManagementService(store, {
       now: () => 10_000,
@@ -208,7 +242,7 @@ describe("token management application service", () => {
 
     const issued = await service.issue(
       {
-        label: "a".repeat(200),
+        tag: "a".repeat(200),
         role: "service",
         grants,
       },
@@ -216,7 +250,7 @@ describe("token management application service", () => {
       "req_boundary",
     );
 
-    expect(issued.token.label).toHaveLength(200);
+    expect(issued.token.tag).toHaveLength(200);
     expect(issued.token.grants).toHaveLength(32);
     expect(store.writes[0]?.grants).toHaveLength(32);
   });
@@ -246,6 +280,7 @@ describe("token management application service", () => {
     expect(TOKEN_MANAGEMENT_ERROR_CODES).toEqual([
       "INVALID_INPUT",
       "INVALID_GRANT_REPOSITORY",
+      "TOKEN_ID_TAKEN",
       "TOKEN_NOT_FOUND",
       "LAST_ADMIN",
       "ACTOR_NOT_AUTHORIZED",

@@ -126,6 +126,31 @@ body {
   background: var(--surface);
 }
 
+.session-actions > [data-session-sign-in]:hover {
+  border-color: var(--finder-rule);
+  background: var(--surface);
+}
+
+.site-header .header-action {
+  display: inline-flex;
+  block-size: 2.125rem;
+  min-block-size: 2.125rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0 0.625rem;
+  line-height: 1;
+}
+
+.site-header .header-action[hidden] {
+  display: none;
+}
+
+.session-actions > [data-session-sign-in] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+}
+
 .sidebar-toggle {
   display: inline-grid;
   inline-size: 2.125rem;
@@ -293,30 +318,6 @@ main > * + * {
   padding: 0.75rem 1rem 1rem;
 }
 
-.workspace-status-bar {
-  display: flex;
-  min-block-size: 2.25rem;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-block-start: 0.5rem;
-  padding-inline: 0.75rem;
-  border-block-start: 1px solid var(--finder-rule);
-  color: var(--text-muted);
-  font-size: 0.8125rem;
-}
-
-.workspace-status-bar code {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.workspace-status-bar > span {
-  flex: none;
-}
-
 :where(.tab-content) > * + * {
   margin-block-start: 0.875rem;
 }
@@ -347,6 +348,63 @@ main > * + * {
 
 .home-workspace.repository-index-workspace {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.repository-index {
+  padding: 1.25rem;
+}
+
+.repository-index h1 {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.repository-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.repository-card {
+  position: relative;
+  display: grid;
+  min-block-size: 7rem;
+  align-content: start;
+  gap: 0.4rem;
+  padding: 1rem 2.5rem 1rem 1rem;
+  border: 1px solid var(--finder-rule);
+  border-radius: 0.625rem;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.repository-card:hover,
+.repository-card:focus-visible {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--surface) 88%, var(--accent-soft));
+  color: var(--text);
+}
+
+.repository-card-name {
+  font-weight: 600;
+}
+
+.repository-card code,
+.repository-card-visibility {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+.repository-card-arrow {
+  position: absolute;
+  inset-block-start: 0.875rem;
+  inset-inline-end: 1rem;
+  color: var(--text-muted);
 }
 
 .home-workspace:not(:has(> #workspace-inspector:not([hidden]))) {
@@ -804,7 +862,7 @@ main > * + * {
 }
 
 .form-dialog .dialog-heading {
-  align-items: flex-start;
+  align-items: center;
   margin-block-end: 1rem;
   padding-block-end: 0.875rem;
   border-block-end: 1px solid var(--finder-rule);
@@ -835,6 +893,18 @@ main > * + * {
   margin: 0;
 }
 
+.dialog-close-form .icon-button,
+.dialog-close {
+  border: 0;
+  background: transparent;
+}
+
+.dialog-close-form .icon-button:hover,
+.dialog-close:hover {
+  border-color: transparent;
+  background: var(--surface-muted);
+}
+
 dialog:modal {
   overscroll-behavior: contain;
 }
@@ -848,11 +918,27 @@ dialog::backdrop {
   inline-size: min(100% - 2rem, 64rem);
 }
 
+.login-dialog {
+  inline-size: min(100% - 2rem, 32rem);
+}
+
 .token-dialog form[data-token-form] {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: end;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
   gap: 0.75rem;
+}
+
+.token-dialog .token-id-field {
+  grid-column: 1 / -1;
+}
+
+.token-dialog input:not([type="checkbox"]),
+.token-dialog select {
+  block-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding-block: 0.55rem;
+  box-sizing: border-box;
 }
 
 .token-dialog form[data-token-form] > p,
@@ -867,15 +953,20 @@ dialog::backdrop {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.625rem;
   margin: 0;
-  padding: 0.75rem;
-  border: 1px solid var(--finder-rule);
-  border-radius: 0.5rem;
+  padding: 0.75rem 0 0;
+  border: 0;
+  border-block-start: 1px solid var(--finder-rule);
+  border-radius: 0;
 }
 
 .token-dialog [data-token-grants] > legend,
 .token-dialog [data-token-grants] > p,
 .token-dialog [data-token-grant-list] {
   grid-column: 1 / -1;
+}
+
+.token-dialog [data-token-grants] > [data-token-grant-add] {
+  justify-self: start;
 }
 
 .token-dialog [data-token-grant-row] {
@@ -1146,10 +1237,6 @@ select {
 
   .tab-content {
     padding: 0.625rem 0.5rem 1rem;
-  }
-
-  .workspace-status-bar {
-    padding-inline: 0.25rem;
   }
 
   .home-workspace,

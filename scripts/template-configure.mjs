@@ -24,10 +24,12 @@ Site customization:
   --site-link <https://example.com>
   --site-icon </icon.svg or https://example.com/icon.svg>
   --site-brand-color <#RRGGBB>
+  --site-footer <custom footer text>
 
 Defaults: title is --name, subtitle is
 "Public Maven repository hosted with Maven Serverless",
-link is https://<production-host>, icon is empty, and brand color is #2563eb.
+link is https://<production-host>, icon is empty, brand color is #2563eb,
+and footer is "Private by default. Maven compatible by design.".
 
 Updates wrangler.jsonc and package.json in the current repository.
 Resources use <name>-<environment>-artifacts / <name>-<environment>-db.
@@ -142,6 +144,13 @@ function validateSiteCustomization(site) {
     );
   }
   brandColor(site.brandColor);
+  if (
+    typeof site.footer !== "string" ||
+    utf8Length(site.footer) > 500 ||
+    hasUnsafeControlCharacter(site.footer)
+  ) {
+    throw new Error("Site footer must not exceed 500 UTF-8 bytes");
+  }
 }
 
 export function createTemplateConfiguration(template, settings) {
@@ -167,6 +176,7 @@ export function createTemplateConfiguration(template, settings) {
     link: settings.siteLink ?? `https://${hosts[1]}`,
     icon: settings.siteIcon ?? "",
     brandColor: brandColor(settings.siteBrandColor ?? "#2563eb"),
+    footer: settings.siteFooter ?? "Private by default. Maven compatible by design.",
   };
   validateSiteCustomization(site);
 
@@ -189,6 +199,7 @@ export function createTemplateConfiguration(template, settings) {
     environment.vars.SITE_LINK = site.link;
     environment.vars.SITE_ICON = site.icon;
     environment.vars.SITE_BRAND_COLOR = site.brandColor;
+    environment.vars.SITE_FOOTER = site.footer;
     environment.routes = [{ pattern: hosts[index], custom_domain: true }];
   }
   const checks = {};
@@ -244,6 +255,7 @@ async function main() {
       "site-link": { type: "string" },
       "site-icon": { type: "string" },
       "site-brand-color": { type: "string" },
+      "site-footer": { type: "string" },
       force: { type: "boolean", default: false },
       help: { type: "boolean", short: "h" },
     },
@@ -275,6 +287,7 @@ async function main() {
     siteLink: values["site-link"],
     siteIcon: values["site-icon"],
     siteBrandColor: values["site-brand-color"],
+    siteFooter: values["site-footer"],
     ...(values["account-id"] === undefined ? {} : { accountId: values["account-id"] }),
   });
   const manifest = JSON.parse(packageBytes.toString("utf8"));

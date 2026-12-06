@@ -41,6 +41,41 @@ function initializeManagementDialogs(): void {
       }
     });
   }
+
+  for (const dialog of document.querySelectorAll<HTMLDialogElement>(
+    "dialog[data-light-dismiss-dialog]",
+  )) {
+    if (dialog.dataset.lightDismissInitialized === "true") continue;
+    dialog.dataset.lightDismissInitialized = "true";
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      let pressedOutside = false;
+      const isOutside = (event: PointerEvent): boolean => {
+        const rect = dialog.getBoundingClientRect();
+        return (
+          event.clientX < rect.left ||
+          event.clientX > rect.right ||
+          event.clientY < rect.top ||
+          event.clientY > rect.bottom
+        );
+      };
+      dialog.addEventListener("pointerdown", (event) => {
+        pressedOutside = isOutside(event);
+      });
+      dialog.addEventListener("pointerup", (event) => {
+        if (pressedOutside && isOutside(event) && dialog.open) dialog.close();
+        pressedOutside = false;
+      });
+      dialog.addEventListener("pointercancel", () => {
+        pressedOutside = false;
+      });
+    }
+  }
+
+  const autoOpenDialog = document.querySelector<HTMLDialogElement>("[data-login-auto-open]");
+  if (autoOpenDialog !== null && !autoOpenDialog.open) {
+    autoOpenDialog.showModal();
+    autoOpenDialog.removeAttribute("data-login-auto-open");
+  }
 }
 
 function synchronizeWorkspaceChrome(): void {

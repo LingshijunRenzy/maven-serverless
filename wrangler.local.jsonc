@@ -38,6 +38,7 @@
     "SITE_LINK": "https://developers.cloudflare.com/workers/",
     "SITE_ICON": "",
     "SITE_BRAND_COLOR": "#2563eb",
+    "SITE_FOOTER": "Private by default. Maven compatible by design.",
     "MAX_ARTIFACT_BYTES": "67108864",
     "MAX_METADATA_BYTES": "1048576",
     "SESSION_TTL_SECONDS": "28800",

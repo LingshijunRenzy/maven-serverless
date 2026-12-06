@@ -26,6 +26,7 @@ interface ExpectedRuntimeConfig {
     readonly link: string;
     readonly icon: string;
     readonly brandColor: string;
+    readonly footer: string;
   };
   readonly maxArtifactBytes: number;
   readonly maxMetadataBytes: number;
@@ -188,6 +189,7 @@ describe("parseRuntimeConfig", () => {
       link: "https://developers.cloudflare.com/workers/",
       icon: "",
       brandColor: "#2563eb",
+      footer: "Private by default. Maven compatible by design.",
     });
     expect(typeof config.maxArtifactBytes).toBe("number");
     expect(typeof config.maxMetadataBytes).toBe("number");
@@ -233,6 +235,7 @@ describe("parseRuntimeConfig", () => {
       SITE_LINK: "https://docs.example.com/portal",
       SITE_ICON: "logo.png",
       SITE_BRAND_COLOR: "#AABBCC",
+      SITE_FOOTER: "Acme Maven registry",
     });
 
     expect(config.site).toEqual({
@@ -241,6 +244,7 @@ describe("parseRuntimeConfig", () => {
       link: "https://docs.example.com/portal",
       icon: "http://127.0.0.1:8787/logo.png",
       brandColor: "#aabbcc",
+      footer: "Acme Maven registry",
     });
   });
 
@@ -248,6 +252,8 @@ describe("parseRuntimeConfig", () => {
     ["empty title", { SITE_TITLE: "" }],
     ["oversized title", { SITE_TITLE: "x".repeat(101) }],
     ["oversized subtitle", { SITE_SUBTITLE: "x".repeat(501) }],
+    ["oversized footer", { SITE_FOOTER: "x".repeat(501) }],
+    ["unsafe footer", { SITE_FOOTER: "unsafe\u0000footer" }],
     ["relative link", { SITE_LINK: "/portal" }],
     ["unsafe link scheme", { SITE_LINK: "javascript:alert(1)" }],
     ["link credentials", { SITE_LINK: "https://user:pass@example.com" }],

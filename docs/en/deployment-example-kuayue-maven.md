@@ -70,10 +70,11 @@ pnpm template:configure \
   --site-subtitle 'Kuayue artifact repository' \
   --site-link 'https://www.example.com' \
   --site-icon '/icon.svg' \
-  --site-brand-color '#2563eb'
+  --site-brand-color '#2563eb' \
+  --site-footer 'Kuayue Maven artifact repository'
 ```
 
-All five `--site-*` options are optional; replace the example website with your organization’s website. For `/icon.svg`, place the image at `web/public/icon.svg` in the repository. The branding values are written to both `env.staging.vars` and `env.production.vars` in `wrangler.jsonc`, using `SITE_TITLE`, `SITE_SUBTITLE`, `SITE_LINK`, `SITE_ICON`, and `SITE_BRAND_COLOR`. To change them later, edit both `vars` blocks, commit and push the change, then manually run **Deploy instance** for each environment. The brand color must be an opaque six-digit `#RRGGBB` value. See [site identity configuration](configuration.md#site-identity) for all constraints.
+The `--site-*` options are optional; replace the example website with your organization’s website. For `/icon.svg`, place the image at `web/public/icon.svg` in the repository. The branding values, including the custom footer, are written to both `env.staging.vars` and `env.production.vars` in `wrangler.jsonc`, using `SITE_TITLE`, `SITE_SUBTITLE`, `SITE_LINK`, `SITE_ICON`, `SITE_BRAND_COLOR`, and `SITE_FOOTER`. To change them later, edit both `vars` blocks, commit and push the change, then manually run **Deploy instance** for each environment. The brand color must be an opaque six-digit `#RRGGBB` value; an empty footer hides it. See [site identity configuration](configuration.md#site-identity) for all constraints.
 
 The command edits `wrangler.jsonc` and the project name in `package.json` locally; it does not create or change Cloudflare resources. Review the generated files and run the local dry run:
 
@@ -134,7 +135,7 @@ After deployment succeeds and HTTPS is available, open:
 https://maven-staging.example.com/setup
 ```
 
-Enter the staging `BOOTSTRAP_SECRET`. Save the administrator token ID and its secret, which is displayed only once, then use them to sign in at `/login`. Check the repositories in the admin interface and create a restricted service token at `/admin/tokens`: select Read for consumers and Read plus Write for publishers that read private artifacts. Write allows publishing and deletion; narrower independent grants remain available through the API.
+Enter the staging `BOOTSTRAP_SECRET`. Save the administrator token ID and its secret, which is displayed only once, return to the repository site, then click **Sign in** in the header. Check the repositories in the admin interface and create a restricted service token at `/admin/tokens`: select Read for consumers and Read plus Write for publishers that read private artifacts. Write allows publishing and deletion; narrower independent grants remain available through the API.
 
 Each D1 database can be initialized through `/setup` only once. Changing `BOOTSTRAP_SECRET` afterward does not reset the instance.
 

@@ -27,6 +27,7 @@ const SELECTORS = {
   tokenForm: "[data-token-form]",
   tokenStatus: "[data-token-form-status]",
   tokenRole: "[data-token-role]",
+  tokenExpiryUnit: "[data-token-expiry-unit]",
   tokenGrants: "[data-token-grants]",
   tokenGrantList: "[data-token-grant-list]",
   tokenGrantTemplate: "[data-token-grant-template]",
@@ -142,6 +143,13 @@ function setStatus(container: ParentNode, selector: string, message: string): vo
   }
 }
 
+function setRepositorySaveStatus(form: HTMLFormElement, message: string): void {
+  const row = form.closest(SELECTORS.repositoryEdit);
+  if (row !== null) {
+    setStatus(row, SELECTORS.repositorySaveStatus, message);
+  }
+}
+
 async function readJson(response: Response): Promise<unknown> {
   try {
     const payload: unknown = await response.json();
@@ -169,9 +177,9 @@ function beginSubmission(form: HTMLFormElement): (() => void) | null {
 
   const wasBusy = form.getAttribute("aria-busy");
   const submitters: Array<{ readonly element: DisableControl; readonly disabled: boolean }> = [];
-  for (const element of form.querySelectorAll("button[type='submit'], input[type='submit']")) {
+  for (const element of form.elements) {
     if (
-      element instanceof HTMLButtonElement ||
+      (element instanceof HTMLButtonElement && element.type === "submit") ||
       (element instanceof HTMLInputElement && element.type === "submit")
     ) {
       submitters.push({ element, disabled: element.disabled });
@@ -365,11 +373,7 @@ async function submitRepositoryPatch(form: HTMLFormElement): Promise<void> {
       !isRepositoryVisibility(visibilityInput.value) ||
       redeployInput === null
     ) {
-      setStatus(
-        form,
-        SELECTORS.repositorySaveStatus,
-        "Repository settings are invalid. Reload the page.",
-      );
+      setRepositorySaveStatus(form, "Repository settings are invalid. Reload the page.");
       return;
     }
 
@@ -394,7 +398,7 @@ async function submitRepositoryPatch(form: HTMLFormElement): Promise<void> {
         response.status === 412
           ? "The repository changed since this page loaded. Reload before saving again."
           : responseErrorMessage(payload, response.status);
-      setStatus(form, SELECTORS.repositorySaveStatus, message);
+      setRepositorySaveStatus(form, message);
       return;
     }
 
@@ -409,9 +413,8 @@ async function submitRepositoryPatch(form: HTMLFormElement): Promise<void> {
       responseRevision !== bodyRevision ||
       payload.etag !== `"repo-r${bodyRevision}"`
     ) {
-      setStatus(
+      setRepositorySaveStatus(
         form,
-        SELECTORS.repositorySaveStatus,
         "The server accepted the update, but its revision could not be verified. Reload before editing again.",
       );
       return;
@@ -426,11 +429,10 @@ async function submitRepositoryPatch(form: HTMLFormElement): Promise<void> {
     if (revisionInput !== null) {
       revisionInput.value = String(bodyRevision);
     }
-    setStatus(form, SELECTORS.repositorySaveStatus, "Repository settings saved.");
+    setRepositorySaveStatus(form, "Repository settings saved.");
   } catch {
-    setStatus(
+    setRepositorySaveStatus(
       form,
-      SELECTORS.repositorySaveStatus,
       "Could not save repository settings. Check the connection and try again.",
     );
   } finally {
@@ -440,6 +442,23 @@ async function submitRepositoryPatch(form: HTMLFormElement): Promise<void> {
 
 function isTokenRole(value: string): value is TokenRole {
   return value === "admin" || value === "service";
+}
+
+const EXPIRY_UNIT_DAYS = {
+  hour: 1 / 24,
+  day: 1,
+  week: 7,
+  month: 30,
+  year: 365,
+} as const;
+
+function syncTokenExpiryMaximum(form: HTMLFormElement): void {
+  const amount = form.querySelector<HTMLInputElement>('input[name="expiresIn"]');
+  const unit = form.querySelector<HTMLSelectElement>(SELECTORS.tokenExpiryUnit);
+  if (amount === null || unit === null || !(unit.value in EXPIRY_UNIT_DAYS)) return;
+  amount.max = String(
+    Math.floor(365 / EXPIRY_UNIT_DAYS[unit.value as keyof typeof EXPIRY_UNIT_DAYS]),
+  );
 }
 
 function syncTokenGrantValidity(row: HTMLFieldSetElement): void {
@@ -453,6 +472,7 @@ function syncTokenGrantValidity(row: HTMLFieldSetElement): void {
 
 function syncGrantControls(form: HTMLFormElement): void {
   const role = form.querySelector<HTMLSelectElement>(SELECTORS.tokenRole);
+  syncTokenExpiryMaximum(form);
   const grants = form.querySelector<HTMLFieldSetElement>(SELECTORS.tokenGrants);
   if (role === null || grants === null) {
     return;
@@ -492,7 +512,6 @@ function addTokenGrantRow(form: HTMLFormElement): void {
   list.append(row);
   syncTokenGrantValidity(row);
   syncGrantControls(form);
-  setStatus(form, SELECTORS.tokenStatus, "Repository grant added.");
 }
 
 function parseTokenGrants(form: HTMLFormElement): readonly TokenGrantInput[] | null {
@@ -595,19 +614,24 @@ async function submitTokenIssue(form: HTMLFormElement): Promise<void> {
 
   try {
     const formData = new FormData(form);
-    const label = formString(formData, "label") ?? "";
+    const customTokenId = formString(formData, "tokenId") ?? "";
+    const tag = formString(formData, "tag") ?? "";
     const role = formString(formData, "role") ?? "";
-    const expiryValue = form.querySelector<HTMLInputElement>('input[name="expiresInDays"]');
-    const expiresInDays = expiryValue?.valueAsNumber ?? Number.NaN;
+    const expiryValue = form.querySelector<HTMLInputElement>('input[name="expiresIn"]');
+    const expiryUnit = formString(formData, "expiresUnit") ?? "";
+    const rawExpiry = expiryValue?.value.trim() ?? "";
+    const expiresIn = rawExpiry === "" ? 0 : (expiryValue?.valueAsNumber ?? Number.NaN);
     if (
-      label.length === 0 ||
-      Array.from(label).length > 200 ||
-      label.trim() !== label ||
-      CONTROL_CHARACTER_PATTERN.test(label) ||
+      (customTokenId !== "" && !TOKEN_ID_PATTERN.test(customTokenId)) ||
+      tag.length === 0 ||
+      Array.from(tag).length > 200 ||
+      tag.trim() !== tag ||
+      CONTROL_CHARACTER_PATTERN.test(tag) ||
       !isTokenRole(role) ||
-      !Number.isSafeInteger(expiresInDays) ||
-      expiresInDays < 1 ||
-      expiresInDays > 365
+      !Number.isSafeInteger(expiresIn) ||
+      expiresIn < 0 ||
+      !(expiryUnit in EXPIRY_UNIT_DAYS) ||
+      expiresIn > 365 / EXPIRY_UNIT_DAYS[expiryUnit as keyof typeof EXPIRY_UNIT_DAYS]
     ) {
       setStatus(form, SELECTORS.tokenStatus, "Enter valid token settings.");
       return;
@@ -629,25 +653,43 @@ async function submitTokenIssue(form: HTMLFormElement): Promise<void> {
         Accept: "application/json",
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ label, role, expiresInDays, grants }),
+      body: JSON.stringify({
+        ...(customTokenId === "" ? {} : { tokenId: customTokenId }),
+        tag,
+        role,
+        expiresIn,
+        expiresUnit: expiryUnit,
+        grants,
+      }),
     });
     const payload = await readJson(response);
     issuedSecret = takeIssuedTokenSecret(payload) ?? "";
     if (response.status !== 201 || issuedSecret.length === 0) {
-      setStatus(form, SELECTORS.tokenStatus, `Token request failed with HTTP ${response.status}.`);
+      const code = isRecord(payload) && isRecord(payload.error) ? payload.error.code : null;
+      setStatus(
+        form,
+        SELECTORS.tokenStatus,
+        code === "TOKEN_ID_TAKEN"
+          ? "That token ID is already in use. Choose a different ID."
+          : `Token request failed with HTTP ${response.status}.`,
+      );
       return;
     }
 
     output.textContent = issuedSecret;
     result.hidden = false;
-    const labelInput = form.querySelector<HTMLInputElement>('input[name="label"]');
-    if (labelInput !== null) {
-      labelInput.value = "";
+    const tokenIdInput = form.querySelector<HTMLInputElement>('input[name="tokenId"]');
+    const tagInput = form.querySelector<HTMLInputElement>('input[name="tag"]');
+    if (tokenIdInput !== null) {
+      tokenIdInput.value = "";
+    }
+    if (tagInput !== null) {
+      tagInput.value = "";
     }
     setStatus(
       form,
       SELECTORS.tokenStatus,
-      "Token issued. Save the one-time secret below; reload to see its token ID in the list.",
+      "Token issued. Save the one-time secret below; reload to see the token in the list.",
     );
   } catch {
     setStatus(
@@ -751,6 +793,12 @@ function initTokenForms(): void {
         syncGrantControls(element);
       }
       if (
+        event.target instanceof HTMLSelectElement &&
+        event.target.matches(SELECTORS.tokenExpiryUnit)
+      ) {
+        syncTokenExpiryMaximum(element);
+      }
+      if (
         event.target instanceof HTMLInputElement &&
         (event.target.matches(SELECTORS.tokenGrantRead) ||
           event.target.matches(SELECTORS.tokenGrantWrite))
@@ -790,7 +838,6 @@ function initTokenForms(): void {
       }
       event.preventDefault();
       removeButton.closest(SELECTORS.tokenGrantRow)?.remove();
-      setStatus(element, SELECTORS.tokenStatus, "Repository grant removed.");
     });
 
     element.addEventListener("submit", (event) => {
