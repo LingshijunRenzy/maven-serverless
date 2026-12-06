@@ -109,7 +109,7 @@ pnpm exec wrangler secret put BOOTSTRAP_SECRET --env staging
 pnpm exec wrangler secret put BOOTSTRAP_SECRET --env production
 ```
 
-在 Wrangler 提示中粘贴对应密钥。如果 Worker 尚不存在，Wrangler 可能提示创建它，确认目标账号和该环境的 Worker 名称后再接受。
+在 Wrangler 提示中粘贴对应密钥。如果 Worker 尚不存在，Wrangler 可能提示创建它，确认目标账号和该环境的 Worker 名称后再接受。`wrangler secret put` 会立即创建并部署一个 Worker 版本，因此首次设置时 Worker 可能在此步骤先出现；第 6 步的 `wrangler deploy` 再发布项目的完整代码和配置。
 
 配置将该密钥标记为必需，应在首次部署前设置。不要写入 `wrangler.jsonc`、提交 `.dev.vars`、复用本地样例凭据或通过工作流输入传递密钥；部署工作流不会代为设置它。
 

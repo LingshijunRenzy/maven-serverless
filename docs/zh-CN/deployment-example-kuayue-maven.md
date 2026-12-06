@@ -100,7 +100,7 @@ pnpm exec wrangler secret put BOOTSTRAP_SECRET --env staging
 pnpm exec wrangler secret put BOOTSTRAP_SECRET --env production
 ```
 
-每条命令提示输入时，粘贴对应环境的密钥。Cloudflare 会将其作为 Worker Secret 保存；命令不会把密钥写入 `wrangler.jsonc`。如果 Worker 尚不存在，确认名称和 Cloudflare 账号正确后再接受 Wrangler 的创建提示。
+每条命令提示输入时，粘贴对应环境的密钥。Cloudflare 会将其作为 Worker Secret 保存；命令不会把密钥写入 `wrangler.jsonc`。如果 Worker 尚不存在，确认名称和 Cloudflare 账号正确后再接受 Wrangler 的创建提示。`wrangler secret put` 会立即创建并部署一个 Worker 版本，因此 Worker 可能在此步骤先出现；第 6 步工作流中的 `wrangler deploy` 再发布完整应用代码和配置。
 
 ## 5. 提交配置到 GitHub
 

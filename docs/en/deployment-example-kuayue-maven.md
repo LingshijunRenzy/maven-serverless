@@ -100,7 +100,7 @@ pnpm exec wrangler secret put BOOTSTRAP_SECRET --env staging
 pnpm exec wrangler secret put BOOTSTRAP_SECRET --env production
 ```
 
-Paste the matching secret when each command prompts for it. Cloudflare stores it as a Worker Secret; Wrangler does not write it to `wrangler.jsonc`. If the Worker does not exist yet, verify the account and environment-specific Worker name before accepting Wrangler's creation prompt.
+Paste the matching secret when each command prompts for it. Cloudflare stores it as a Worker Secret; Wrangler does not write it to `wrangler.jsonc`. If the Worker does not exist yet, verify the account and environment-specific Worker name before accepting Wrangler's creation prompt. `wrangler secret put` immediately creates and deploys a Worker version, so the Worker may first appear at this step. The `wrangler deploy` command in step 6 then publishes the full application code and configuration.
 
 ## 5. Commit the configuration to GitHub
 

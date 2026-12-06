@@ -109,7 +109,7 @@ pnpm exec wrangler secret put BOOTSTRAP_SECRET --env staging
 pnpm exec wrangler secret put BOOTSTRAP_SECRET --env production
 ```
 
-Paste the corresponding secret at Wrangler's prompt. If the Worker does not yet exist, Wrangler may offer to create it; check the account and environment's Worker name before accepting.
+Paste the corresponding secret at Wrangler's prompt. If the Worker does not yet exist, Wrangler may offer to create it; check the account and environment's Worker name before accepting. `wrangler secret put` immediately creates and deploys a Worker version, so the Worker may first appear at this step. The `wrangler deploy` command in step 6 then publishes the project's full code and configuration.
 
 The configuration marks this secret as required. Set it before the first deployment. Do not put it in `wrangler.jsonc`, commit `.dev.vars`, reuse local fixture credentials, or pass it as a workflow input. The deployment workflow does not set it for you.
 
