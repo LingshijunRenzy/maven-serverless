@@ -41,7 +41,7 @@ pnpm local:artifacts
 
 [部署指南](docs/zh-CN/deployment.md)介绍如何分别创建 R2 bucket 和 D1 数据库、填写域名与数据库 ID、执行迁移、设置 `BOOTSTRAP_SECRET`，以及通过 `/setup` 初始化管理员。
 
-`pnpm template:configure` 还接受 `--site-title`、`--site-subtitle`、`--site-link`、`--site-icon` 和 `--site-brand-color`；限制与主题生成规则见[配置说明](docs/zh-CN/configuration.md#站点身份)。
+`pnpm template:configure` 还接受 `--site-title`、`--site-subtitle`、`--site-link`、`--site-icon`、`--site-brand-color` 和 `--site-footer`；限制与主题生成规则见[配置说明](docs/zh-CN/configuration.md#站点身份)。
 
 ```bash
 pnpm validate:deploy

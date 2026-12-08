@@ -41,7 +41,7 @@ Local preparation uses `wrangler.local.jsonc`, stores data in `.state/dev`, and 
 
 The [deployment guide](docs/en/deployment.md) covers creating separate R2 buckets and D1 databases, configuring hosts and database IDs, applying migrations, setting `BOOTSTRAP_SECRET`, and initializing an administrator through `/setup`.
 
-`pnpm template:configure` also accepts `--site-title`, `--site-subtitle`, `--site-link`, `--site-icon`, and `--site-brand-color`; see [configuration](docs/en/configuration.md#site-identity) for their limits and theme generation rules.
+`pnpm template:configure` also accepts `--site-title`, `--site-subtitle`, `--site-link`, `--site-icon`, `--site-brand-color`, and `--site-footer`; see [configuration](docs/en/configuration.md#site-identity) for their limits and theme generation rules.
 
 ```bash
 pnpm validate:deploy

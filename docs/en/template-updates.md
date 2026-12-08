@@ -24,7 +24,7 @@ An open update PR for the same source revision is reused. The workflow never for
 | Worker names and account ID | Keeps deployment identities |
 | Custom Domains, `APP_ORIGIN`, development and preview URL settings | Keeps routing and exposure settings |
 | R2 bucket names, D1 database names and IDs | Keeps resource identities and merges other binding configuration |
-| `SITE_*` variables | Keeps the title, subtitle, organization link, logo path, and brand color |
+| `SITE_*` variables | Keeps the title, subtitle, organization link, logo path, brand color, and footer |
 | Other runtime variables | Merges independent edits; simultaneous changes to the same setting require review |
 | Files added by the instance, including logos | Keeps custom files; an exact older template copy can be advanced, while a conflicting custom file stops the update |
 | Existing database migrations | Rejects upstream rewrites or deletions; new migrations can be added |

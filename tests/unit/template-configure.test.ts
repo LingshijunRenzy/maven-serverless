@@ -46,6 +46,7 @@ describe("generated repository configuration", () => {
           "Configured Maven",
           "--site-footer",
           "Acme artifact service",
+          "--force",
         ],
         { cwd: root, stdio: ["ignore", "pipe", "pipe"] },
       );
