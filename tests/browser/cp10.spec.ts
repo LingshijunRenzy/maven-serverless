@@ -656,6 +656,63 @@ test("token admin page combines Read and Write in one grant and revokes the toke
   await context.close();
 });
 
+test("token form explains field errors and accepts short custom IDs", async ({ browser }) => {
+  const { context, page } = await contextWithState(browser, seeded.adminStorageState);
+  const tokenId = `t_ui${nonce.slice(0, 4)}`;
+  const tag = `Validation feedback ${nonce}`;
+  await page.goto(`${origin}/admin/tokens`);
+  await page.getByRole("button", { name: "Issue token", exact: true }).click();
+
+  const tokenIdInput = page.locator("#token-id-custom");
+  await expect(tokenIdInput).not.toHaveAttribute("minlength");
+  await expect(tokenIdInput).toHaveAttribute("maxlength", "32");
+  await tokenIdInput.fill("invalid");
+  await page.locator("#token-tag").fill(tag);
+  await page
+    .locator("#token-issue-dialog")
+    .getByRole("button", { name: "Issue token", exact: true })
+    .click();
+  await expect(page.locator("[data-token-form-status]")).toContainText("must start with t_");
+  await expect(tokenIdInput).toHaveAttribute("aria-invalid", "true");
+
+  await tokenIdInput.fill(tokenId);
+  await page.locator("#token-tag").fill("");
+  await page
+    .locator("#token-issue-dialog")
+    .getByRole("button", { name: "Issue token", exact: true })
+    .click();
+  await expect(page.locator("[data-token-form-status]")).toContainText(
+    "Enter a tag so the token can be identified",
+  );
+
+  await page.locator("#token-tag").fill(tag);
+  await page.locator("[data-token-expiry-unit]").selectOption("hour");
+  await page.locator("#token-expiry").fill("8761");
+  await page
+    .locator("#token-issue-dialog")
+    .getByRole("button", { name: "Issue token", exact: true })
+    .click();
+  await expect(page.locator("[data-token-form-status]")).toContainText(
+    "Expiry cannot exceed 8760 hours",
+  );
+
+  await page.locator("#token-expiry").fill("2");
+  const responsePromise = page.waitForResponse(
+    (response) =>
+      response.url() === `${origin}/api/v1/tokens` && response.request().method() === "POST",
+  );
+  await page
+    .locator("#token-issue-dialog")
+    .getByRole("button", { name: "Issue token", exact: true })
+    .click();
+  const response = await responsePromise;
+  expect(response.status()).toBe(201);
+  expect((await response.json()) as { token: { tokenId: string } }).toMatchObject({
+    token: { tokenId },
+  });
+  await context.close();
+});
+
 test("token admin page keeps Read and Write independent and rejects an empty access selection", async ({
   browser,
 }) => {

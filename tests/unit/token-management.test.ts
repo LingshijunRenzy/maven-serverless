@@ -174,6 +174,7 @@ describe("token management application service", () => {
       { tag: "Incomplete duration", role: "service", expiresIn: 1 },
       { tag: "Incomplete permanent duration", role: "service", expiresIn: 0 },
       { tag: "Invalid ID", tokenId: "custom", role: "service" },
+      { tag: "Oversized ID", tokenId: `t_${"a".repeat(31)}`, role: "service" },
       { tag: "", role: "service" },
       { tag: "\uD800", role: "service" },
       { tag: "x".repeat(201), role: "service" },

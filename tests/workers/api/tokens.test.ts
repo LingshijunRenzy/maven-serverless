@@ -269,7 +269,7 @@ describe("admin token management API", () => {
   it("issues a custom token ID with an hour-based expiry and rejects duplicate IDs", async () => {
     const actor = await insertToken(env.DB, { role: "admin" });
     const app = createTokensTestApp(actor.tokenId);
-    const tokenId = "t_KuayueMavenCi001";
+    const tokenId = "t_ci";
 
     const response = await issueRequest(app, {
       tokenId,
@@ -304,6 +304,33 @@ describe("admin token management API", () => {
     expect(duplicate.status).toBe(409);
     expect(await duplicate.json()).toMatchObject({
       error: { code: "TOKEN_ID_TAKEN" },
+    });
+  });
+
+  it("accepts the 32-character token ID boundary and returns a detailed invalid-ID error", async () => {
+    const actor = await insertToken(env.DB, { role: "admin" });
+    const app = createTokensTestApp(actor.tokenId);
+    const tokenId = `t_${"a".repeat(30)}`;
+
+    const issued = await issueRequest(app, {
+      tokenId,
+      tag: "Maximum token ID",
+      role: "service",
+    });
+    expect(issued.status).toBe(201);
+    expect(((await issued.json()) as IssuePayload).token.tokenId).toBe(tokenId);
+
+    const invalid = await issueRequest(app, {
+      tokenId: `t_${"a".repeat(31)}`,
+      tag: "Oversized token ID",
+      role: "service",
+    });
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toMatchObject({
+      error: {
+        code: "INVALID_TOKEN_INPUT",
+        message: expect.stringContaining("at most 32 characters"),
+      },
     });
   });
 

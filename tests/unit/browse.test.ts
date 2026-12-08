@@ -106,7 +106,7 @@ describe("audit projection", () => {
           items: [
             {
               id: 2,
-              actorId: "t_AQIDBAUGBwgJCgsM",
+              actorId: "t_ci",
               repositoryId: "6df2f7c2-ace5-4e6f-8a60-7433355ea9b8",
               path: parseDecodedLogicalPath("repositories/repo/objects/upload"),
               action: "Bearer t_AQIDBAUGBwgJCgsM.secret",
@@ -135,6 +135,7 @@ describe("audit projection", () => {
     expect(page.nextCursor).toBe("audit-1");
     expect(page.items[0]).toMatchObject({
       id: 2,
+      actorId: "t_ci",
       path: null,
       action: "redacted",
       outcome: "redacted",

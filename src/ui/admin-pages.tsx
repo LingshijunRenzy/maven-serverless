@@ -430,27 +430,44 @@ export function AdminTokensPage({
               <input
                 id="token-id-custom"
                 name="tokenId"
-                pattern="t_[A-Za-z0-9_-]{16}"
-                minlength={18}
-                maxlength={18}
+                pattern="t_[A-Za-z0-9_-]{0,30}"
+                maxlength={32}
                 autocomplete="off"
                 autocapitalize="off"
+                autocorrect="off"
                 spellcheck={false}
                 aria-describedby="token-id-help"
+                aria-errormessage="token-issue-form-status"
+                aria-invalid="false"
                 autofocus
               />
               <span id="token-id-help" class="muted">
-                Leave blank to generate an ID. Custom IDs use t_ followed by 16 letters, numbers, _
-                or -.
+                Leave blank to generate an ID. Custom IDs must start with t_ and contain at most 32
+                characters total using letters, numbers, underscores, or hyphens.
               </span>
             </label>
             <label for="token-tag">
               Tag
-              <input id="token-tag" name="tag" maxlength={200} autocomplete="off" required />
+              <input
+                id="token-tag"
+                name="tag"
+                maxlength={200}
+                autocomplete="off"
+                aria-errormessage="token-issue-form-status"
+                aria-invalid="false"
+                required
+              />
             </label>
             <label for="token-role">
               Role
-              <select id="token-role" name="role" data-token-role required>
+              <select
+                id="token-role"
+                name="role"
+                data-token-role
+                aria-errormessage="token-issue-form-status"
+                aria-invalid="false"
+                required
+              >
                 {TOKEN_ROLES.map((role) => (
                   <option value={role} selected={role === "service"}>
                     {role === "service" ? "Service token" : "Administrator token"}
@@ -469,11 +486,20 @@ export function AdminTokensPage({
                 step={1}
                 value={90}
                 aria-describedby="token-expiry-help"
+                aria-errormessage="token-issue-form-status"
+                aria-invalid="false"
               />
             </label>
             <label for="token-expiry-unit">
               Unit
-              <select id="token-expiry-unit" name="expiresUnit" data-token-expiry-unit required>
+              <select
+                id="token-expiry-unit"
+                name="expiresUnit"
+                data-token-expiry-unit
+                aria-errormessage="token-issue-form-status"
+                aria-invalid="false"
+                required
+              >
                 {TOKEN_EXPIRY_UNITS.map((unit) => (
                   <option value={unit} selected={unit === "day"}>
                     {unit}
@@ -504,7 +530,12 @@ export function AdminTokensPage({
                 <legend class="visually-hidden">Repository grant</legend>
                 <label>
                   Repository
-                  <select name="repositoryId" data-token-grant-repository>
+                  <select
+                    name="repositoryId"
+                    data-token-grant-repository
+                    aria-errormessage="token-issue-form-status"
+                    aria-invalid="false"
+                  >
                     <option value="" selected>
                       Choose a repository
                     </option>
@@ -522,6 +553,11 @@ export function AdminTokensPage({
                     type="text"
                     maxlength={1_024}
                     autocomplete="off"
+                    autocorrect="off"
+                    autocapitalize="off"
+                    spellcheck={false}
+                    aria-errormessage="token-issue-form-status"
+                    aria-invalid="false"
                     data-token-grant-prefix
                   />
                 </label>
@@ -534,6 +570,7 @@ export function AdminTokensPage({
                         name="accessRead"
                         value="read"
                         checked
+                        aria-invalid="false"
                         data-token-grant-read
                       />
                       <span>Read</span>
@@ -543,6 +580,7 @@ export function AdminTokensPage({
                         type="checkbox"
                         name="accessWrite"
                         value="write"
+                        aria-invalid="false"
                         data-token-grant-write
                       />
                       <span>Write</span>
@@ -558,7 +596,13 @@ export function AdminTokensPage({
             <button class="button button-primary" type="submit">
               Issue token
             </button>
-            <p data-token-form-status role="status" aria-live="polite" aria-atomic="true"></p>
+            <p
+              id="token-issue-form-status"
+              data-token-form-status
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            ></p>
             <section data-token-issue-result hidden aria-labelledby="issued-token-heading">
               <h3 id="issued-token-heading">Copy this secret now</h3>
               <p>The secret is shown once and cannot be recovered after leaving this page.</p>

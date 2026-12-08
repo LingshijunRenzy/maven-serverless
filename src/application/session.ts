@@ -2,6 +2,8 @@ import {
   base64UrlEncode,
   constantTimeDigestEqual,
   decodeBase64Url,
+  isTokenId,
+  isTokenSecret,
   type RandomBytes,
   type TokenRole,
   tokenSecretHash,
@@ -16,8 +18,6 @@ const SESSION_CONTEXT = "maven-session-v1";
 const CSRF_CONTEXT = "maven-csrf-v1";
 const AUTH_RATE_CONTEXT = "maven-auth-rate-v1";
 const SESSION_BYTES = 32;
-const TOKEN_ID_PATTERN = /^t_[A-Za-z0-9_-]{16}$/u;
-const TOKEN_SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
 const LOWER_HEX_64_PATTERN = /^[0-9a-f]{64}$/u;
 const UNKNOWN_TOKEN_DUMMY_DIGEST = new Uint8Array(32).fill(0xa5);
 const textEncoder = new TextEncoder();
@@ -229,7 +229,7 @@ function readTimestamp(now: () => number): number | null {
 }
 
 function invalidCredentialShape(tokenId: string, secret: string): boolean {
-  return !TOKEN_ID_PATTERN.test(tokenId) || !TOKEN_SECRET_PATTERN.test(secret);
+  return !isTokenId(tokenId) || !isTokenSecret(secret);
 }
 
 function validateTtlSeconds(value: number): number {

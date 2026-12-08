@@ -154,6 +154,47 @@ describe("CP02 D1 schema", { concurrent: false }, () => {
     });
   });
 
+  it("accepts custom token IDs from t_ through 32 characters without shortening budget claims", async () => {
+    const fixture = await seedCatalogFixture();
+    const shortId = "t_x";
+    const maximumId = `t_${"a".repeat(30)}`;
+    const insertToken = (id: string, secretHash: string) =>
+      env.DB.prepare(`
+        INSERT INTO tokens (
+          id, label, secret_hash, role, expires_at, revoked_at, created_at
+        ) VALUES (?, ?, ?, 'service', ?, NULL, ?)
+      `).bind(id, `Token ${id}`, secretHash, DEFAULT_NOW + 1_000, DEFAULT_NOW);
+
+    await insertToken(shortId, "a".repeat(64)).run();
+    await insertToken(maximumId, "b".repeat(64)).run();
+    await expect(insertToken(`t_${"a".repeat(31)}`, "c".repeat(64)).run()).rejects.toThrow();
+    await expect(insertToken("missing-prefix", "d".repeat(64)).run()).rejects.toThrow();
+    await expect(insertToken("t_bad space", "e".repeat(64)).run()).rejects.toThrow();
+
+    await env.DB.prepare(`
+      INSERT INTO upload_budget_claims (
+        claim_id, operation_id, repository_id, token_id, window_start, window_end,
+        reserved_bytes, created_at, expires_at, settled_at, cleanup_claim_id
+      ) VALUES (?, NULL, ?, ?, ?, ?, 0, ?, ?, NULL, NULL)
+    `)
+      .bind(
+        "claim-short-token-01",
+        fixture.repository.id,
+        shortId,
+        DEFAULT_NOW,
+        DEFAULT_NOW + 1_000,
+        DEFAULT_NOW,
+        DEFAULT_NOW + 2_000,
+      )
+      .run();
+    const claim = await env.DB.prepare(
+      "SELECT token_id FROM upload_budget_claims WHERE claim_id = ?",
+    )
+      .bind("claim-short-token-01")
+      .first<{ token_id: string }>();
+    expect(claim?.token_id).toBe(shortId);
+  });
+
   it("rejects invalid checks, timestamps, foreign keys, and uniqueness collisions", async () => {
     const fixture = await seedCatalogFixture();
 

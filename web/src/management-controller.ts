@@ -8,7 +8,7 @@ const API_PREFIX = "/api/v1";
 const REPOSITORY_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/u;
 const REPOSITORY_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const TOKEN_ID_PATTERN = /^t_[A-Za-z0-9_-]{16}$/u;
+const TOKEN_ID_PATTERN = /^t_[A-Za-z0-9_-]{0,30}$/u;
 const TOKEN_SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
 const REPOSITORY_ETAG_PATTERN = /^"repo-r([1-9][0-9]*)"$/u;
 const FILE_ETAG_PATTERN = /^"[0-9a-f]{64}"$/u;
@@ -452,6 +452,190 @@ const EXPIRY_UNIT_DAYS = {
   year: 365,
 } as const;
 
+interface TokenFormIssue {
+  readonly control: HTMLElement;
+  readonly message: string;
+}
+
+function tokenIdErrorMessage(value: string): string | null {
+  if (value === "") return null;
+  if (value.length > 32) return "Token ID cannot be longer than 32 characters.";
+  if (!value.startsWith("t_")) return "Token ID must start with t_.";
+  if (!/^t_[A-Za-z0-9_-]*$/u.test(value)) {
+    return "Token ID can contain only letters, numbers, underscores, and hyphens after t_.";
+  }
+  return null;
+}
+
+function tokenControlIssue(
+  form: HTMLFormElement,
+  control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
+): TokenFormIssue | null {
+  if (control.matches('input[name="tokenId"]') && control instanceof HTMLInputElement) {
+    const message = tokenIdErrorMessage(control.value);
+    return message === null ? null : { control, message };
+  }
+  if (control.matches('input[name="tag"]') && control instanceof HTMLInputElement) {
+    if (control.value.length === 0) {
+      return { control, message: "Enter a tag so the token can be identified." };
+    }
+    if (Array.from(control.value).length > 200) {
+      return { control, message: "Tag cannot be longer than 200 characters." };
+    }
+    if (control.value.trim() !== control.value) {
+      return { control, message: "Remove spaces before or after the tag." };
+    }
+    if (CONTROL_CHARACTER_PATTERN.test(control.value)) {
+      return { control, message: "Tag cannot contain control characters." };
+    }
+  }
+  if (control.matches(SELECTORS.tokenRole) && !isTokenRole(control.value)) {
+    return { control, message: "Choose either a service token or an administrator token." };
+  }
+  if (control.matches('input[name="expiresIn"]') && control instanceof HTMLInputElement) {
+    if (control.value === "") return null;
+    const amount = control.valueAsNumber;
+    if (!Number.isSafeInteger(amount)) {
+      return { control, message: "Expiry must be a whole number." };
+    }
+    if (amount < 0) return { control, message: "Expiry cannot be negative." };
+    const unit = form.querySelector<HTMLSelectElement>(SELECTORS.tokenExpiryUnit)?.value ?? "";
+    if (!(unit in EXPIRY_UNIT_DAYS)) {
+      return { control, message: "Choose a valid expiry unit." };
+    }
+    const maximum = Math.floor(365 / EXPIRY_UNIT_DAYS[unit as keyof typeof EXPIRY_UNIT_DAYS]);
+    if (amount > maximum) {
+      return {
+        control,
+        message: `Expiry cannot exceed ${maximum} ${unit}${maximum === 1 ? "" : "s"} (365 days total).`,
+      };
+    }
+  }
+  if (control.matches(SELECTORS.tokenExpiryUnit) && !(control.value in EXPIRY_UNIT_DAYS)) {
+    return { control, message: "Choose an expiry unit." };
+  }
+  if (
+    control.matches(SELECTORS.tokenGrantRepository) &&
+    control instanceof HTMLSelectElement &&
+    !REPOSITORY_ID_PATTERN.test(control.value)
+  ) {
+    return { control, message: "Choose a repository for every grant row." };
+  }
+  if (control.matches(SELECTORS.tokenGrantPrefix) && control instanceof HTMLInputElement) {
+    try {
+      parseDecodedLogicalPath(control.value, { allowRoot: true });
+    } catch {
+      return {
+        control,
+        message:
+          "Path prefix must be empty or a canonical path such as com/acme, without leading or trailing slashes or .. segments.",
+      };
+    }
+  }
+  if (control.matches(SELECTORS.tokenGrantRead)) {
+    const row = control.closest(SELECTORS.tokenGrantRow);
+    const read = row?.querySelector<HTMLInputElement>(SELECTORS.tokenGrantRead);
+    const write = row?.querySelector<HTMLInputElement>(SELECTORS.tokenGrantWrite);
+    if (read !== null && read !== undefined && write !== null && write !== undefined) {
+      if (!read.checked && !write.checked) {
+        return { control, message: "Choose Read or Write for each repository." };
+      }
+    }
+  }
+  return null;
+}
+
+function showTokenFormIssue(
+  form: HTMLFormElement,
+  issue: TokenFormIssue,
+  focusControl = true,
+): void {
+  if (
+    issue.control instanceof HTMLInputElement ||
+    issue.control instanceof HTMLSelectElement ||
+    issue.control instanceof HTMLTextAreaElement
+  ) {
+    issue.control.setCustomValidity(issue.message);
+    issue.control.setAttribute("aria-invalid", "true");
+    issue.control.setAttribute("aria-errormessage", "token-issue-form-status");
+  }
+  setStatus(form, SELECTORS.tokenStatus, issue.message);
+  if (focusControl) issue.control.focus();
+}
+
+function clearTokenControlError(control: EventTarget): void {
+  if (!(control instanceof HTMLElement)) return;
+  if (
+    control instanceof HTMLInputElement ||
+    control instanceof HTMLSelectElement ||
+    control instanceof HTMLTextAreaElement
+  ) {
+    control.setCustomValidity("");
+    control.setAttribute("aria-invalid", "false");
+  }
+}
+
+function tokenGrantIssue(form: HTMLFormElement): TokenFormIssue | null {
+  const rows = form.querySelectorAll<HTMLFieldSetElement>(SELECTORS.tokenGrantRow);
+  if (rows.length > 32) {
+    const first = rows[0]?.querySelector<HTMLElement>(SELECTORS.tokenGrantPrefix);
+    return first === null || first === undefined
+      ? null
+      : { control: first, message: "A token can have at most 32 repository grant rows." };
+  }
+
+  const seen = new Set<string>();
+  let expandedGrants = 0;
+  for (const row of rows) {
+    const repository = row.querySelector<HTMLSelectElement>(SELECTORS.tokenGrantRepository);
+    const prefix = row.querySelector<HTMLInputElement>(SELECTORS.tokenGrantPrefix);
+    const read = row.querySelector<HTMLInputElement>(SELECTORS.tokenGrantRead);
+    const write = row.querySelector<HTMLInputElement>(SELECTORS.tokenGrantWrite);
+    if (repository === null || prefix === null || read === null || write === null) {
+      continue;
+    }
+    const controlIssue = tokenControlIssue(form, repository) ?? tokenControlIssue(form, prefix);
+    if (controlIssue !== null) return controlIssue;
+    if (!read.checked && !write.checked) {
+      return { control: read, message: "Choose Read or Write for each repository." };
+    }
+    for (const capability of repositoryAccessCapabilities(read.checked, write.checked)) {
+      const key = `${repository.value}\0${prefix.value}\0${capability}`;
+      if (seen.has(key)) {
+        return {
+          control: prefix,
+          message:
+            "The same repository, path prefix, and access combination appears more than once.",
+        };
+      }
+      seen.add(key);
+      expandedGrants += 1;
+      if (expandedGrants > 32) {
+        return {
+          control: read,
+          message:
+            "Access selections expand to more than 32 grants. Remove or reduce the number of rows, or narrow their permissions.",
+        };
+      }
+    }
+  }
+  return null;
+}
+
+function tokenIssueIssue(form: HTMLFormElement): TokenFormIssue | null {
+  const controls = form.querySelectorAll<
+    HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+  >(
+    'input[name="tokenId"], input[name="tag"], select[name="role"], input[name="expiresIn"], select[name="expiresUnit"]',
+  );
+  for (const control of controls) {
+    const issue = tokenControlIssue(form, control);
+    if (issue !== null) return issue;
+  }
+  const role = form.querySelector<HTMLSelectElement>(SELECTORS.tokenRole)?.value;
+  return role === "service" ? tokenGrantIssue(form) : null;
+}
+
 function syncTokenExpiryMaximum(form: HTMLFormElement): void {
   const amount = form.querySelector<HTMLInputElement>('input[name="expiresIn"]');
   const unit = form.querySelector<HTMLSelectElement>(SELECTORS.tokenExpiryUnit);
@@ -467,7 +651,7 @@ function syncTokenGrantValidity(row: HTMLFieldSetElement): void {
   if (read === null || write === null) return;
   const valid = read.checked || write.checked;
   read.setCustomValidity(valid ? "" : "Choose Read or Write for this repository.");
-  if (valid) read.removeAttribute("aria-invalid");
+  read.setAttribute("aria-invalid", valid ? "false" : "true");
 }
 
 function syncGrantControls(form: HTMLFormElement): void {
@@ -609,10 +793,14 @@ async function submitTokenIssue(form: HTMLFormElement): Promise<void> {
     return;
   }
   clearTokenIssueResult(form);
-  setStatus(form, SELECTORS.tokenStatus, "Issuing token…");
   let issuedSecret = "";
 
   try {
+    const issue = tokenIssueIssue(form);
+    if (issue !== null) {
+      showTokenFormIssue(form, issue);
+      return;
+    }
     const formData = new FormData(form);
     const customTokenId = formString(formData, "tokenId") ?? "";
     const tag = formString(formData, "tag") ?? "";
@@ -621,21 +809,6 @@ async function submitTokenIssue(form: HTMLFormElement): Promise<void> {
     const expiryUnit = formString(formData, "expiresUnit") ?? "";
     const rawExpiry = expiryValue?.value.trim() ?? "";
     const expiresIn = rawExpiry === "" ? 0 : (expiryValue?.valueAsNumber ?? Number.NaN);
-    if (
-      (customTokenId !== "" && !TOKEN_ID_PATTERN.test(customTokenId)) ||
-      tag.length === 0 ||
-      Array.from(tag).length > 200 ||
-      tag.trim() !== tag ||
-      CONTROL_CHARACTER_PATTERN.test(tag) ||
-      !isTokenRole(role) ||
-      !Number.isSafeInteger(expiresIn) ||
-      expiresIn < 0 ||
-      !(expiryUnit in EXPIRY_UNIT_DAYS) ||
-      expiresIn > 365 / EXPIRY_UNIT_DAYS[expiryUnit as keyof typeof EXPIRY_UNIT_DAYS]
-    ) {
-      setStatus(form, SELECTORS.tokenStatus, "Enter valid token settings.");
-      return;
-    }
 
     const grants = role === "admin" ? [] : parseTokenGrants(form);
     if (grants === null) {
@@ -646,6 +819,7 @@ async function submitTokenIssue(form: HTMLFormElement): Promise<void> {
       );
       return;
     }
+    setStatus(form, SELECTORS.tokenStatus, "Issuing token…");
 
     const response = await apiFetch(createApiUrl(`${API_PREFIX}/tokens`).href, {
       method: "POST",
@@ -671,7 +845,7 @@ async function submitTokenIssue(form: HTMLFormElement): Promise<void> {
         SELECTORS.tokenStatus,
         code === "TOKEN_ID_TAKEN"
           ? "That token ID is already in use. Choose a different ID."
-          : `Token request failed with HTTP ${response.status}.`,
+          : responseErrorMessage(payload, response.status),
       );
       return;
     }
@@ -787,6 +961,8 @@ function initTokenForms(): void {
     }
     initializedForms.add(element);
     syncGrantControls(element);
+    const touched = new WeakSet<Element>();
+    let pendingInvalidIssue: TokenFormIssue | null = null;
 
     element.addEventListener("change", (event) => {
       if (event.target instanceof HTMLSelectElement && event.target.matches(SELECTORS.tokenRole)) {
@@ -806,18 +982,52 @@ function initTokenForms(): void {
         const row = event.target.closest(SELECTORS.tokenGrantRow);
         if (row instanceof HTMLFieldSetElement) syncTokenGrantValidity(row);
       }
+      if (event.target instanceof Element) {
+        touched.add(event.target);
+        clearTokenControlError(event.target);
+        if (!submittingForms.has(element)) setStatus(element, SELECTORS.tokenStatus, "");
+      }
+    });
+
+    element.addEventListener("input", (event) => {
+      if (!(event.target instanceof Element)) return;
+      touched.add(event.target);
+      clearTokenControlError(event.target);
+      if (!submittingForms.has(element)) setStatus(element, SELECTORS.tokenStatus, "");
+    });
+
+    element.addEventListener("focusout", (event) => {
+      if (
+        !(event.target instanceof HTMLInputElement) &&
+        !(event.target instanceof HTMLSelectElement) &&
+        !(event.target instanceof HTMLTextAreaElement)
+      ) {
+        return;
+      }
+      if (!touched.has(event.target)) return;
+      const issue = tokenControlIssue(element, event.target);
+      if (issue !== null) showTokenFormIssue(element, issue, false);
     });
 
     element.addEventListener(
       "invalid",
       (event) => {
         if (
-          event.target instanceof HTMLInputElement &&
-          event.target.matches(SELECTORS.tokenGrantRead)
+          !(event.target instanceof HTMLInputElement) &&
+          !(event.target instanceof HTMLSelectElement) &&
+          !(event.target instanceof HTMLTextAreaElement)
         ) {
-          event.target.setAttribute("aria-invalid", "true");
-          setStatus(element, SELECTORS.tokenStatus, "Choose Read or Write for each repository.");
+          return;
         }
+        const issue = tokenControlIssue(element, event.target);
+        if (issue === null) return;
+        event.preventDefault();
+        pendingInvalidIssue ??= issue;
+        queueMicrotask(() => {
+          const firstIssue = pendingInvalidIssue;
+          pendingInvalidIssue = null;
+          if (firstIssue !== null) showTokenFormIssue(element, firstIssue);
+        });
       },
       true,
     );

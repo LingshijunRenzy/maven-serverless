@@ -1,5 +1,6 @@
 import { parseDecodedLogicalPath } from "../domain/path";
 import type { CanonicalPath } from "../domain/types";
+import { isTokenId } from "./tokens";
 
 export const AUDIT_DEFAULT_PAGE_LIMIT = 50;
 export const AUDIT_MAX_PAGE_LIMIT = 100;
@@ -70,12 +71,11 @@ export interface SanitizedAuditPage {
   readonly nextCursor: string | null;
 }
 
-const TOKEN_ID_PATTERN = /^t_[A-Za-z0-9_-]{16}$/u;
 const IDENTIFIER_FIELD_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/u;
 const OBJECT_KEY_PATTERN = /(?:^|\/)repositories\/[^/\s]+\/objects\/[^/\s]+(?:$|\/)/u;
 const OPAQUE_SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
 const EMBEDDED_CREDENTIAL_PATTERN =
-  /(?:t_[A-Za-z0-9_-]{16}[.:][A-Za-z0-9_-]{43}|\b(?:basic|bearer)\b)/iu;
+  /(?:t_[A-Za-z0-9_-]{0,30}[.:][A-Za-z0-9_-]{43}|\b(?:basic|bearer)\b)/iu;
 const REDACTED = "redacted";
 
 function checkedLimit(limit: number | undefined): number {
@@ -107,9 +107,7 @@ function sanitizedPath(path: CanonicalPath | null): CanonicalPath | null {
     path === "" ||
     OBJECT_KEY_PATTERN.test(path) ||
     EMBEDDED_CREDENTIAL_PATTERN.test(path) ||
-    path
-      .split("/")
-      .some((segment) => TOKEN_ID_PATTERN.test(segment) || OPAQUE_SECRET_PATTERN.test(segment))
+    path.split("/").some((segment) => isTokenId(segment) || OPAQUE_SECRET_PATTERN.test(segment))
   ) {
     return null;
   }
@@ -123,7 +121,7 @@ function sanitizedPath(path: CanonicalPath | null): CanonicalPath | null {
 export function sanitizeAuditEvent(event: AuditRecord): AuditRecord {
   return {
     id: event.id,
-    actorId: event.actorId !== null && TOKEN_ID_PATTERN.test(event.actorId) ? event.actorId : null,
+    actorId: event.actorId !== null && isTokenId(event.actorId) ? event.actorId : null,
     repositoryId:
       event.repositoryId !== null && /^[A-Za-z0-9-]{16,128}$/u.test(event.repositoryId)
         ? event.repositoryId

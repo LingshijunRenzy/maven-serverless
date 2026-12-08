@@ -9,7 +9,7 @@ import {
   TokenManagementService,
   type TokenManagementServiceOptions,
 } from "../../application/token-management";
-import type { ApplicationBindings, Principal } from "../../application/tokens";
+import { type ApplicationBindings, isTokenId, type Principal } from "../../application/tokens";
 import { CAPABILITIES } from "../../domain/types";
 import { parseRuntimeConfig } from "../../env";
 import { BoundedBodyError, boundedBodySource, readBoundedBody } from "../bounded-body";
@@ -17,7 +17,6 @@ import { apiErrorBody, requestId } from "../middleware/authenticate";
 import { emitApiFailureDiagnostic } from "./diagnostics";
 
 const MAX_ISSUE_BODY_BYTES = 32 * 1_024;
-const TOKEN_ID_PATTERN = /^t_[A-Za-z0-9_-]{16}$/;
 const textDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 
 const tagSchema = z
@@ -25,7 +24,7 @@ const tagSchema = z
   .min(1)
   .refine((value) => Array.from(value).length <= 200)
   .refine((value) => value.trim() === value && !/\p{Cc}/u.test(value));
-const tokenIdSchema = z.string().regex(TOKEN_ID_PATTERN);
+const tokenIdSchema = z.string().refine(isTokenId);
 
 const grantSchema = z.strictObject({
   repositoryId: z.string().min(16).max(128),
@@ -46,7 +45,33 @@ const issueTokenSchema = z
     (value) =>
       (value.expiresIn === undefined && value.expiresUnit === undefined) ||
       (value.expiresIn !== undefined && value.expiresUnit !== undefined),
+    {
+      path: ["expiresIn"],
+      message: "Provide both Expires in and Unit, or leave both unset.",
+    },
   );
+
+function issueSchemaErrorMessage(error: z.ZodError): string {
+  const first = error.issues[0];
+  switch (first?.path[0]) {
+    case "tokenId":
+      return "Token ID must start with t_ and contain at most 32 characters using only letters, numbers, underscores, or hyphens.";
+    case "tag":
+      return "Tag must contain 1 to 200 characters, with no leading or trailing spaces or control characters.";
+    case "role":
+      return "Role must be admin or service.";
+    case "expiresIn":
+      return first.message.startsWith("Provide both")
+        ? first.message
+        : "Expires in must be a whole number from 0 through 365 days expressed in the selected unit.";
+    case "expiresUnit":
+      return "Expiry unit must be hour, day, week, month, or year.";
+    case "grants":
+      return "Repository grants must use a known repository ID, a canonical path prefix, and a valid capability.";
+    default:
+      return "Token request contains an invalid or unsupported field.";
+  }
+}
 
 export interface TokenManagementVariables {
   readonly apiPrincipal: Principal;
@@ -147,7 +172,7 @@ async function checkAdmin(context: AppContext, guard: TokenAdminGuard): Promise<
     if (result instanceof Response) {
       return { kind: "response", response: withNoStore(result) };
     }
-    if (typeof result.tokenId !== "string" || !TOKEN_ID_PATTERN.test(result.tokenId)) {
+    if (typeof result.tokenId !== "string" || !isTokenId(result.tokenId)) {
       return {
         kind: "response",
         response: fail(context, 403, "ADMIN_REQUIRED", "An active administrator is required"),
@@ -287,12 +312,7 @@ export function createTokensRouter(options: TokensRouterOptions): Hono<AppEnv> {
     }
     const parsed = issueTokenSchema.safeParse(input);
     if (!parsed.success) {
-      return fail(
-        context,
-        400,
-        "INVALID_TOKEN_INPUT",
-        "Token request does not match the strict schema",
-      );
+      return fail(context, 400, "INVALID_TOKEN_INPUT", issueSchemaErrorMessage(parsed.error));
     }
 
     try {

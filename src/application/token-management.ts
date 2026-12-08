@@ -1,8 +1,7 @@
 import { parseDecodedLogicalPath, rootCanonicalPath } from "../domain/path";
 import type { CanonicalPath, Capability } from "../domain/types";
-import { createTokenMaterial, type RandomBytes, type TokenRole } from "./tokens";
+import { createTokenMaterial, isTokenId, type RandomBytes, type TokenRole } from "./tokens";
 
-const TOKEN_ID_PATTERN = /^t_[A-Za-z0-9_-]{16}$/;
 const MAX_TAG_CHARACTERS = 200;
 const MAX_GRANT_RULES = 32;
 const MAX_EXPIRY_MS = 365 * 24 * 60 * 60 * 1_000;
@@ -127,7 +126,7 @@ function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[])
 }
 
 function validTokenId(value: unknown): value is string {
-  return typeof value === "string" && TOKEN_ID_PATTERN.test(value);
+  return typeof value === "string" && isTokenId(value);
 }
 
 function validRequestId(value: unknown): value is string {

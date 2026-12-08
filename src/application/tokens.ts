@@ -1,6 +1,6 @@
 import type {
-  Capability,
   CanonicalPath,
+  Capability,
   RepositoryStatus,
   RepositoryVisibility,
   VersionPolicy,
@@ -8,7 +8,7 @@ import type {
 
 export type ApplicationBindings = Cloudflare.Env;
 
-const TOKEN_ID_PATTERN = /^t_[A-Za-z0-9_-]{16}$/;
+const TOKEN_ID_PATTERN = /^t_[A-Za-z0-9_-]{0,30}$/;
 const TOKEN_SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const LOWER_HEX_SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -17,6 +17,14 @@ const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 
 export type RandomBytes = (length: number) => Uint8Array;
+
+export function isTokenId(value: string): boolean {
+  return TOKEN_ID_PATTERN.test(value);
+}
+
+export function isTokenSecret(value: string): boolean {
+  return TOKEN_SECRET_PATTERN.test(value);
+}
 
 export interface TokenMaterial {
   readonly tokenId: string;
@@ -191,7 +199,7 @@ export async function createTokenMaterial(
     const tokenIdBytes = randomBytes(12);
     assertByteLength(tokenIdBytes, 12);
     tokenId = `t_${base64UrlEncode(tokenIdBytes)}`;
-  } else if (!TOKEN_ID_PATTERN.test(tokenId)) {
+  } else if (!isTokenId(tokenId)) {
     throw new Error("Token ID is invalid");
   }
   const secretBytes = randomBytes(32);
@@ -206,7 +214,7 @@ export async function createTokenMaterial(
 }
 
 function validCredential(tokenId: string, secret: string): Credential | null {
-  if (!TOKEN_ID_PATTERN.test(tokenId) || !TOKEN_SECRET_PATTERN.test(secret)) {
+  if (!isTokenId(tokenId) || !isTokenSecret(secret)) {
     return null;
   }
   return { tokenId, secret };
@@ -359,10 +367,7 @@ export class AuthorizationService {
       }
 
       if (principal.kind !== "anonymous") {
-        if (
-          !/^t_[A-Za-z0-9_-]{16}$/u.test(principal.tokenId) ||
-          principal.role !== principal.kind
-        ) {
+        if (!isTokenId(principal.tokenId) || principal.role !== principal.kind) {
           return { kind: "integrity_error" };
         }
         const token = await this.#repository.findTokenById(principal.tokenId);

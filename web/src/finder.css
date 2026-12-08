@@ -933,6 +933,19 @@ dialog::backdrop {
   grid-column: 1 / -1;
 }
 
+.token-dialog input:not([type="checkbox"]):is(:user-invalid, [aria-invalid="true"]),
+.token-dialog select:is(:user-invalid, [aria-invalid="true"]) {
+  border-color: var(--error);
+  background: color-mix(in oklab, var(--error-soft) 42%, var(--surface));
+  outline: 2px solid color-mix(in oklab, var(--error) 24%, transparent);
+  outline-offset: 1px;
+}
+
+.token-dialog form[data-token-form]:has([aria-invalid="true"]) [data-token-form-status] {
+  color: var(--error);
+  font-weight: 600;
+}
+
 .token-dialog input:not([type="checkbox"]),
 .token-dialog select {
   block-size: 2.75rem;

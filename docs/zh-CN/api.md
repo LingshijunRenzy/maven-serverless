@@ -38,7 +38,7 @@
 
 仓库创建字段为 `slug`、`displayName`、`versionPolicy`（`release`、`snapshot`、`mixed`）、布尔值 `allowRedeploy`，以及可选 `visibility`（`public`、`private`，默认 `private`）。slug 匹配 `[a-z0-9][a-z0-9-]{0,62}`，创建后不可更改。PATCH 接受非空的 `displayName`、`visibility`、`versionPolicy`、`allowRedeploy`、`status` 字段组合；status 为 `active`、`disabled`、`archived`。停用仓库拒绝 Maven 请求；归档不会物理删除制品。
 
-令牌创建字段为必填的 `tag`、`role`（`admin`、`service`）、可选 `tokenId`（格式为 `t_` 加 16 个 URL-safe 字符）、可选的 `expiresIn` 与 `expiresUnit`（`hour`、`day`、`week`、`month`、`year`），以及最多 32 条可选 `grants`。过期字段必须同时提供或同时省略；省略时使用角色默认时长。一个 month 按 30 天计算，year 按 365 天计算，最长有限期限为 365 天。在界面把 `Expires in` 留空或填写 0，并保留单位，即可签发永久令牌。授权格式为 `{ repositoryId, prefix, capability }`；路径区分大小写、按完整段匹配，`""` 覆盖全仓库。admin 不能携带授权规则；service 可无授权，此时没有私有仓库操作权限。admin 默认 365 天、service 默认 90 天。修改凭据或权限应创建替代令牌再撤销旧令牌；没有令牌编辑端点。时间戳均为 Unix 毫秒，永久令牌的响应中 `expiresAt` 为 `null`。
+令牌创建字段为必填的 `tag`、`role`（`admin`、`service`）、可选 `tokenId`、可选的 `expiresIn` 与 `expiresUnit`（`hour`、`day`、`week`、`month`、`year`），以及最多 32 条可选 `grants`。自定义 `tokenId` 必须以 `t_` 开头，可包含字母、数字、`_` 或 `-`，总长度不得超过 32 个字符，不另设最短长度。过期字段必须同时提供或同时省略；省略时使用角色默认时长。一个 month 按 30 天计算，year 按 365 天计算，最长有限期限为 365 天。在界面把 `Expires in` 留空或填写 0，并保留单位，即可签发永久令牌。授权格式为 `{ repositoryId, prefix, capability }`；路径区分大小写、按完整段匹配，`""` 覆盖全仓库。admin 不能携带授权规则；service 可无授权，此时没有私有仓库操作权限。admin 默认 365 天、service 默认 90 天。修改凭据或权限应创建替代令牌再撤销旧令牌；没有令牌编辑端点。时间戳均为 Unix 毫秒，永久令牌的响应中 `expiresAt` 为 `null`。
 
 仓库、浏览、审计分页默认 50 条，最多 100 条；保持查询范围，沿 `nextCursor` 读取至 null。游标不可自行构造，绑定对应查询与访问上下文。浏览 prefix 默认根目录 `""`；path 是无前导斜线的仓库逻辑路径，query 值需 URL 编码。
 

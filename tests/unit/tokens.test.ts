@@ -7,8 +7,8 @@ import {
   isHighEntropyBootstrapSecret,
 } from "../../src/application/bootstrap";
 import {
-  AuthorizationService,
   type AuthorizationRepository,
+  AuthorizationService,
   createTokenMaterial,
   parseAuthorization,
   tokenSecretHash,
@@ -54,6 +54,26 @@ describe("token material", () => {
     expect(first.secret).not.toBe(second.secret);
     expect(first.secretHash).not.toBe(second.secretHash);
   });
+
+  it.each(["t_x", `t_${"a".repeat(30)}`])(
+    "accepts a custom token ID with no extra minimum length: %s",
+    async (tokenId) => {
+      const material = await createTokenMaterial({
+        randomBytes: deterministicBytes,
+        tokenId,
+      });
+      expect(material.tokenId).toBe(tokenId);
+    },
+  );
+
+  it.each(["custom", `t_${"a".repeat(31)}`, "t_bad space", "t_é"])(
+    "rejects an invalid custom token ID: %s",
+    async (tokenId) => {
+      await expect(
+        createTokenMaterial({ randomBytes: deterministicBytes, tokenId }),
+      ).rejects.toThrow(/Token ID is invalid/u);
+    },
+  );
 });
 
 describe("Authorization parser", () => {
@@ -69,6 +89,17 @@ describe("Authorization parser", () => {
       credential: { tokenId, secret },
     });
     expect(bearerCredential).toEqual(basicCredential);
+  });
+
+  it("authorizes a short custom token ID", () => {
+    expect(parseAuthorization(basic("t_x", secret))).toEqual({
+      kind: "valid",
+      credential: { tokenId: "t_x", secret },
+    });
+    expect(parseAuthorization(`Bearer t_x.${secret}`)).toEqual({
+      kind: "valid",
+      credential: { tokenId: "t_x", secret },
+    });
   });
 
   it("accepts scheme names case-insensitively", () => {
@@ -144,6 +175,50 @@ describe("unknown token handling", () => {
     expect(decision).toEqual({ kind: "unauthenticated" });
     expect(hashCalls).toBe(1);
     expect(repositoryCalls).toBe(0);
+  });
+});
+
+describe("custom token authorization", () => {
+  it("authorizes a short custom token ID after credential verification", async () => {
+    const tokenId = "t_x";
+    const secret = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+    const repository: AuthorizationRepository = {
+      findTokenById: async (id) => ({
+        id,
+        label: "custom",
+        secretHash: await tokenSecretHash(tokenId, secret),
+        role: "service",
+        expiresAt: 2_000,
+        revokedAt: null,
+      }),
+      findRepositoryBySlug: async (slug) => ({
+        id: "repository-id-0001",
+        slug,
+        visibility: "private",
+        status: "active",
+        versionPolicy: "release",
+        allowRedeploy: false,
+        revision: 1,
+      }),
+      hasGrant: async () => true,
+    };
+    const service = new AuthorizationService(repository, { now: () => 1_000 });
+
+    await expect(
+      service.authorize(
+        { tokenId, secret },
+        {
+          repositorySlug: "private",
+          path: parseDecodedLogicalPath("com/acme/demo.jar"),
+          capability: "read",
+        },
+      ),
+    ).resolves.toMatchObject({
+      kind: "authorized",
+      identity: {
+        principal: { kind: "service", tokenId, role: "service" },
+      },
+    });
   });
 });
 

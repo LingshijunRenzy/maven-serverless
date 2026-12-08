@@ -59,9 +59,15 @@ async function resetSessionSchema(): Promise<void> {
 }
 
 async function insertToken(
-  options: { readonly role?: "admin" | "service"; readonly expiresAt?: number } = {},
+  options: {
+    readonly role?: "admin" | "service";
+    readonly expiresAt?: number;
+    readonly tokenId?: string;
+  } = {},
 ): Promise<TokenFixture> {
-  const material = await createTokenMaterial();
+  const material = await createTokenMaterial(
+    options.tokenId === undefined ? {} : { tokenId: options.tokenId },
+  );
   const expiresAt = options.expiresAt ?? NOW + 3_600_000;
   await env.DB.prepare(`
     INSERT INTO tokens (
@@ -225,6 +231,27 @@ describe("session and CSRF API", () => {
     });
     expect(current.status).toBe(200);
     expect(await current.json()).toEqual(payload);
+  });
+
+  it("accepts a custom token ID for login, sessions, and header authentication", async () => {
+    const token = await insertToken({ tokenId: "t_ci" });
+    const app = createSessionTestApp({ now: () => NOW });
+
+    const loginResponse = await login(app, token);
+    expect(loginResponse.status).toBe(200);
+    const cookie = sessionCookie(loginResponse);
+
+    const sessionResponse = await request(app, "/api/v1/protected", {
+      headers: { Cookie: cookie },
+    });
+    expect(sessionResponse.status).toBe(200);
+    expect(await sessionResponse.json()).toEqual({ tokenId: token.tokenId, role: "service" });
+
+    const headerResponse = await request(app, "/api/v1/protected", {
+      headers: { Authorization: `Bearer ${token.tokenId}.${token.secret}` },
+    });
+    expect(headerResponse.status).toBe(200);
+    expect(await headerResponse.json()).toEqual({ tokenId: token.tokenId, role: "service" });
   });
 
   it("returns generic credential failures and never exceeds token expiry", async () => {
