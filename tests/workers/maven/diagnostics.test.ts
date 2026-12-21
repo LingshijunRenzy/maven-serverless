@@ -297,7 +297,7 @@ describe("structured application diagnostics", { concurrent: false }, () => {
       .bind(fixture.repositoryId, path)
       .first<{ object_key: string }>();
     const store = diagnosticStore({
-      head: async () => {
+      read: async () => {
         throw new ArtifactStoreError(
           "R2_READ_ERROR",
           `failed DELETE FROM secrets WHERE key='${pointer?.object_key ?? ""}'`,

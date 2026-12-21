@@ -859,7 +859,6 @@ async function handleDownload(
     });
   }
 
-  await download.verifyHead(file);
   let selection: RangeSelection = { kind: "ignore" };
   if (
     context.req.method === "GET" &&
@@ -868,7 +867,11 @@ async function handleDownload(
     selection = parseSingleRange(context.req.header("Range") ?? null, file.size);
   }
   if (selection.kind === "unsatisfiable") {
+    await download.verifyHead(file);
     return rangeNotSatisfiable(context, file, id);
+  }
+  if (selection.kind === "range") {
+    await download.verifyHead(file);
   }
   const object = await download.read(
     file,

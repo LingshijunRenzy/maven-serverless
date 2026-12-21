@@ -1,5 +1,6 @@
 import {
   type CreateRepositoryStoreInput,
+  type FindVisibleRepositoryBySlugInput,
   type FindVisibleRepositoryInput,
   isRepositoryServiceError,
   type ListRepositoriesInput,
@@ -318,6 +319,49 @@ export class D1Repositories implements RepositoryStore, UploadRepositoryStore {
             )
         `)
         .bind(input.id, role, role, tokenId, role)
+        .first<RepositoryRow>();
+      return row === null ? null : toRepositoryRecord(row);
+    } catch (error) {
+      rethrowRepositoryError(error);
+    }
+  }
+
+  async findVisibleBySlug(
+    input: FindVisibleRepositoryBySlugInput,
+  ): Promise<RepositoryRecord | null> {
+    try {
+      const role = viewerRole(input.principal);
+      const tokenId = input.principal.tokenId ?? "";
+      const row = await this.#db
+        .prepare(`
+          SELECT ${REPOSITORY_COLUMNS}
+          FROM repositories
+          WHERE slug = ?
+            AND (
+              (? = 'admin' AND status = 'active')
+              OR (
+                ? = 'service'
+                AND status = 'active'
+                AND (
+                  visibility = 'public'
+                  OR EXISTS (
+                    SELECT 1
+                    FROM grants g
+                    WHERE g.token_id = ?
+                      AND g.repository_id = repositories.id
+                      AND g.capability = 'read'
+                  )
+                )
+              )
+              OR (
+                ? = 'anonymous'
+                AND status = 'active'
+                AND visibility = 'public'
+              )
+            )
+          LIMIT 1
+        `)
+        .bind(input.slug, role, role, tokenId, role)
         .first<RepositoryRow>();
       return row === null ? null : toRepositoryRecord(row);
     } catch (error) {

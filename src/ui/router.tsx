@@ -111,27 +111,6 @@ function browsePath(context: UiContext, slug: string): CanonicalPath {
   return parseEncodedLogicalPath(normalized, { allowRoot: true });
 }
 
-async function findVisibleRepository(
-  service: RepositoryManagementService,
-  principal: Principal,
-  slug: string,
-): Promise<RepositoryRecord | null> {
-  let cursor: string | null = null;
-  do {
-    const page = await service.list(principal, { cursor, limit: 100 });
-    for (const repository of page.items) {
-      if (repository.slug === slug) {
-        return repository;
-      }
-      if (repository.slug > slug) {
-        return null;
-      }
-    }
-    cursor = page.nextCursor;
-  } while (cursor !== null);
-  return null;
-}
-
 async function canDeleteExactFile(
   bindings: ApplicationBindings,
   principal: Principal,
@@ -380,8 +359,12 @@ async function renderBrowse(context: UiContext) {
     const principal = getApiPrincipal(context);
     const config = parseRuntimeConfig(context.env);
     const repoService = repositoryService(context.env);
-    const repository = await findVisibleRepository(repoService, principal, slug);
-    if (repository === null) {
+    const repositoriesPage = await repoService.list(principal, { limit: 50 });
+    let repository = repositoriesPage.items.find((candidate) => candidate.slug === slug);
+    if (repository === undefined) {
+      repository = (await repoService.findVisibleBySlug(principal, slug)) ?? undefined;
+    }
+    if (repository === undefined) {
       return errorPage(context, 404, "Repository not found", "This repository is unavailable.");
     }
 
@@ -404,7 +387,6 @@ async function renderBrowse(context: UiContext) {
           file.path,
         );
         const dependency = await metadataImportCoordinate(context.env, repository, file);
-        const repositoriesPage = await repoService.list(principal, { limit: 50 });
         const sidebarRepositories = repositoriesPage.items.some(
           (candidate) => candidate.id === repository.id,
         )
@@ -448,15 +430,16 @@ async function renderBrowse(context: UiContext) {
         : Promise.resolve([]),
       deleteEligibleFilePaths(context.env, principal, repository.id, entries.items),
     ]);
-    const repositories = await repositoryService(context.env).list(principal, { limit: 50 });
-    const repositoryItems = repositories.items.some((candidate) => candidate.id === repository.id)
-      ? repositories.items
-      : [repository, ...repositories.items];
+    const repositoryItems = repositoriesPage.items.some(
+      (candidate) => candidate.id === repository.id,
+    )
+      ? repositoriesPage.items
+      : [repository, ...repositoriesPage.items];
     return html(
       context,
       <HomePage
         repositories={repositoryItems}
-        nextCursor={repositories.nextCursor}
+        nextCursor={repositoriesPage.nextCursor}
         site={config.site}
         appOrigin={config.appOrigin}
         selectedDirectory={{
