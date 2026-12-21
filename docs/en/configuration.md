@@ -30,6 +30,28 @@ The optional `SITE_*` variables provide the equivalent of Reposilite's `title`, 
 
 The Worker serves the normalized brand color and its derived palette at same-origin `/_site/theme.css`. It mixes colors in the perceptually uniform OKLab space, keeps success/info/warning/error hues semantic, and adjusts text, control borders, focus indicators, and status foregrounds to WCAG contrast thresholds. The source color remains available as `--brand-color`; derived light and dark roles include page, surface, text, border, accent, hover, soft, contrast, and focus colors. The stylesheet remains compatible with `style-src 'self'`. See [Material 3 color roles](https://m3.material.io/styles/color/roles), [WCAG contrast minimum](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html), [WCAG non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html), and [CSS Color 4](https://www.w3.org/TR/css-color-4/).
 
+## Cross-origin reads (CORS)
+
+`CORS_ALLOWED_ORIGINS` is an optional comma-separated allowlist of exact browser origins for public read-only endpoints. Leave it unset or empty (the template default) to keep CORS disabled and emit no CORS headers. Each entry must be an exact HTTP(S) origin without credentials, path, query, or fragment; plain `http://` is accepted only for loopback hosts (`localhost`, `127.0.0.1`, `[::1]`), while every other origin requires HTTPS. Whitespace around entries is ignored, trailing slashes are normalized, duplicate entries are deduplicated, and empty entries, non-HTTP(S) schemes, credentials, or invalid origins are rejected with `INVALID_RUNTIME_CONFIG` naming `CORS_ALLOWED_ORIGINS` and the failing entry position without echoing the value. The value is limited to 32 entries and 4096 UTF-8 bytes.
+
+CORS applies only to these read-only routes and methods:
+
+- `GET` and `HEAD` on `/maven/:slug/<path>` (metadata, artifacts, checksums, and other Maven GETs)
+- `GET` on `/api/v1/repositories`, `/api/v1/repositories/:id`, `/api/v1/repositories/:id/entries`, and `/api/v1/repositories/:id/files`
+- `GET` and `HEAD` on `/healthz`
+
+When a request `Origin` exactly matches an entry, the response echoes it as `Access-Control-Allow-Origin`, adds `Origin` to `Vary` (merged with any existing values), and exposes `Accept-Ranges`, `Content-Disposition`, `Content-Length`, `Content-Range`, `Content-Type`, `ETag`, `Last-Modified`, and `X-Request-ID` through `Access-Control-Expose-Headers`. Requests without an allowed `Origin` receive no CORS headers. `Access-Control-Allow-Credentials` is never sent, so cross-origin reads cannot use cookies or credentialed CORS mode.
+
+`OPTIONS` preflights on those read paths do not require authentication. For an allowed `Origin` requesting `GET` or `HEAD`, the Worker returns `204` with `Access-Control-Allow-Methods: GET, HEAD, OPTIONS`, `Access-Control-Allow-Headers` covering `Authorization`, `Content-Type`, `If-Match`, `If-Modified-Since`, `If-None-Match`, `If-Range`, `If-Unmodified-Since`, `Range`, and `X-Request-ID`, and `Access-Control-Max-Age: 600`. Preflights for other methods or origins are rejected with `403` and no CORS headers.
+
+Write and management methods (`PUT`, `POST`, `PATCH`, `DELETE`), `/api/v1/tokens`, `/api/v1/audit`, `/api/v1/session`, `/api/v1/bootstrap`, UI pages, and static assets never receive CORS headers, even when the request `Origin` is allowlisted. All existing security headers remain in force: `Cross-Origin-Resource-Policy: same-origin` continues to protect no-cors loads and does not block a browser `cors`-mode fetch when the origin is allowed; `Cache-Control: no-store`, `X-Content-Type-Options`, and deployed HSTS are unchanged.
+
+Example for an instance whose website is served from `https://www.kycraft.cn`, its apex domain, and a local Vite development server:
+
+```jsonc
+"CORS_ALLOWED_ORIGINS": "https://www.kycraft.cn,https://kycraft.cn,http://localhost:5173"
+```
+
 ## All runtime variables
 
 Except enums, origins, and fixed values, numbers must be positive decimal integer strings, without zero, signs, fractions, whitespace, or leading zeroes. `APP_ORIGIN` cannot contain credentials, paths, queries, or fragments. Local origins require loopback HTTP; deployed origins require HTTPS. Replace deployment hostname placeholders.
@@ -39,6 +61,7 @@ Except enums, origins, and fixed values, numbers must be positive decimal intege
 | `RUNTIME_CONFIG_VERSION` | `1` | `1` | Configuration schema version |
 | `ENVIRONMENT` | `local / staging / production` | `same enum` | Runtime environment |
 | `APP_ORIGIN` | `http://127.0.0.1:8787 (local)` | `origin only` | Exact browser origin; deployment requires HTTPS |
+| `CORS_ALLOWED_ORIGINS` | absent/empty → disabled | `comma-separated exact origins; ≤32 entries and 4096 UTF-8 bytes` | Public read-only cross-origin reads; HTTPS required except loopback HTTP |
 | `SITE_TITLE` | absent → `maven-serverless` | `1–100 UTF-8 bytes` | Header and browser title; Reposilite `title` |
 | `SITE_SUBTITLE` | absent → default description | `≤ 500 UTF-8 bytes; may be empty` | Hero and page description; Reposilite `description` |
 | `SITE_LINK` | absent → Cloudflare Workers URL | `≤ 2048 UTF-8 bytes; empty or HTTP(S)` | Organization website; Reposilite `organizationWebsite` |

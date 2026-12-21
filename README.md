@@ -12,6 +12,7 @@ An MIT-licensed GitHub template for hosting your own Maven repository on Cloudfl
 - Public and private repositories with release, snapshot, and mixed version policies.
 - A browser interface for browsing artifacts and managing repositories and tokens.
 - Reposilite-inspired site branding with a configurable title, subtitle, organization link, and logo.
+- Optional `CORS_ALLOWED_ORIGINS` allowlist for browser cross-origin reads of public Maven artifacts and read-only repository APIs; disabled by default.
 - Service tokens scoped by repository, path prefix, and `read`, `deploy`, or `delete` capability.
 - Workers for HTTP handling, R2 for artifact bytes, and D1 for repository metadata and access control.
 - Separate local, staging, and production configurations, with opt-in GitHub Actions.

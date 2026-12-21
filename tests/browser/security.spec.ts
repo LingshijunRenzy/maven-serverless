@@ -91,3 +91,82 @@ test("SEC-SR-04 applies CORP to real same-origin and cross-origin image loads", 
     await context.close();
   }
 });
+
+test("CORS lets an allowlisted browser origin read public APIs and blocks other origins and writes", async ({
+  browser,
+}) => {
+  const serviceUrl = new URL(origin);
+  const servicePort = Number(serviceUrl.port);
+  const allowedOrigin = `http://localhost:${servicePort}`;
+  const blockedPort = servicePort === 65_535 ? 65_534 : servicePort + 1;
+  const blockedOrigin = `${serviceUrl.protocol}//${serviceUrl.hostname}:${blockedPort}`;
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    const pageBody = "<!doctype html><html><body>CORS probe</body></html>";
+    await page.route(`${blockedOrigin}/cors-probe`, (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: pageBody }),
+    );
+
+    await page.goto(`${allowedOrigin}/assets/baseline.txt`);
+    const allowed = await page.evaluate(async (apiOrigin) => {
+      try {
+        const response = await fetch(`${apiOrigin}/api/v1/repositories`, {
+          mode: "cors",
+          credentials: "omit",
+          cache: "no-store",
+          headers: { "X-Request-ID": "cors-browser-probe" },
+        });
+        const body = (await response.json()) as { readonly items?: readonly unknown[] };
+        return {
+          type: response.type,
+          status: response.status,
+          requestId: response.headers.get("x-request-id"),
+          itemsIsArray: Array.isArray(body.items),
+        };
+      } catch (error) {
+        return {
+          error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+        };
+      }
+    }, origin);
+    if ("error" in allowed) {
+      throw new Error(`Allowed CORS browser fetch failed: ${allowed.error}`);
+    }
+    expect(allowed).toEqual({
+      type: "cors",
+      status: 200,
+      requestId: expect.stringMatching(/^req_/u),
+      itemsIsArray: true,
+    });
+
+    const write = await page.evaluate(async (apiOrigin) => {
+      try {
+        await fetch(`${apiOrigin}/api/v1/session`, {
+          method: "POST",
+          mode: "cors",
+          credentials: "omit",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tokenId: "invalid", secret: "invalid" }),
+        });
+        return "allowed";
+      } catch {
+        return "blocked";
+      }
+    }, origin);
+    expect(write).toBe("blocked");
+
+    await page.goto(`${blockedOrigin}/cors-probe`);
+    const blocked = await page.evaluate(async (apiOrigin) => {
+      try {
+        await fetch(`${apiOrigin}/healthz`, { mode: "cors", credentials: "omit" });
+        return "allowed";
+      } catch {
+        return "blocked";
+      }
+    }, origin);
+    expect(blocked).toBe("blocked");
+  } finally {
+    await context.close();
+  }
+});

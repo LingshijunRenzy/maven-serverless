@@ -6,14 +6,30 @@ import { R2ArtifactStore } from "./adapters/r2/store";
 import { emitApplicationDiagnostic } from "./application/diagnostics";
 import { GarbageCollectionService, type GarbageObjectStore } from "./application/gc";
 import type { ApplicationBindings } from "./application/tokens";
-import { isTrustedHttpsRequest, parseRuntimeConfig } from "./env";
+import { isTrustedHttpsRequest, parseRuntimeConfig, type RuntimeConfig } from "./env";
 import { createApiRouter } from "./http/api/router";
 import { createMavenRouter } from "./http/maven";
 import { createMavenDeleteRouter } from "./http/maven-delete";
 import { requestId } from "./http/middleware/authenticate";
+import {
+  applyCorsActualHeaders,
+  applyCorsPreflightHeaders,
+  evaluateCorsRequest,
+} from "./http/middleware/cors";
 import { createUiRouter } from "./ui/router";
 
 type ApplicationEnv = { Bindings: ApplicationBindings };
+
+function applySecurityHeaders(headers: Headers, config: RuntimeConfig): void {
+  headers.set("Cache-Control", "no-store");
+  headers.set("Cross-Origin-Resource-Policy", "same-origin");
+  if (config.environment !== "local") {
+    headers.set(
+      "Strict-Transport-Security",
+      `max-age=${config.hstsMaxAgeSeconds}; includeSubDomains`,
+    );
+  }
+}
 
 function safeDiagnosticErrorCode(error: unknown, fallback: string): string {
   return typeof error === "object" &&
@@ -69,14 +85,27 @@ export function createApplication(options: ApplicationOptions = {}): Hono<Applic
         return context.text(`HTTPS_REQUIRED: HTTPS is required request=${id}\n`, 400);
       }
     }
+    const cors = evaluateCorsRequest(context.req.raw, config.corsAllowedOrigins);
+    if (cors.kind === "preflight" || cors.kind === "reject-preflight") {
+      const id = requestId();
+      const headers = new Headers();
+      applySecurityHeaders(headers, config);
+      headers.set("X-Request-ID", id);
+      if (cors.kind === "reject-preflight") {
+        headers.set("Content-Type", "text/plain; charset=utf-8");
+        headers.set("X-Content-Type-Options", "nosniff");
+        return new Response("FORBIDDEN: Cross-origin preflight is not allowed\n", {
+          status: 403,
+          headers,
+        });
+      }
+      applyCorsPreflightHeaders(headers, cors.origin);
+      return new Response(null, { status: 204, headers });
+    }
     await next();
-    context.header("Cache-Control", "no-store");
-    context.header("Cross-Origin-Resource-Policy", "same-origin");
-    if (config.environment !== "local") {
-      context.header(
-        "Strict-Transport-Security",
-        `max-age=${config.hstsMaxAgeSeconds}; includeSubDomains`,
-      );
+    applySecurityHeaders(context.res.headers, config);
+    if (cors.kind === "actual") {
+      applyCorsActualHeaders(context.res.headers, cors.origin);
     }
   });
 

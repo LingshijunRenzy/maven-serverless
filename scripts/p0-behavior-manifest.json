@@ -170,7 +170,9 @@
         "scripts/test-all.mjs",
         "tests/browser/playwright.config.ts",
         "tests/workers/setup.ts",
-        "vitest.workers.config.ts"
+        "vitest.workers.config.ts",
+        "tests/unit/cors.test.ts",
+        "tests/workers/security/cors.test.ts"
       ]
     }
   ],
@@ -187,7 +189,7 @@
     "scripts/release-gate-parsers.mjs": "af0a889b1443cb3adb2184f73f3f647aec99021c812fd6e227104ddaa9260682",
     "scripts/release-gate.mjs": "4275549eff04ff93bc3bb5debe60e6379d7ff5be57026417f5deaabfab6d8d8f",
     "scripts/test-all.mjs": "f45d63deba73b0f701bcb049aeb09f0e7ae5d16f754feb1663e4fab844cee06f",
-    "scripts/test-browser.mjs": "102040ceb1746f7a74a5306c8fdaf2293412fca3696848bc7af89056c50e0b25",
+    "scripts/test-browser.mjs": "939be6582e4e0ac792c6a49c6f636428e6899d5adf300c7fbcae07ea1169aebf",
     "scripts/test-clients-core.mjs": "8a780cc4f227ad9b43acc06b9ae2a7c703e5dc0eeeca4c1e86dc1c61a6d48b9c",
     "scripts/test-clients-gradle.mjs": "626e6e330a6e88ee31dd8c78b52e62a70ba1bd04ecfa8e5f646fe7f7d136ed91",
     "scripts/test-clients-maven.mjs": "f34bb449b75f7fb6e5c0db9fcd86221444ce939c786e07ef8ec10786da4af0d5",
@@ -197,7 +199,7 @@
     "scripts/validate-deployment-config.mjs": "460f85c0e4f4cc8e696a0031c5284469c795f7969a2d79dcd1984836ead54b9b",
     "tests/browser/cp10.spec.ts": "4640e90414b9a751d0c3b9138fd3a19c4474694494a33caafbe62ad6bea6cafe",
     "tests/browser/playwright.config.ts": "75ae891fb92971a70d3e1cc55702dd7f3d42d59edc447bb4bb5189d88d022013",
-    "tests/browser/security.spec.ts": "33a8438a68a777b44ef9e54170e63cb35f8271d1fa3f6583a286ee51d6a75f99",
+    "tests/browser/security.spec.ts": "5d9470120cb792b01ba06a2c12b1e1198d580bcfbd5480eace468bdff822ee15",
     "tests/browser/support.ts": "2d1e55f3bae06961b6eb0af71cbb7b6bb6c9afdece0623f129827f3bfdf80aca",
     "tests/fixtures/gradle/auth-probe/build.gradle.kts": "14300603e6c7309e32dafe777957edf986cdf0cbd07642f9e6e0abb6d170ba8d",
     "tests/fixtures/gradle/bom/build.gradle.kts": "2e19e1741c35743781db19e637a29e2a1867244177de46244b9df70c4b322839",
@@ -210,7 +212,7 @@
     "tests/unit/check-budgets.test.ts": "89d57603ac95cb1e905125b1381bbeefb08bfefa33f3bde2e65367f3613c0951",
     "tests/unit/delete.test.ts": "5caf81f8ae1cadc00a8b2d4411ef1269ebdaefbc4e01e84790359651e6027ec9",
     "tests/unit/deployment-config.test.ts": "77fd7259ea7538fdc36782150b61ded639420ad042bfb77b18d7cb11420821fe",
-    "tests/unit/env.test.ts": "3c8b5c6681f07d2d4095900338bd9d57d25389914c38a2e81a37eb747d1cae41",
+    "tests/unit/env.test.ts": "9758e4f49241d6e766c002207aaa57ac23999c9eb701d783d0e5f413b25381c3",
     "tests/unit/gc.test.ts": "311e7e3f334c354daf1d6c9b05beddab73f565c3ec1ff107f85be7f57b2fbb64",
     "tests/unit/http-conditions.test.ts": "59c91bc04d5a45636935d6df2b6c4cc71d74d3ce91310bb07f91cbed0f7fd0d2",
     "tests/unit/maven-path.test.ts": "d553a4c7792d39a00f38a7dcf94f6807bd78a2b8fa3e0069e57ab944bde150cb",
@@ -259,6 +261,8 @@
     "web/src/main.ts": "c8fc2e6596af8e6bda6e304ceb03a7fa338791c88b1e98078b57bacdb8ba5bc5",
     "web/src/management-controller.ts": "95197fadcead21c39e4ab3be2bec9eeae0baa4423f2326dfaa4c91b49a2ec465",
     "web/src/session-controller.ts": "c87ffe9d19b4758a26ed589f272ee4a791a6d9530ac602fd70ec6b5a15045f81",
-    "web/src/style.css": "4ab46a2d96d428910d8a74b555a87b4131f6a04d97a7c9863eeed30ec5a84cdc"
+    "web/src/style.css": "4ab46a2d96d428910d8a74b555a87b4131f6a04d97a7c9863eeed30ec5a84cdc",
+    "tests/unit/cors.test.ts": "af659c5a1ae94c4d3bd639f5efa1dc46753d156c177d00b1c749bfcb4c607e28",
+    "tests/workers/security/cors.test.ts": "434a1ac83e16be6760e70a56e6ef7e5c82bbfb9467346eac511178abd787948e"
   }
 }

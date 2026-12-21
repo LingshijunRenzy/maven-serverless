@@ -33,6 +33,7 @@
     "RUNTIME_CONFIG_VERSION": "1",
     "ENVIRONMENT": "local",
     "APP_ORIGIN": "http://127.0.0.1:8787",
+    "CORS_ALLOWED_ORIGINS": "",
     "SITE_TITLE": "maven-serverless",
     "SITE_SUBTITLE": "A private Maven repository with D1 metadata and R2 artifact storage.",
     "SITE_LINK": "https://developers.cloudflare.com/workers/",

@@ -30,6 +30,28 @@ staging 和 production 必须使用各自独立的 D1、R2、域名和秘密。�
 
 Worker 在 `/_site/theme.css` 输出规范化品牌色及其派生色板。颜色在感知均匀的 OKLab 空间中混合；成功、信息、警告、错误保留固定语义色相；文字、控件边框、焦点指示和状态前景按 WCAG 对比度阈值自动修正。源颜色保留为 `--brand-color`，派生角色覆盖页面、表面、文字、边框、主题色、悬停、弱化、前景和焦点色，并为深色模式生成独立映射。该样式表仍是同源资源，继续兼容 `style-src 'self'`。规范依据见 [Material 3 色彩角色](https://m3.material.io/styles/color/roles)、[WCAG 对比度最低要求](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)、[WCAG 非文本对比度](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)和 [CSS Color 4](https://www.w3.org/TR/css-color-4/)。
 
+## 跨域读取（CORS）
+
+`CORS_ALLOWED_ORIGINS` 是可选的环境变量，用逗号分隔允许跨域读取公开只读接口的精确浏览器 Origin 列表。未配置或留空（模板默认值）时保持 CORS 关闭，不输出任何 CORS 响应头。每个条目必须是精确的 HTTP(S) Origin，不能包含凭据、路径、query 或 fragment；纯 `http://` 只允许回环主机（`localhost`、`127.0.0.1`、`[::1]`），其它来源必须使用 HTTPS。条目周围的空白会被忽略，末尾斜杠会被规范化，重复条目会去重；空条目、非 HTTP(S) 协议、凭据或非法 Origin 会以 `INVALID_RUNTIME_CONFIG` 拒绝，错误信息包含 `CORS_ALLOWED_ORIGINS` 与出错条目位置，但不会回显具体值。整个配置最多 32 个条目、4096 个 UTF-8 字节。
+
+CORS 仅对以下只读路由和方法生效：
+
+- `/maven/:slug/<path>` 上的 `GET` 和 `HEAD`（元数据、制品、校验和等 Maven 读取）
+- `/api/v1/repositories`、`/api/v1/repositories/:id`、`/api/v1/repositories/:id/entries`、`/api/v1/repositories/:id/files` 上的 `GET`
+- `/healthz` 上的 `GET` 和 `HEAD`
+
+请求的 `Origin` 与某个条目精确匹配时，响应会原样回显为 `Access-Control-Allow-Origin`，把 `Origin` 合并进 `Vary`，并通过 `Access-Control-Expose-Headers` 暴露 `Accept-Ranges`、`Content-Disposition`、`Content-Length`、`Content-Range`、`Content-Type`、`ETag`、`Last-Modified` 和 `X-Request-ID`。没有允许的 `Origin` 时不输出 CORS 响应头。永远不会发送 `Access-Control-Allow-Credentials`，因此跨域读取不能携带 Cookie，也不支持带凭据的 CORS 模式。
+
+这些只读路径上的 `OPTIONS` 预检不要求认证。允许的 `Origin` 请求 `GET` 或 `HEAD` 时，Worker 返回 `204`，并带有 `Access-Control-Allow-Methods: GET, HEAD, OPTIONS`、覆盖 `Authorization`、`Content-Type`、`If-Match`、`If-Modified-Since`、`If-None-Match`、`If-Range`、`If-Unmodified-Since`、`Range` 与 `X-Request-ID` 的 `Access-Control-Allow-Headers`，以及 `Access-Control-Max-Age: 600`。其它方法或来源的预检会以 `403` 拒绝且不带 CORS 响应头。
+
+写与管理方法（`PUT`、`POST`、`PATCH`、`DELETE`）、`/api/v1/tokens`、`/api/v1/audit`、`/api/v1/session`、`/api/v1/bootstrap`、UI 页面和静态资源永远不会获得 CORS 响应头，即使请求 `Origin` 在允许列表中。既有安全响应头保持不变：`Cross-Origin-Resource-Policy: same-origin` 继续保护 no-cors 加载，但在来源允许时不会阻止浏览器 `cors` 模式的 fetch；`Cache-Control: no-store`、`X-Content-Type-Options` 和部署环境的 HSTS 也保持不变。
+
+若官网使用 `https://www.kycraft.cn`、其裸域以及本地 Vite 开发服务器，可配置：
+
+```jsonc
+"CORS_ALLOWED_ORIGINS": "https://www.kycraft.cn,https://kycraft.cn,http://localhost:5173"
+```
+
 ## 全部运行时变量
 
 除枚举、Origin 和固定值外，数值必须是正十进制整数字符串；不允许 0、负数、小数、空白或前导零。`APP_ORIGIN` 不能有凭据、路径、query 或 fragment；本地必须是回环 HTTP，部署必须是 HTTPS。部署配置中的域名占位符需要替换。
@@ -39,6 +61,7 @@ Worker 在 `/_site/theme.css` 输出规范化品牌色及其派生色板。颜�
 | `RUNTIME_CONFIG_VERSION` | `1` | `1` | 配置格式版本 |
 | `ENVIRONMENT` | `local / staging / production` | `同左枚举` | 运行环境 |
 | `APP_ORIGIN` | `http://127.0.0.1:8787 （本地）` | `仅 origin` | 精确浏览器 Origin；部署环境要求 HTTPS |
+| `CORS_ALLOWED_ORIGINS` | 缺失或空 → 关闭 | `逗号分隔的精确 origin；最多 32 条、4096 个 UTF-8 字节` | 公开只读接口的跨域读取；除回环 HTTP 外要求 HTTPS |
 | `SITE_TITLE` | 缺失时使用 `maven-serverless` | `1–100 个 UTF-8 字节` | 页头与浏览器标题；Reposilite `title` |
 | `SITE_SUBTITLE` | 缺失时使用默认描述 | `≤ 500 个 UTF-8 字节；可为空` | Hero 与页面 description；Reposilite `description` |
 | `SITE_LINK` | 缺失时使用 Cloudflare Workers URL | `≤ 2048 个 UTF-8 字节；空或 HTTP(S)` | 组织网站；Reposilite `organizationWebsite` |

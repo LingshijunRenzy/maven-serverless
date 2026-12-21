@@ -47,6 +47,7 @@ interface ExpectedRuntimeConfig {
   readonly gcConcurrency: number;
   readonly gcBacklogLimit: number;
   readonly cleanupBatchLimit: number;
+  readonly corsAllowedOrigins: readonly string[];
   readonly hstsMaxAgeSeconds: number | null;
 }
 
@@ -213,7 +214,70 @@ describe("parseRuntimeConfig", () => {
     expect(config.gcConcurrency).toBe(4);
     expect(config.gcBacklogLimit).toBe(1_000);
     expect(config.cleanupBatchLimit).toBe(50);
+    expect(config.corsAllowedOrigins).toEqual([]);
     expect(config.hstsMaxAgeSeconds).toBeNull();
+  });
+
+  it.each([undefined, "", "   "])("disables CORS when CORS_ALLOWED_ORIGINS is %j", (value) => {
+    const vars: Record<string, unknown> = { ...VALID_VARS };
+    if (value === undefined) {
+      delete vars.CORS_ALLOWED_ORIGINS;
+    } else {
+      vars.CORS_ALLOWED_ORIGINS = value;
+    }
+    const config: ExpectedRuntimeConfig = parseRuntimeConfig(vars);
+
+    expect(config.corsAllowedOrigins).toEqual([]);
+  });
+
+  it("parses exact HTTPS and loopback HTTP CORS origins in any environment", () => {
+    for (const environment of ["local", "production"] as const) {
+      const config: ExpectedRuntimeConfig = parseRuntimeConfig({
+        ...VALID_VARS,
+        ENVIRONMENT: environment,
+        APP_ORIGIN: environment === "local" ? "http://127.0.0.1:8787" : "https://maven.example.com",
+        ...(environment === "local" ? {} : { HSTS_MAX_AGE_SECONDS: "31536000" }),
+        CORS_ALLOWED_ORIGINS:
+          " https://www.kycraft.cn , HTTPS://KYCRAFT.CN/, http://localhost:5173 , http://127.0.0.1:5173 ",
+      });
+
+      expect(config.corsAllowedOrigins).toEqual([
+        "https://www.kycraft.cn",
+        "https://kycraft.cn",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+      ]);
+    }
+  });
+
+  it("rejects invalid CORS_ALLOWED_ORIGINS entries with a clear error", () => {
+    const invalidValues = [
+      "not an origin",
+      "ftp://example.com",
+      "https://user:password@example.com",
+      "https://example.com/path",
+      "https://example.com?mode=unsafe",
+      "https://example.com#unsafe",
+      "http://www.kycraft.cn",
+      "https://www.kycraft.cn,,https://kycraft.cn",
+      "https://www.kycraft.cn,",
+      "https://www.kycraft.cn,http://localhost:5173,https://a.example,https://b.example,https://c.example,https://d.example,https://e.example,https://f.example,https://g.example,https://h.example,https://i.example,https://j.example,https://k.example,https://l.example,https://m.example,https://n.example,https://o.example,https://p.example,https://q.example,https://r.example,https://s.example,https://t.example,https://u.example,https://v.example,https://w.example,https://x.example,https://y.example,https://z.example,https://aa.example,https://ab.example,https://ac.example,https://ad.example,https://ae.example",
+      `https://www.kycraft.cn/${"a".repeat(4_100)}`,
+      "https://www.kycraft.cn\nhttps://kycraft.cn",
+    ];
+
+    for (const value of invalidValues) {
+      const error = expectInvalidConfig(() =>
+        parseRuntimeConfig(withVariable("CORS_ALLOWED_ORIGINS", value)),
+      );
+      expect(error.message).toContain("CORS_ALLOWED_ORIGINS");
+      expect(error.message).not.toContain("password");
+      expect(error.message).not.toContain("a".repeat(20));
+    }
+  });
+
+  it("rejects a non-string CORS_ALLOWED_ORIGINS value", () => {
+    expectInvalidConfig(() => parseRuntimeConfig({ ...VALID_VARS, CORS_ALLOWED_ORIGINS: 123 }));
   });
 
   it.each(["http://localhost:8787", "http://[::1]:8787"])(

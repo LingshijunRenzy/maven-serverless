@@ -12,6 +12,7 @@
 - 公开和私有仓库，以及 release、snapshot、mixed 版本策略。
 - 浏览器界面用于浏览制品、管理仓库和 token。
 - 可参照 Reposilite 自定义标题、副标题、组织链接和 logo 的站点品牌。
+- 可选的 `CORS_ALLOWED_ORIGINS` 允许列表，供浏览器跨域读取公开 Maven 制品和只读仓库 API；默认关闭。
 - service token 按仓库、路径前缀及 `read`、`deploy`、`delete` 能力授权。
 - Workers 处理 HTTP 请求，R2 保存制品内容，D1 保存仓库元数据和权限信息。
 - local、staging、production 独立配置，GitHub Actions 按需启用。

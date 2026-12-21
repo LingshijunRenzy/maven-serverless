@@ -187,7 +187,11 @@ function protectedSetting(file, path) {
     ["name", "account_id", "routes", "workers_dev", "preview_urls"].includes(last)
   )
     return true;
-  if (path.at(-2) === "vars" && (last === "APP_ORIGIN" || last.startsWith("SITE_"))) return true;
+  if (
+    path.at(-2) === "vars" &&
+    (last === "APP_ORIGIN" || last === "CORS_ALLOWED_ORIGINS" || last.startsWith("SITE_"))
+  )
+    return true;
   if (
     path.includes("r2_buckets") &&
     ["bucket_name", "preview_bucket_name", "jurisdiction"].includes(last)

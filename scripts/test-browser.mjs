@@ -286,10 +286,13 @@ function createRunConfig(baseConfig, origin, resourceSuffix) {
     ...config.assets,
     directory: resolve(repositoryRoot, config.assets.directory),
   };
+  const browserOrigin = new URL(origin);
+  const servicePort = Number(browserOrigin.port);
   config.vars = {
     ...config.vars,
     ENVIRONMENT: "local",
     APP_ORIGIN: origin,
+    CORS_ALLOWED_ORIGINS: `http://localhost:${servicePort}`,
   };
 
   const d1Bindings = Array.isArray(config.d1_databases) ? config.d1_databases : [];

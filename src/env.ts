@@ -34,6 +34,7 @@ interface RuntimeConfigBase {
   gcConcurrency: number;
   gcBacklogLimit: number;
   cleanupBatchLimit: number;
+  corsAllowedOrigins: readonly string[];
 }
 
 export interface LocalRuntimeConfig extends RuntimeConfigBase {
@@ -51,8 +52,12 @@ export type RuntimeConfig = LocalRuntimeConfig | DeploymentRuntimeConfig;
 export class RuntimeConfigError extends Error {
   readonly code = "INVALID_RUNTIME_CONFIG";
 
-  constructor() {
-    super("Invalid runtime configuration");
+  constructor(detail?: string) {
+    super(
+      detail === undefined
+        ? "Invalid runtime configuration"
+        : `Invalid runtime configuration: ${detail}`,
+    );
     this.name = "RuntimeConfigError";
   }
 }
@@ -74,6 +79,9 @@ const MAX_GC_BATCH_LIMIT = 49;
 const MAX_GC_CONCURRENCY = 4;
 const MAX_GC_BACKLOG_LIMIT = 10_000;
 const MAX_CLEANUP_BATCH_LIMIT = 100;
+const MAX_CORS_ALLOWED_ORIGINS_BYTES = 4_096;
+const MAX_CORS_ALLOWED_ORIGIN_ENTRIES = 32;
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 const MAX_SITE_TITLE_BYTES = 100;
 const MAX_SITE_SUBTITLE_BYTES = 500;
 const MAX_SITE_FOOTER_BYTES = 500;
@@ -280,8 +288,7 @@ function parseOrigin(value: string, environment: RuntimeEnvironment): string {
   }
 
   if (environment === "local") {
-    const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
-    if (url.protocol !== "http:" || !loopbackHosts.has(url.hostname)) {
+    if (url.protocol !== "http:" || !LOOPBACK_HOSTS.has(url.hostname)) {
       throw new RuntimeConfigError();
     }
   } else if (url.protocol !== "https:") {
@@ -289,6 +296,77 @@ function parseOrigin(value: string, environment: RuntimeEnvironment): string {
   }
 
   return url.origin;
+}
+
+function parseCorsOrigin(value: string, position: number): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new RuntimeConfigError(
+      `CORS_ALLOWED_ORIGINS entry ${position} is not a valid absolute origin`,
+    );
+  }
+
+  if (
+    url.username !== "" ||
+    url.password !== "" ||
+    (url.pathname !== "/" && url.pathname !== "") ||
+    url.search !== "" ||
+    url.hash !== ""
+  ) {
+    throw new RuntimeConfigError(
+      `CORS_ALLOWED_ORIGINS entry ${position} must be an origin without credentials, path, query, or fragment`,
+    );
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new RuntimeConfigError(
+      `CORS_ALLOWED_ORIGINS entry ${position} must use an HTTP or HTTPS origin`,
+    );
+  }
+  if (url.protocol === "http:" && !LOOPBACK_HOSTS.has(url.hostname)) {
+    throw new RuntimeConfigError(
+      `CORS_ALLOWED_ORIGINS entry ${position} must use HTTPS unless it is a loopback origin`,
+    );
+  }
+  return url.origin;
+}
+
+export function parseCorsAllowedOrigins(input: Record<string, unknown>): readonly string[] {
+  const raw = input.CORS_ALLOWED_ORIGINS;
+  if (raw === undefined) {
+    return Object.freeze([]);
+  }
+  if (
+    typeof raw !== "string" ||
+    utf8Length(raw) > MAX_CORS_ALLOWED_ORIGINS_BYTES ||
+    hasUnsafeControlCharacter(raw)
+  ) {
+    throw new RuntimeConfigError(
+      "CORS_ALLOWED_ORIGINS must be a bounded comma-separated list of exact origins",
+    );
+  }
+  if (raw.trim() === "") {
+    return Object.freeze([]);
+  }
+
+  const entries = raw.split(",").map((entry) => entry.trim());
+  if (entries.length > MAX_CORS_ALLOWED_ORIGIN_ENTRIES) {
+    throw new RuntimeConfigError(
+      `CORS_ALLOWED_ORIGINS must contain at most ${MAX_CORS_ALLOWED_ORIGIN_ENTRIES} origins`,
+    );
+  }
+  const origins: string[] = [];
+  for (const [index, entry] of entries.entries()) {
+    if (entry === "") {
+      throw new RuntimeConfigError(`CORS_ALLOWED_ORIGINS entry ${index + 1} must not be empty`);
+    }
+    const origin = parseCorsOrigin(entry, index + 1);
+    if (!origins.includes(origin)) {
+      origins.push(origin);
+    }
+  }
+  return Object.freeze(origins);
 }
 
 export function isTrustedHttpsRequest(request: Pick<Request, "url" | "cf">): boolean {
@@ -396,6 +474,7 @@ export function parseRuntimeConfig(input: unknown): RuntimeConfig {
     gcConcurrency: requireInteger(values, "GC_CONCURRENCY", MAX_GC_CONCURRENCY),
     gcBacklogLimit: requireInteger(values, "GC_BACKLOG_LIMIT", MAX_GC_BACKLOG_LIMIT),
     cleanupBatchLimit: requireInteger(values, "CLEANUP_BATCH_LIMIT", MAX_CLEANUP_BATCH_LIMIT),
+    corsAllowedOrigins: parseCorsAllowedOrigins(values),
   };
   const writeCapacity = gcCompletionCapacityPerWindow(common);
   if (
