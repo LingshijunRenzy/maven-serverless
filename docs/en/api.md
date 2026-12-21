@@ -4,6 +4,15 @@
 
 Management endpoints are under `/api/v1`. Repository management uses the repository **ID**; artifact URLs use the repository **slug**. All application responses are `Cache-Control: no-store`; correlate failures with `X-Request-ID`.
 
+## API documentation and OpenAPI
+
+Each instance serves unauthenticated API documentation on its own origin:
+
+- Browsable API documentation: `https://<host>/api-docs` renders the OpenAPI document in the browser using self-hosted scripts and styles only (no external CDN), compatible with the site Content-Security-Policy.
+- Machine-readable OpenAPI 3.1 specification: `https://<host>/openapi.json` (`Content-Type: application/json; charset=utf-8`). Its authoritative static source is [docs/openapi.json](../openapi.json), organized into System, Management API, and Maven tags with `basicAuth`, `bearerAuth`, and `sessionCookie` security schemes, management JSON error bodies, Maven plain-text errors, cursor pagination, and virtual checksum behavior.
+
+Update the static specification together with any route, parameter, response, status, or error-code change; the worker tests verify that `/openapi.json` and `/api-docs` are served without authentication and that key paths are present.
+
 ## Authentication
 
 Send `Authorization: Basic <base64(tokenId:secret)>` or `Authorization: Bearer tokenId.secret`. Invalid credentials fail even when a public repository would otherwise allow anonymous reads. `admin` is a token role with repository and token management authority; `service` tokens receive explicit repository/prefix/capability grants. `read`, `deploy`, and `delete` are independent.
@@ -118,11 +127,11 @@ Maven errors are plain text with a stable code and request ID; HEAD responses ha
 | `404` | NOT_FOUND, TOKEN_NOT_FOUND | Check identity, active repository, and path; visibility can hide resources |
 | `405` | METHOD_NOT_ALLOWED | Follow Allow; virtual checksum deletion is unsupported |
 | `408` | BODY_READ_TIMEOUT, BODY_TIMEOUT | Bounded request body exceeded its deadline |
-| `409` | ALREADY_INITIALIZED, SLUG_CONFLICT, LAST_ADMIN, WRITE_CONFLICT, OPERATION_EXPIRED, DIRECTORY_TOO_LARGE | Resolve initialization, identity, lifecycle, publication, or directory-size conflict |
+| `409` | ALREADY_INITIALIZED, SLUG_CONFLICT, LAST_ADMIN, WRITE_CONFLICT, CHECKSUM_MISMATCH, OPERATION_EXPIRED, DIRECTORY_TOO_LARGE | Resolve initialization, identity, lifecycle, publication, checksum, or directory-size conflict |
 | `412` | PRECONDITION_FAILED, REPOSITORY_REVISION_MISMATCH | Fetch current state before deciding whether to retry |
 | `413` | BODY_TOO_LARGE, METADATA_TOO_LARGE | Reduce payload to configured limit |
 | `416` | Unsatisfiable/unsupported range | Request a supported byte range or whole file |
-| `422` | INVALID_METADATA, INVALID_MAVEN_LAYOUT, VERSION_POLICY_VIOLATION, CHECKSUM_MISMATCH | Correct content, coordinates, version policy, or checksum |
+| `422` | INVALID_METADATA, INVALID_MAVEN_LAYOUT, VERSION_POLICY_VIOLATION | Correct content, coordinates, or version policy |
 | `428` | PRECONDITION_REQUIRED | Supply the current quoted ETag in If-Match |
 | `429` | AUTHENTICATION_RATE_LIMITED, ACTIVE_SESSION_LIMIT, SESSION_CREATE_RATE_LIMITED, BODY_ADMISSION_EXCEEDED, METADATA_ADMISSION_EXCEEDED, UPLOAD_REPOSITORY_BYTES_EXCEEDED, UPLOAD_TOKEN_BYTES_EXCEEDED, UPLOAD_REPOSITORY_WRITES_EXCEEDED, UPLOAD_TOKEN_WRITES_EXCEEDED, GC_BACKLOG_LIMIT_EXCEEDED | Respect Retry-After when supplied; reduce load |
 | `500` | INTERNAL_ERROR, authentication/session integrity errors | Investigate server-side integrity using request ID |
