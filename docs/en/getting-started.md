@@ -10,7 +10,7 @@ Install Git to clone the repository. Local running requires Node.js **26.13.0** 
 
 Wrangler **4.170.0** is installed from the lockfile; invoke it through `pnpm exec wrangler`. The Workers compatibility date is **2026-12-01**.
 
-The full `pnpm doctor` check and client integration tests also require a JDK, Maven, and Gradle. See [development](development.md) for their required versions and the full test setup.
+The full `pnpm run doctor` check and client integration tests also require a JDK, Maven, and Gradle. See [development](development.md) for their required versions and the full test setup.
 
 ## Create your repository
 

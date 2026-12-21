@@ -13,7 +13,7 @@ npm install --global pnpm@10.32.1
 pnpm install --frozen-lockfile
 ```
 
-`pnpm local:prepare` 和可选 `pnpm local:seed` 仅需 Node/pnpm 与项目安装的 Wrangler；完整 `pnpm doctor` 和真实客户端夹具另需 Java 21、Maven 3.10.0、Gradle 9.8.2。[开发指南](docs/zh-CN/development.md) 包含浏览器要求、本地准备和完整验证命令。云凭据、制品仓库凭据、`.dev.vars`、`.state`、签名私钥和展开秘密后的客户端配置不得进入 commit 或 PR 输出。
+`pnpm local:prepare` 和可选 `pnpm local:seed` 仅需 Node/pnpm 与项目安装的 Wrangler；完整 `pnpm run doctor` 和真实客户端夹具另需 Java 21、Maven 3.10.0、Gradle 9.8.2。[开发指南](docs/zh-CN/development.md) 包含浏览器要求、本地准备和完整验证命令。云凭据、制品仓库凭据、`.dev.vars`、`.state`、签名私钥和展开秘密后的客户端配置不得进入 commit 或 PR 输出。
 
 ## 提出修改
 

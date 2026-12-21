@@ -27,7 +27,7 @@ pnpm install --frozen-lockfile
 
 若使用 Corepack，应通过工具链管理器显式安装、启用，并确认选择 packageManager 指定版本。Corepack 可选，不要用 latest 替换固定 pnpm。
 
-`local:prepare` 和 `local:seed` 都使用运行时 doctor scope：检查 Node 与 `.node-version`、engines 一致，pnpm 与 10.32.1、packageManager/engines 一致，并将 `pnpm exec wrangler --version` 与依赖精确版本比较。声明或安装版本不匹配时，在准备或填充本地数据前失败。`pnpm doctor` 保留完整 Node/pnpm/Java/Maven/全局 Gradle 检查。即使另一个 JDK 能编译夹具，其 vendor/build 字符串不同也可能触发严格比较失败。Gradle Wrapper 不能代替 doctor 所需的全局 Gradle。依赖、浏览器、Gradle 发行包和 Maven 插件下载需要网络，Worker 状态仍保留在本地。
+`local:prepare` 和 `local:seed` 都使用运行时 doctor scope：检查 Node 与 `.node-version`、engines 一致，pnpm 与 10.32.1、packageManager/engines 一致，并将 `pnpm exec wrangler --version` 与依赖精确版本比较。声明或安装版本不匹配时，在准备或填充本地数据前失败。`pnpm run doctor` 保留完整 Node/pnpm/Java/Maven/全局 Gradle 检查；请使用显式的 `run` 写法，因为不带 `run` 的 `pnpm doctor` 会调用 pnpm 内置命令而不是本仓库的 package script。即使另一个 JDK 能编译夹具，其 vendor/build 字符串不同也可能触发严格比较失败。Gradle Wrapper 不能代替 doctor 所需的全局 Gradle。依赖、浏览器、Gradle 发行包和 Maven 插件下载需要网络，Worker 状态仍保留在本地。
 
 ## 模板配置
 
