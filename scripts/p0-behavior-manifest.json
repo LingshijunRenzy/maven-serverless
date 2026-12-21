@@ -241,7 +241,7 @@
     "tests/workers/gc/maintenance-budgets.test.ts": "b035f80c794061cd62889d1d22f28571c0dbd8004b92b133eecf6d20e6141347",
     "tests/workers/maven/checksum.test.ts": "cd01b1f7312d8edf6d727aaec8a307303cc64f4b063253a05e7f27ff312c3084",
     "tests/workers/maven/delete-session.test.ts": "4c4f15e8e385517386abf5b91e7d8c0933276a83fe650a72b5a3451fc1ccef64",
-    "tests/workers/maven/diagnostics.test.ts": "b3175944e2daff973da98f926a3cff48c7f0b71ee4d81ad15cd31f22aff8d1ab",
+    "tests/workers/maven/diagnostics.test.ts": "af6d154b2b5d14b18f0437065713dd7b8f9d4e4df57215f9b7541a587c9808e8",
     "tests/workers/maven/failures-conditions.test.ts": "f0fe282e3ea2a3bd796d784bb39316da693a19cd1bfac8d7ac7648ace1858ecb",
     "tests/workers/maven/upload-budgets.test.ts": "92f17b8f9e66655a7a205b0f09bb1520fe977f8fc4edc18038dc950c2aad4004",
     "tests/workers/maven/upload-get.test.ts": "a990dfcf242153036bdd8ff862ef58a4a8ca66c973e673f8e884d8feada26fe2",
