@@ -78,6 +78,27 @@ class MemoryRepositoryStore implements RepositoryStore {
     return item;
   }
 
+  async findVisibleBySlug(input: Parameters<RepositoryStore["findVisibleBySlug"]>[0]) {
+    this.calls.push("find-by-slug");
+    const item = [...this.items.values()].find((candidate) => candidate.slug === input.slug);
+    if (item === undefined || (input.principal.kind !== "admin" && item.status !== "active")) {
+      return null;
+    }
+    if (
+      input.principal.kind === "anonymous" &&
+      (item.status !== "active" || item.visibility !== "public")
+    ) {
+      return null;
+    }
+    if (
+      input.principal.kind === "service" &&
+      (item.status !== "active" || item.visibility !== "public")
+    ) {
+      return null;
+    }
+    return item;
+  }
+
   async create(input: Parameters<RepositoryStore["create"]>[0]) {
     this.calls.push("create");
     this.items.set(input.repository.id, input.repository);
@@ -273,6 +294,21 @@ describe("repository management application service", () => {
       ).rejects.toMatchObject({ code: "INVALID_INPUT" });
     }
     expect(store.calls).toEqual([]);
+  });
+
+  it("delegates slug lookup with validation", async () => {
+    const store = new MemoryRepositoryStore();
+    const record = repository({ visibility: "public" });
+    store.items.set(record.id, record);
+    const service = new RepositoryManagementService(store);
+    const anonymous = { kind: "anonymous", tokenId: null, role: null } as const;
+
+    await expect(service.findVisibleBySlug(anonymous, "releases")).resolves.toEqual(record);
+    await expect(service.findVisibleBySlug(anonymous, "missing")).resolves.toBeNull();
+    await expect(service.findVisibleBySlug(anonymous, "Bad_Slug")).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+    expect(store.calls).toEqual(["find-by-slug", "find-by-slug"]);
   });
 
   it("uses bounded paging defaults for visible repositories", async () => {

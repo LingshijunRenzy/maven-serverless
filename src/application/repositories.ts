@@ -54,6 +54,11 @@ export interface FindVisibleRepositoryInput {
   readonly id: string;
 }
 
+export interface FindVisibleRepositoryBySlugInput {
+  readonly principal: Principal;
+  readonly slug: string;
+}
+
 export interface CreateRepositoryStoreInput {
   readonly repository: RepositoryRecord;
   readonly actorTokenId: string;
@@ -79,6 +84,7 @@ export interface UpdateRepositoryStoreInput {
 export interface RepositoryStore {
   listVisible(input: ListRepositoriesInput): Promise<RepositoryPage>;
   findVisibleById(input: FindVisibleRepositoryInput): Promise<RepositoryRecord | null>;
+  findVisibleBySlug(input: FindVisibleRepositoryBySlugInput): Promise<RepositoryRecord | null>;
   create(input: CreateRepositoryStoreInput): Promise<RepositoryRecord>;
   update(input: UpdateRepositoryStoreInput): Promise<RepositoryRecord>;
 }
@@ -224,6 +230,17 @@ export class RepositoryManagementService {
         throw new RepositoryServiceError("NOT_FOUND");
       }
       return repository;
+    } catch (error) {
+      rethrowStoreError(error);
+    }
+  }
+
+  async findVisibleBySlug(principal: Principal, slug: string): Promise<RepositoryRecord | null> {
+    if (!slugSchema.safeParse(slug).success) {
+      throw new RepositoryServiceError("INVALID_INPUT");
+    }
+    try {
+      return await this.#store.findVisibleBySlug({ principal, slug });
     } catch (error) {
       rethrowStoreError(error);
     }
