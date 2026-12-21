@@ -155,6 +155,31 @@ async function canDeleteExactFile(
   }
 }
 
+async function deleteEligibleFilePaths(
+  bindings: ApplicationBindings,
+  principal: Principal,
+  repositoryId: string,
+  entries: readonly { readonly kind: "directory" | "file"; readonly path: CanonicalPath }[],
+): Promise<ReadonlySet<CanonicalPath>> {
+  if (principal.kind === "anonymous") {
+    return new Set<CanonicalPath>();
+  }
+  const paths = entries.filter((entry) => entry.kind === "file").map((entry) => entry.path);
+  if (paths.length === 0) {
+    return new Set<CanonicalPath>();
+  }
+  try {
+    return await new D1Delete(bindings.DB).authorizePaths({
+      actorTokenId: principal.tokenId,
+      actorRole: principal.role,
+      repositoryId,
+      paths,
+    });
+  } catch {
+    return new Set<CanonicalPath>();
+  }
+}
+
 function metadataText(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
@@ -416,11 +441,13 @@ async function renderBrowse(context: UiContext) {
     ) {
       return errorPage(context, 404, "Directory not found", "This directory is unavailable.");
     }
-    const uploadRepositories =
+    const [uploadRepositories, deletablePaths] = await Promise.all([
       principal.kind !== "anonymous" &&
       (await uploadRepositoryService(context.env).canUploadUnder(principal, repository.id, prefix))
-        ? [repository]
-        : [];
+        ? Promise.resolve([repository])
+        : Promise.resolve([]),
+      deleteEligibleFilePaths(context.env, principal, repository.id, entries.items),
+    ]);
     const repositories = await repositoryService(context.env).list(principal, { limit: 50 });
     const repositoryItems = repositories.items.some((candidate) => candidate.id === repository.id)
       ? repositories.items
@@ -437,6 +464,7 @@ async function renderBrowse(context: UiContext) {
           prefix,
           entries,
           uploadRepositories,
+          deletablePaths,
           appOrigin: config.appOrigin,
         }}
       />,

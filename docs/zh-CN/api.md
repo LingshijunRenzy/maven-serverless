@@ -95,7 +95,7 @@ api "$APP_URL/api/v1/tokens/$TOKEN_ID_TO_REVOKE/revoke" --request POST
 | `DELETE` | 精确存储文件路径；`204`；无 If-Match 时不存在也返回 `204` | delete；If-Match 可选 |
 | `GET` | `/healthz`；`{ "status": "ok" }` | 无需认证，但仍执行配置与传输校验 |
 
-`/maven` 目录请求不列出条目，应使用 `/browse` UI 或管理 entries API。校验和不能单独删除（`405`），删除父文件会使虚拟校验和消失。Maven DELETE 只要求 `delete`；管理 API 删除要求 `read`、`delete` 和条件匹配。Maven PUT 接受 `If-Match` 或仅创建的 `If-None-Match: *`，不要同时使用。读取支持 ETag 和日期条件；无效或不可满足的区间可返回 `416`。不可变性与元数据并发规则见[客户端](maven.md)。
+`/maven` 目录请求不列出条目，应使用 `/browse` UI 或管理 entries API。`/browse` 目录列表只对同时拥有 `read` 和 `delete` 权限的身份（或管理员）显示逐文件删除入口，文件详情页保留相同的显式 ETag 确认。删除始终只针对单个精确文件；版本目录、制品目录和仓库不支持批量删除，归档仓库也不会移除制品。校验和不能单独删除（`405`），删除父文件会使虚拟校验和消失。Maven DELETE 只要求 `delete`；管理 API 删除要求 `read`、`delete` 和条件匹配。Maven PUT 接受 `If-Match` 或仅创建的 `If-None-Match: *`，不要同时使用。读取支持 ETag 和日期条件；无效或不可满足的区间可返回 `416`。不可变性与元数据并发规则见[客户端](maven.md)。
 
 ## 错误
 

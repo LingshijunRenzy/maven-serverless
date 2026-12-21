@@ -80,6 +80,37 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
         expect(await response.text()).not.toContain("data-delete-file");
       }
     }
+
+    const directoryUrl = `https://maven.test/browse/${fixture.slug}/com/acme/demo/1.0.0/`;
+    const expectDirectoryDeleteControl = async (
+      headers: Readonly<Record<string, string>>,
+      expected: boolean,
+    ): Promise<void> => {
+      const response = await requestUrl(app, directoryUrl, { headers });
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).toContain("demo-1.0.0.jar");
+      if (expected) {
+        expect(html).toContain("data-delete-entry");
+        expect(html).toContain('aria-label="Delete demo-1.0.0.jar"');
+        expect(html).toContain(`data-delete-entry-path="${filePath}"`);
+        expect(html).toContain(`data-delete-entry-etag="&quot;${expectedEtag}&quot;"`);
+        expect(html).toContain('<th scope="col">Actions</th>');
+      } else {
+        expect(html).not.toContain("data-delete-entry");
+        expect(html).not.toContain('<th scope="col">Actions</th>');
+      }
+    };
+
+    await expectDirectoryDeleteControl({ Authorization: authorization(fixture) }, true);
+    await expectDirectoryDeleteControl(
+      { Authorization: `Bearer ${readDelete.tokenId}.${readDelete.secret}` },
+      true,
+    );
+    await expectDirectoryDeleteControl(
+      { Authorization: `Bearer ${readOnly.tokenId}.${readOnly.secret}` },
+      false,
+    );
   });
 
   it("renders visible repositories, file details, base-version snippets, and hashed assets", async () => {
@@ -193,6 +224,8 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(directoryHtml).toContain('data-code-tab="kotlin"');
     expect(directoryHtml).not.toContain("No credentials are required");
     expect(directoryHtml).toContain('<th scope="col">Last Changed</th>');
+    expect(directoryHtml).not.toContain("data-delete-entry");
+    expect(directoryHtml).not.toContain('<th scope="col">Actions</th>');
     expect(directoryHtml).toContain("data-local-time=");
     expect(directoryHtml).toMatch(/>\s*\.\.\s*<\/a>/u);
     expect(directoryHtml).not.toContain("Up one level");

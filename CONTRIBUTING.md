@@ -13,7 +13,7 @@ npm install --global pnpm@10.32.1
 pnpm install --frozen-lockfile
 ```
 
-`pnpm local:prepare` and optional `pnpm local:seed` require only Node/pnpm and the project-installed Wrangler. The full `pnpm doctor` and real client fixtures additionally require Java 21, Maven 3.10.0, and Gradle 9.8.2. The [development guide](docs/en/development.md) lists browser requirements and all preparation and validation commands. Keep cloud and package-repository credentials, `.dev.vars`, `.state`, signing keys, and rendered client settings out of commits and pull-request output.
+`pnpm local:prepare` and optional `pnpm local:seed` require only Node/pnpm and the project-installed Wrangler. The full `pnpm run doctor` and real client fixtures additionally require Java 21, Maven 3.10.0, and Gradle 9.8.2. The [development guide](docs/en/development.md) lists browser requirements and all preparation and validation commands. Keep cloud and package-repository credentials, `.dev.vars`, `.state`, signing keys, and rendered client settings out of commits and pull-request output.
 
 ## Propose a change
 

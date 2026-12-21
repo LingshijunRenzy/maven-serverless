@@ -19,6 +19,11 @@ export const repositorySlug = `browser-${nonce}`;
 
 export const filePath = "com/acme/demo/1.0.0/demo-1.0.0.jar";
 export const deleteFilePath = "com/acme/delete-fixture/1.0.0/delete-fixture-1.0.0.jar";
+export const directoryDeleteFilePath = "com/acme/directory-delete/1.0.0/directory-delete-1.0.0.jar";
+export const directoryDeleteFileBody = Buffer.from(`maven-serverless directory delete ${nonce}`);
+export const directoryDeleteFileSha256 = createHash("sha256")
+  .update(directoryDeleteFileBody)
+  .digest("hex");
 export const fileBody = Buffer.from(
   `maven-serverless browser fixture ${nonce}\u0000${"artifact-byte,".repeat(128)}`,
 );
@@ -48,6 +53,8 @@ export interface SeededState {
   readonly filePath: string;
   readonly deleteFilePath: string;
   readonly deleteFileSha256: string;
+  readonly directoryDeleteFilePath: string;
+  readonly directoryDeleteFileSha256: string;
   readonly siblingPath: string;
   readonly crossOriginImagePath: string;
   readonly fileSha256: string;
@@ -227,6 +234,11 @@ export async function seedBrowserState(
         body: deleteFileBody,
         contentType: "application/octet-stream",
       },
+      {
+        path: directoryDeleteFilePath,
+        body: directoryDeleteFileBody,
+        contentType: "application/octet-stream",
+      },
       { path: crossOriginImagePath, body: crossOriginImageBody, contentType: "image/png" },
     ].map(({ path, body }) =>
       adminPage.request.put(`${origin}/maven/${repositorySlug}/${path}`, {
@@ -291,6 +303,8 @@ export async function seedBrowserState(
     filePath,
     deleteFilePath,
     deleteFileSha256,
+    directoryDeleteFilePath,
+    directoryDeleteFileSha256,
     siblingPath,
     crossOriginImagePath,
     fileSha256,

@@ -1,4 +1,4 @@
-import { ClipboardCopy, CornerUpLeft, FileText, Folder } from "lucide";
+import { ClipboardCopy, CornerUpLeft, FileText, Folder, Trash2 } from "lucide";
 import type { VisibleFileInfo } from "../application/browse";
 import type { RepositoryRecord } from "../application/repositories";
 import { classifyMavenPath } from "../domain/maven-path";
@@ -15,6 +15,7 @@ export interface RepositoryDirectorySelection {
   readonly prefix: CanonicalPath;
   readonly entries: EntryPage;
   readonly uploadRepositories: readonly RepositoryRecord[];
+  readonly deletablePaths?: ReadonlySet<CanonicalPath>;
   readonly appOrigin: string;
 }
 
@@ -273,7 +274,12 @@ function ImportCard({
 }
 
 function RepositoryDirectory({ selection }: { readonly selection: RepositoryDirectorySelection }) {
-  const { repository, prefix, entries, uploadRepositories } = selection;
+  const { repository, prefix, entries, uploadRepositories, deletablePaths } = selection;
+  const deletable = deletablePaths ?? new Set<CanonicalPath>();
+  const hasEntryActions = entries.items.some(
+    (entry) => entry.kind === "file" && deletable.has(entry.path),
+  );
+  const columnCount = hasEntryActions ? 5 : 4;
   const parent = parentCanonicalPath(prefix);
   const parentHref = prefix === "" ? "/" : currentBrowsePath(repository.slug, parent);
   const nextHref =
@@ -315,6 +321,7 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
               <th scope="col">Type</th>
               <th scope="col">Last Changed</th>
               <th scope="col">Size</th>
+              {hasEntryActions ? <th scope="col">Actions</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -328,16 +335,17 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
               <td class="muted">Directory</td>
               <td class="muted">—</td>
               <td class="numeric">—</td>
+              {hasEntryActions ? <td class="numeric muted">—</td> : null}
             </tr>
             {entries.items.length === 0 ? (
               <tr>
-                <td colspan={4} class="muted">
+                <td colspan={columnCount} class="muted">
                   No visible entries
                 </td>
               </tr>
             ) : (
               entries.items.map((entry) => (
-                <tr>
+                <tr data-directory-entry data-entry-kind={entry.kind} data-entry-path={entry.path}>
                   <td>
                     {entry.kind === "file" ? (
                       <button
@@ -380,12 +388,78 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
                     <LocalTimestamp value={entry.updatedAt} />
                   </td>
                   <td class="numeric">{entry.kind === "file" ? formatSize(entry.size) : "—"}</td>
+                  {hasEntryActions ? (
+                    <td class="entry-actions-cell">
+                      {entry.kind === "file" && deletable.has(entry.path) ? (
+                        <button
+                          class="entry-action-button"
+                          type="button"
+                          data-delete-entry
+                          data-delete-entry-path={entry.path}
+                          data-delete-entry-etag={entry.etag}
+                          aria-label={`Delete ${entry.name}`}
+                          title={`Delete ${entry.name}`}
+                          aria-haspopup="dialog"
+                          aria-controls="directory-delete-dialog"
+                        >
+                          <LucideIcon icon={Trash2} />
+                        </button>
+                      ) : (
+                        <span class="muted" aria-hidden="true">
+                          —
+                        </span>
+                      )}
+                    </td>
+                  ) : null}
                 </tr>
               ))
             )}
           </tbody>
         </table>
       </section>
+      <p class="directory-status" data-directory-delete-status role="status" aria-live="polite"></p>
+      {hasEntryActions ? (
+        <dialog
+          id="directory-delete-dialog"
+          class="panel delete-dialog"
+          data-delete-dialog
+          data-delete-repository-id={repository.id}
+          aria-labelledby="directory-delete-heading"
+          aria-describedby="directory-delete-description"
+        >
+          <div class="panel-heading">
+            <h2 id="directory-delete-heading">Delete this file?</h2>
+          </div>
+          <p id="directory-delete-description">
+            This removes only the exact file shown below. It does not delete its version directory,
+            metadata, POM, sources, signatures, or other attachments. Checksum sidecars for this
+            file disappear with it, and any metadata that references the file is left unchanged.
+          </p>
+          <dl class="detail-list">
+            <div>
+              <dt>Repository path</dt>
+              <dd>
+                <code data-delete-path></code>
+              </dd>
+            </div>
+            <div>
+              <dt>Current ETag</dt>
+              <dd>
+                <code data-delete-etag></code>
+              </dd>
+            </div>
+          </dl>
+          <div class="dialog-actions">
+            <button class="button button-secondary" type="button" data-cancel-file-delete autofocus>
+              Cancel
+            </button>
+            <button class="button button-error" type="button" data-confirm-file-delete>
+              Confirm delete
+            </button>
+          </div>
+          <p data-delete-status role="status" aria-live="polite" aria-atomic="true"></p>
+        </dialog>
+      ) : null}
       {nextHref === null ? null : (
         <nav class="pagination" aria-label="Directory pages">
           <a class="button button-secondary" href={nextHref} data-content-navigation>

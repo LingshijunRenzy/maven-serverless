@@ -20,6 +20,13 @@ export interface D1DeleteOptions {
   readonly now?: () => number;
 }
 
+export interface DeletePathsAuthorizationInput {
+  readonly actorTokenId: string;
+  readonly actorRole: "admin" | "service";
+  readonly repositoryId: string;
+  readonly paths: readonly CanonicalPath[];
+}
+
 interface TokenRow {
   readonly role: string;
   readonly expires_at: number;
@@ -148,6 +155,72 @@ export class D1Delete {
         }
       }
       return repositoryFromRow(repository);
+    } catch (error) {
+      if (error instanceof DeleteServiceError) {
+        throw error;
+      }
+      throw new DeleteServiceError("DATABASE_ERROR");
+    }
+  }
+
+  async authorizePaths(input: DeletePathsAuthorizationInput): Promise<ReadonlySet<CanonicalPath>> {
+    if (
+      (input.actorRole !== "admin" && input.actorRole !== "service") ||
+      !Array.isArray(input.paths)
+    ) {
+      throw new DeleteServiceError("INVALID_INPUT");
+    }
+    if (input.paths.length === 0) {
+      return new Set<CanonicalPath>();
+    }
+
+    try {
+      const now = readClock(this.#now);
+      const token = await this.#token(input.actorTokenId);
+      if (
+        token === null ||
+        token.role !== input.actorRole ||
+        token.revoked_at !== null ||
+        token.expires_at <= now
+      ) {
+        throw new DeleteServiceError("TOKEN_INVALID");
+      }
+      const repository = await this.#repository(input.repositoryId);
+      if (repository === null || repository.status !== "active") {
+        throw new DeleteServiceError("NOT_FOUND");
+      }
+      if (token.role === "admin") {
+        return new Set(input.paths);
+      }
+
+      const grants = await this.#db
+        .prepare(`
+          SELECT prefix, capability
+          FROM grants
+          WHERE token_id = ?
+            AND repository_id = ?
+            AND capability IN ('read', 'delete')
+        `)
+        .bind(input.actorTokenId, input.repositoryId)
+        .all<{ readonly prefix: string; readonly capability: string }>();
+      const readPrefixes = grants.results
+        .filter((grant) => grant.capability === "read")
+        .map((grant) => grant.prefix);
+      const deletePrefixes = grants.results
+        .filter((grant) => grant.capability === "delete")
+        .map((grant) => grant.prefix);
+      const coversPath = (prefixes: readonly string[], path: CanonicalPath): boolean =>
+        prefixes.some(
+          (prefix) => prefix === "" || path === prefix || path.startsWith(`${prefix}/`),
+        );
+
+      const eligible = new Set<CanonicalPath>();
+      for (const path of input.paths) {
+        if (coversPath(readPrefixes, path) && coversPath(deletePrefixes, path)) {
+          eligible.add(path);
+        }
+      }
+      return eligible;
     } catch (error) {
       if (error instanceof DeleteServiceError) {
         throw error;

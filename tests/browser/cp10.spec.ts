@@ -1297,6 +1297,149 @@ test("file delete shows path and ETag and requires explicit confirmation", async
   await context.close();
 });
 
+test("directory listing deletes exact files with confirmation and refreshes the row", async ({
+  browser,
+}) => {
+  const { context, page } = await contextWithState(browser, seeded.adminStorageState);
+  const directoryUrl = `${origin}/browse/${seeded.repositorySlug}/com/acme/directory-delete/1.0.0/`;
+  const fileName = seeded.directoryDeleteFilePath.split("/").at(-1) ?? "";
+  await page.goto(directoryUrl);
+
+  const row = page
+    .locator("tr[data-directory-entry]")
+    .filter({ hasText: "directory-delete-1.0.0.jar" });
+  await expect(row).toBeVisible();
+  const trigger = row.getByRole("button", { name: `Delete ${fileName}` });
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  const dialog = page.locator("#directory-delete-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("[data-delete-path]")).toHaveText(seeded.directoryDeleteFilePath);
+  await expect(dialog.locator("[data-delete-etag]")).toHaveText(
+    `"${seeded.directoryDeleteFileSha256}"`,
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  expect(
+    (
+      await page.request.get(
+        `${origin}${mavenPath(seeded.repositorySlug, seeded.directoryDeleteFilePath)}`,
+      )
+    ).status(),
+  ).toBe(200);
+
+  await trigger.click();
+  await dialog.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toHaveCount(0);
+  await expect(page.locator("[data-directory-delete-status]")).toContainText(
+    `Deleted ${seeded.directoryDeleteFilePath}.`,
+  );
+  await expect(page.locator("[data-directory-entry]")).toHaveCount(0);
+  await expect(page.locator("[data-directory-empty-row]")).toContainText("No visible entries");
+  expect(
+    (
+      await page.request.get(
+        `${origin}${mavenPath(seeded.repositorySlug, seeded.directoryDeleteFilePath)}`,
+      )
+    ).status(),
+  ).toBe(404);
+  await context.close();
+});
+
+test("read and deploy service tokens do not see directory delete controls", async ({ browser }) => {
+  const admin = await contextWithState(browser, seeded.adminStorageState);
+  await admin.page.goto(`${origin}/admin/repositories`);
+  const serviceStorageState = await createFreshServiceStorageState(browser, admin.page);
+  const service = await contextWithState(browser, serviceStorageState);
+  await service.page.goto(`${origin}/browse/${seeded.repositorySlug}/com/acme/demo/1.0.0/`);
+  await expect(
+    service.page.locator("tr[data-directory-entry]").filter({ hasText: "demo-1.0.0.jar" }),
+  ).toBeVisible();
+  await expect(service.page.locator("[data-delete-entry]")).toHaveCount(0);
+  await expect(service.page.getByRole("columnheader", { name: "Actions" })).toHaveCount(0);
+  await service.context.close();
+  await admin.context.close();
+});
+
+const WIDE_VIEWPORTS = [1_440, 1_920, 2_560, 3_440, 3_840] as const;
+
+test("wide viewports fill the workspace without side gutters", async ({ browser }) => {
+  for (const width of WIDE_VIEWPORTS) {
+    const { context, page } = await contextWithState(browser, seeded.adminStorageState, {
+      width,
+      height: 1_000,
+    });
+    const paths = [
+      "/",
+      "/login",
+      "/setup",
+      `/browse/${seeded.repositorySlug}/`,
+      `/browse/${seeded.repositorySlug}/com/acme/demo/1.0.0/`,
+      browsePath(seeded.repositorySlug, seeded.filePath),
+      "/upload",
+      "/admin/repositories",
+      "/admin/tokens",
+    ];
+    for (const path of paths) {
+      await page.goto(`${origin}${path}`);
+      const layout = await page.evaluate(() => {
+        const main = document.querySelector("main");
+        const header = document.querySelector("header.site-header");
+        const footer = document.querySelector("footer.site-footer");
+        const content = document.querySelector("[data-workspace-content]");
+        if (
+          !(main instanceof HTMLElement) ||
+          !(header instanceof HTMLElement) ||
+          !(content instanceof HTMLElement)
+        ) {
+          return null;
+        }
+        const root = document.documentElement;
+        const mainRect = main.getBoundingClientRect();
+        const headerRect = header.getBoundingClientRect();
+        const contentRect = content.getBoundingClientRect();
+        return {
+          clientWidth: root.clientWidth,
+          scrollWidth: root.scrollWidth,
+          mainLeft: mainRect.left,
+          mainWidth: mainRect.width,
+          headerLeft: headerRect.left,
+          headerWidth: headerRect.width,
+          contentRight: contentRect.right,
+          footerWidth: footer instanceof HTMLElement ? footer.getBoundingClientRect().width : null,
+        };
+      });
+      expect(layout, `${width}px ${path}`).not.toBeNull();
+      const message = `${width}px ${path}`;
+      expect(layout?.scrollWidth, `${message} overflow`).toBeLessThanOrEqual(
+        layout?.clientWidth ?? 0,
+      );
+      expect(Math.abs(layout?.mainLeft ?? -1), `${message} main left`).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs((layout?.mainWidth ?? 0) - (layout?.clientWidth ?? 0)),
+        `${message} main width`,
+      ).toBeLessThanOrEqual(1);
+      expect(Math.abs(layout?.headerLeft ?? -1), `${message} header left`).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs((layout?.headerWidth ?? 0) - (layout?.clientWidth ?? 0)),
+        `${message} header width`,
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs((layout?.contentRight ?? 0) - (layout?.clientWidth ?? 0)),
+        `${message} content right`,
+      ).toBeLessThanOrEqual(1);
+      if (layout?.footerWidth !== null && layout?.footerWidth !== undefined) {
+        expect(
+          Math.abs(layout.footerWidth - (layout.clientWidth ?? 0)),
+          `${message} footer width`,
+        ).toBeLessThanOrEqual(1);
+      }
+    }
+    await context.close();
+  }
+});
+
 test("private tree projection hides ungranted siblings and HTTP misses stay plain", async ({
   browser,
 }) => {

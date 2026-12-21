@@ -10,7 +10,7 @@
 
 项目使用锁文件中的 Wrangler **4.170.0**，通过 `pnpm exec wrangler` 调用；Workers compatibility date 为 **2026-12-01**。
 
-完整的 `pnpm doctor` 检查及客户端集成测试还需 JDK、Maven 和 Gradle，版本要求和完整测试准备见[开发指南](development.md)。
+完整的 `pnpm run doctor` 检查及客户端集成测试还需 JDK、Maven 和 Gradle，版本要求和完整测试准备见[开发指南](development.md)。
 
 ## 创建自己的仓库
 
