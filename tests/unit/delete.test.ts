@@ -1,15 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  DeleteService,
   type DeleteCatalogPort,
   type DeleteCommitInput,
-  type DeleteResult,
   type DeleteRequest,
+  type DeleteResult,
+  DeleteService,
   type DeleteServiceError,
+  DIRECTORY_DELETE_MAX_FILES,
+  type DirectoryDeleteCommitInput,
+  type DirectoryDeleteRequest,
+  type DirectoryDeleteResult,
+  type DirectorySnapshot,
 } from "../../src/application/delete";
-import type { PublishedFile, RepositorySnapshot } from "../../src/domain/publication";
 import { parseDecodedLogicalPath } from "../../src/domain/path";
+import {
+  directoryEtag,
+  type PublishedFile,
+  type RepositorySnapshot,
+} from "../../src/domain/publication";
 import type { CanonicalPath } from "../../src/domain/types";
 
 const repository: RepositorySnapshot = {
@@ -55,6 +64,28 @@ function request(overrides: Partial<DeleteRequest> = {}): DeleteRequest {
   };
 }
 
+const directory: DirectorySnapshot = {
+  repositoryId: repository.id,
+  path: parseDecodedLogicalPath("com/acme/demo"),
+  revision: 3,
+  createdAt: 1_700_000_000_000,
+  fileCount: 4,
+};
+
+function directoryRequest(overrides: Partial<DirectoryDeleteRequest> = {}): DirectoryDeleteRequest {
+  return {
+    actorTokenId: "t_abcdefghijklmnop",
+    actorRole: "service",
+    repositoryId: repository.id,
+    path: directory.path,
+    ifMatch: directoryEtag(directory.revision, directory.createdAt),
+    requiredCapabilities: ["read", "delete"],
+    requirePrecondition: true,
+    requestId: "req_directory_delete_test",
+    ...overrides,
+  };
+}
+
 function catalog(overrides: Partial<DeleteCatalogPort> = {}): DeleteCatalogPort {
   return {
     authorize: vi.fn(async () => repository),
@@ -64,6 +95,14 @@ function catalog(overrides: Partial<DeleteCatalogPort> = {}): DeleteCatalogPort 
       async (input: DeleteCommitInput): Promise<DeleteResult> => ({
         kind: "deleted",
         file: input.expectedFile,
+      }),
+    ),
+    findDirectory: vi.fn(async () => directory),
+    deleteDirectory: vi.fn(
+      async (input: DirectoryDeleteCommitInput): Promise<DirectoryDeleteResult> => ({
+        kind: "deleted",
+        directory: input.expectedDirectory,
+        deletedFiles: input.expectedDirectory.fileCount,
       }),
     ),
     ...overrides,
@@ -177,5 +216,120 @@ describe("DeleteService", () => {
     await expect(service.delete(request({ path: invalidPath }))).rejects.toMatchObject({
       code: "INVALID_INPUT",
     } satisfies Partial<DeleteServiceError>);
+  });
+});
+
+describe("DeleteService recursive directory deletion", () => {
+  it("requires a directory precondition only after directory authorization succeeds", async () => {
+    const port = catalog();
+    const service = new DeleteService({ catalog: port });
+
+    await expect(
+      service.deleteDirectory(directoryRequest({ ifMatch: null, requirePrecondition: true })),
+    ).rejects.toMatchObject({
+      code: "PRECONDITION_REQUIRED",
+    } satisfies Partial<DeleteServiceError>);
+    expect(port.authorize).toHaveBeenCalledWith({
+      actorTokenId: "t_abcdefghijklmnop",
+      actorRole: "service",
+      repositoryId: repository.id,
+      path: directory.path,
+      requiredCapabilities: ["read", "delete"],
+    });
+    expect(port.findDirectory).not.toHaveBeenCalled();
+    expect(port.deleteDirectory).not.toHaveBeenCalled();
+  });
+
+  it("rejects the repository root, wildcard, checksum, and non-canonical directory paths", async () => {
+    const port = catalog();
+    const service = new DeleteService({ catalog: port });
+    const invalidPaths = [
+      "",
+      ".",
+      "..",
+      "../secret",
+      "/com/acme",
+      "com/acme/",
+      "com//acme",
+      "com/acme/*",
+      "com/acme/demo.jar.sha1",
+      "com/acme/demo.md5",
+      "com\\acme",
+      "com/%2e%2e/acme",
+    ] as const;
+
+    for (const path of invalidPaths) {
+      await expect(
+        service.deleteDirectory(directoryRequest({ path: path as CanonicalPath })),
+        path,
+      ).rejects.toMatchObject({
+        code: "INVALID_INPUT",
+      } satisfies Partial<DeleteServiceError>);
+    }
+    expect(port.authorize).not.toHaveBeenCalled();
+    expect(port.deleteDirectory).not.toHaveBeenCalled();
+  });
+
+  it("returns missing for a directory that does not exist", async () => {
+    const port = catalog({ findDirectory: vi.fn(async () => null) });
+    const service = new DeleteService({ catalog: port });
+
+    await expect(service.deleteDirectory(directoryRequest())).resolves.toEqual({
+      kind: "missing",
+    });
+    expect(port.deleteDirectory).not.toHaveBeenCalled();
+  });
+
+  it("rejects stale directory tags and wildcard tags still bind the snapshot", async () => {
+    const port = catalog();
+    const service = new DeleteService({ catalog: port });
+
+    await expect(
+      service.deleteDirectory(directoryRequest({ ifMatch: `"${"f".repeat(64)}"` })),
+    ).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    } satisfies Partial<DeleteServiceError>);
+    expect(port.deleteDirectory).not.toHaveBeenCalled();
+
+    await expect(
+      service.deleteDirectory(directoryRequest({ ifMatch: "*" })),
+    ).resolves.toMatchObject({ kind: "deleted" });
+    expect(port.deleteDirectory).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects directories above the recursive delete file limit before mutation", async () => {
+    const port = catalog({
+      findDirectory: vi.fn(async () => ({
+        ...directory,
+        fileCount: DIRECTORY_DELETE_MAX_FILES + 1,
+      })),
+    });
+    const service = new DeleteService({ catalog: port });
+
+    await expect(service.deleteDirectory(directoryRequest())).rejects.toMatchObject({
+      code: "DIRECTORY_TOO_LARGE",
+    } satisfies Partial<DeleteServiceError>);
+    expect(port.deleteDirectory).not.toHaveBeenCalled();
+  });
+
+  it("delegates the exact directory snapshot and metadata to the atomic adapter", async () => {
+    const port = catalog();
+    const service = new DeleteService({ catalog: port });
+    const ifMatch = directoryEtag(directory.revision, directory.createdAt);
+
+    await expect(service.deleteDirectory(directoryRequest())).resolves.toEqual({
+      kind: "deleted",
+      directory,
+      deletedFiles: directory.fileCount,
+    });
+    expect(port.deleteDirectory).toHaveBeenCalledWith({
+      actorTokenId: "t_abcdefghijklmnop",
+      actorRole: "service",
+      repository,
+      expectedDirectory: directory,
+      ifMatch,
+      requiredCapabilities: ["read", "delete"],
+      requestId: "req_directory_delete_test",
+    });
   });
 });

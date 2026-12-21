@@ -3,14 +3,23 @@ import {
   type DeleteCommitInput,
   type DeleteResult,
   DeleteServiceError,
+  DIRECTORY_DELETE_MAX_FILES,
+  type DirectoryDeleteCommitInput,
+  type DirectoryDeleteResult,
+  type DirectorySnapshot,
 } from "../../application/delete";
-import type { PublishedFile, RepositorySnapshot } from "../../domain/publication";
+import { ancestorCanonicalPaths } from "../../domain/path";
+import {
+  directoryEtag,
+  type PublishedFile,
+  type RepositorySnapshot,
+} from "../../domain/publication";
 import type { CanonicalPath, Capability } from "../../domain/types";
 import { readClock } from "./clock";
 import { TransactionGuardBatch } from "./guards";
 import {
-  type PublishSnapshotRow,
   type PublishedFileRow,
+  type PublishSnapshotRow,
   toPublishedFile,
   toPublishOutcome,
 } from "./model";
@@ -45,6 +54,41 @@ interface RepositoryRow {
 
 interface GrantRow {
   readonly present: number;
+}
+
+interface DirectoryRow {
+  readonly revision: number;
+  readonly created_at: number;
+  readonly file_count: number;
+}
+
+function directoryDescendantRange(path: CanonicalPath): readonly [string, string] {
+  return [`${path}/`, `${path}0`];
+}
+
+function bumpAncestorDirectoriesStatement(
+  db: D1Database,
+  repositoryId: string,
+  path: CanonicalPath,
+): D1PreparedStatement {
+  const ancestors = ancestorCanonicalPaths(path);
+  const placeholders = ancestors.map(() => "?").join(", ");
+  return db
+    .prepare(`
+      UPDATE directories
+      SET revision = revision + 1
+      WHERE repository_id = ? AND path IN (${placeholders})
+    `)
+    .bind(repositoryId, ...ancestors);
+}
+
+function validRequiredCapabilities(capabilities: readonly Capability[]): boolean {
+  return (
+    capabilities.length >= 1 &&
+    capabilities.length <= 2 &&
+    new Set(capabilities).size === capabilities.length &&
+    capabilities.every((capability) => capability === "read" || capability === "delete")
+  );
 }
 
 function repositoryFromRow(row: RepositoryRow): RepositorySnapshot {
@@ -246,6 +290,64 @@ export class D1Delete {
     }
   }
 
+  async findDirectory(
+    repositoryId: string,
+    path: CanonicalPath,
+  ): Promise<DirectorySnapshot | null> {
+    if (path === "") {
+      throw new DeleteServiceError("INVALID_INPUT");
+    }
+    try {
+      const [lower, upper] = directoryDescendantRange(path);
+      const row = await this.#db
+        .prepare(`
+          SELECT
+            d.revision,
+            d.created_at,
+            (
+              SELECT COUNT(*)
+              FROM (
+                SELECT 1
+                FROM files f
+                WHERE f.repository_id = d.repository_id
+                  AND f.path >= ?
+                  AND f.path < ?
+                LIMIT ?
+              )
+            ) AS file_count
+          FROM directories d
+          WHERE d.repository_id = ? AND d.path = ?
+        `)
+        .bind(lower, upper, DIRECTORY_DELETE_MAX_FILES + 1, repositoryId, path)
+        .first<DirectoryRow>();
+      if (row === null) {
+        return null;
+      }
+      if (
+        !Number.isSafeInteger(row.revision) ||
+        row.revision < 1 ||
+        !Number.isSafeInteger(row.created_at) ||
+        row.created_at < 0 ||
+        !Number.isSafeInteger(row.file_count) ||
+        row.file_count < 0
+      ) {
+        throw new DeleteServiceError("DATABASE_ERROR");
+      }
+      return {
+        repositoryId,
+        path,
+        revision: row.revision,
+        createdAt: row.created_at,
+        fileCount: row.file_count,
+      };
+    } catch (error) {
+      if (error instanceof DeleteServiceError) {
+        throw error;
+      }
+      throw new DeleteServiceError("DATABASE_ERROR");
+    }
+  }
+
   async findRetiredFile(
     repositoryId: string,
     path: CanonicalPath,
@@ -438,6 +540,7 @@ export class D1Delete {
         )`,
         [expected.repositoryId, expected.path, expected.uploadId],
       )
+      .add(bumpAncestorDirectoriesStatement(this.#db, expected.repositoryId, expected.path))
       .add(
         this.#db
           .prepare(`
@@ -453,6 +556,315 @@ export class D1Delete {
       return { kind: "deleted", file: expected };
     } catch (error) {
       throw await this.#diagnoseDeleteFailure(error, input, now);
+    }
+  }
+
+  async deleteDirectory(input: DirectoryDeleteCommitInput): Promise<DirectoryDeleteResult> {
+    const expected = input.expectedDirectory;
+    if (
+      (input.actorRole !== "admin" && input.actorRole !== "service") ||
+      !validRequiredCapabilities(input.requiredCapabilities) ||
+      expected.repositoryId !== input.repository.id ||
+      expected.path === "" ||
+      expected.path.includes("*") ||
+      !Number.isSafeInteger(expected.revision) ||
+      expected.revision < 1 ||
+      !Number.isSafeInteger(expected.createdAt) ||
+      expected.createdAt < 0 ||
+      !Number.isSafeInteger(expected.fileCount) ||
+      expected.fileCount < 0
+    ) {
+      throw new DeleteServiceError("INVALID_INPUT");
+    }
+    if (expected.fileCount > DIRECTORY_DELETE_MAX_FILES) {
+      throw new DeleteServiceError("DIRECTORY_TOO_LARGE");
+    }
+    if (
+      input.ifMatch !== null &&
+      input.ifMatch !== "*" &&
+      input.ifMatch !== directoryEtag(expected.revision, expected.createdAt)
+    ) {
+      throw new DeleteServiceError("PRECONDITION_FAILED");
+    }
+
+    let now: number;
+    try {
+      now = readClock(this.#now);
+      parseIfMatch({ ifMatch: input.ifMatch, createOnly: false });
+    } catch {
+      throw new DeleteServiceError("INVALID_INPUT");
+    }
+
+    const [lower, upper] = directoryDescendantRange(expected.path);
+    const guards = new TransactionGuardBatch(this.#db)
+      .addGuard(
+        "actor-token-current",
+        `EXISTS (
+          SELECT 1 FROM tokens
+          WHERE id = ? AND role = ? AND revoked_at IS NULL AND expires_at > ?
+        )`,
+        [input.actorTokenId, input.actorRole, now],
+      )
+      .addGuard(
+        "actor-delete-grant",
+        `EXISTS (
+          SELECT 1
+          FROM tokens t
+          WHERE t.id = ?
+            AND (
+              t.role = 'admin'
+              OR EXISTS (
+                SELECT 1 FROM grants g
+                WHERE g.token_id = t.id
+                  AND g.repository_id = ?
+                  AND g.capability = 'delete'
+                  AND (
+                    g.prefix = ''
+                    OR ? = g.prefix
+                    OR substr(?, 1, length(g.prefix) + 1) = g.prefix || '/'
+                  )
+              )
+            )
+        )`,
+        [input.actorTokenId, input.repository.id, expected.path, expected.path],
+      );
+
+    if (containsCapability(input.requiredCapabilities, "read")) {
+      guards.addGuard(
+        "actor-read-grant",
+        `EXISTS (
+          SELECT 1
+          FROM tokens t
+          WHERE t.id = ?
+            AND (
+              t.role = 'admin'
+              OR EXISTS (
+                SELECT 1 FROM grants g
+                WHERE g.token_id = t.id
+                  AND g.repository_id = ?
+                  AND g.capability = 'read'
+                  AND (
+                    g.prefix = ''
+                    OR ? = g.prefix
+                    OR substr(?, 1, length(g.prefix) + 1) = g.prefix || '/'
+                  )
+              )
+            )
+        )`,
+        [input.actorTokenId, input.repository.id, expected.path, expected.path],
+      );
+    }
+
+    const descendantGrantSql = `
+      NOT EXISTS (
+        SELECT 1
+        FROM files f
+        WHERE f.repository_id = ? AND f.path >= ? AND f.path < ?
+          AND NOT EXISTS (
+            SELECT 1
+            FROM tokens t
+            WHERE t.id = ?
+              AND (
+                t.role = 'admin'
+                OR EXISTS (
+                  SELECT 1 FROM grants g
+                  WHERE g.token_id = t.id
+                    AND g.repository_id = f.repository_id
+                    AND g.capability = ?
+                    AND (
+                      g.prefix = ''
+                      OR f.path = g.prefix
+                      OR substr(f.path, 1, length(g.prefix) + 1) = g.prefix || '/'
+                    )
+                )
+              )
+          )
+      )`;
+
+    guards.addGuard("actor-descendant-delete-grants", descendantGrantSql, [
+      input.repository.id,
+      lower,
+      upper,
+      input.actorTokenId,
+      "delete",
+    ]);
+    if (containsCapability(input.requiredCapabilities, "read")) {
+      guards.addGuard("actor-descendant-read-grants", descendantGrantSql, [
+        input.repository.id,
+        lower,
+        upper,
+        input.actorTokenId,
+        "read",
+      ]);
+    }
+
+    guards
+      .addGuard(
+        "repository-current",
+        `EXISTS (
+          SELECT 1 FROM repositories
+          WHERE id = ? AND status = 'active' AND revision = ?
+        )`,
+        [input.repository.id, input.repository.revision],
+      )
+      .addGuard(
+        "directory-current",
+        `EXISTS (
+          SELECT 1 FROM directories
+          WHERE repository_id = ? AND path = ?
+            AND revision = ? AND created_at = ?
+        )`,
+        [input.repository.id, expected.path, expected.revision, expected.createdAt],
+      )
+      .addGuard(
+        "directory-file-count",
+        `(
+          SELECT COUNT(*) FROM files
+          WHERE repository_id = ? AND path >= ? AND path < ?
+        ) = ?`,
+        [input.repository.id, lower, upper, expected.fileCount],
+      )
+      .add(bumpAncestorDirectoriesStatement(this.#db, input.repository.id, expected.path))
+      .add(
+        this.#db
+          .prepare(`
+            UPDATE upload_operations
+            SET state = 'retired', retired_at = ?
+            WHERE state = 'published' AND outcome IS NOT NULL
+              AND id IN (
+                SELECT upload_id FROM files
+                WHERE repository_id = ? AND path >= ? AND path < ?
+              )
+          `)
+          .bind(now, input.repository.id, lower, upper),
+      )
+      .addGuard(
+        "operations-retired",
+        `NOT EXISTS (
+          SELECT 1
+          FROM files f
+          JOIN upload_operations o ON o.id = f.upload_id
+          WHERE f.repository_id = ? AND f.path >= ? AND f.path < ?
+            AND o.state <> 'retired'
+        )`,
+        [input.repository.id, lower, upper],
+      )
+      .add(
+        this.#db
+          .prepare(`
+            INSERT INTO audit_events (
+              actor_id, repository_id, path, action, outcome, request_id, created_at
+            )
+            SELECT ?, f.repository_id, f.path, 'delete', 'deleted', ?, ?
+            FROM files f
+            WHERE f.repository_id = ? AND f.path >= ? AND f.path < ?
+            ORDER BY f.path COLLATE BINARY
+          `)
+          .bind(input.actorTokenId, input.requestId, now, input.repository.id, lower, upper),
+      )
+      .add(
+        this.#db
+          .prepare(`
+            INSERT INTO audit_events (
+              actor_id, repository_id, path, action, outcome, request_id, created_at
+            ) VALUES (?, ?, ?, 'delete.directory', 'deleted', ?, ?)
+          `)
+          .bind(input.actorTokenId, input.repository.id, expected.path, input.requestId, now),
+      )
+      .add(
+        this.#db
+          .prepare(`
+            DELETE FROM files
+            WHERE repository_id = ? AND path >= ? AND path < ?
+          `)
+          .bind(input.repository.id, lower, upper),
+      )
+      .addGuard(
+        "files-removed",
+        `NOT EXISTS (
+          SELECT 1 FROM files
+          WHERE repository_id = ? AND path >= ? AND path < ?
+        )`,
+        [input.repository.id, lower, upper],
+      )
+      .add(
+        this.#db
+          .prepare(`
+            DELETE FROM directories
+            WHERE repository_id = ?
+              AND (path = ? OR (path >= ? AND path < ?))
+          `)
+          .bind(input.repository.id, expected.path, lower, upper),
+      )
+      .addGuard(
+        "directory-removed",
+        `NOT EXISTS (
+          SELECT 1 FROM directories
+          WHERE repository_id = ?
+            AND (path = ? OR (path >= ? AND path < ?))
+        )`,
+        [input.repository.id, expected.path, lower, upper],
+      );
+
+    try {
+      await this.#db.batch([...guards.finish()]);
+      return { kind: "deleted", directory: expected, deletedFiles: expected.fileCount };
+    } catch (error) {
+      throw await this.#diagnoseDirectoryDeleteFailure(error, input, now);
+    }
+  }
+
+  async #diagnoseDirectoryDeleteFailure(
+    error: unknown,
+    input: DirectoryDeleteCommitInput,
+    now: number,
+  ): Promise<DeleteServiceError> {
+    if (error instanceof DeleteServiceError) {
+      return error;
+    }
+    try {
+      const token = await this.#token(input.actorTokenId);
+      if (
+        token === null ||
+        token.role !== input.actorRole ||
+        token.revoked_at !== null ||
+        token.expires_at <= now
+      ) {
+        return new DeleteServiceError("TOKEN_INVALID");
+      }
+      const repository = await this.#repository(input.repository.id);
+      if (repository === null || repository.status !== "active") {
+        return new DeleteServiceError("NOT_FOUND");
+      }
+      if (repository.revision !== input.repository.revision) {
+        return new DeleteServiceError("REPOSITORY_REVISION_MISMATCH");
+      }
+      if (token.role !== "admin") {
+        for (const capability of input.requiredCapabilities) {
+          if (
+            !(await this.#hasGrant(
+              input.actorTokenId,
+              input.repository.id,
+              input.expectedDirectory.path,
+              capability,
+            ))
+          ) {
+            return new DeleteServiceError("FORBIDDEN");
+          }
+        }
+      }
+      const current = await this.findDirectory(input.repository.id, input.expectedDirectory.path);
+      if (
+        current === null ||
+        current.revision !== input.expectedDirectory.revision ||
+        current.createdAt !== input.expectedDirectory.createdAt ||
+        current.fileCount !== input.expectedDirectory.fileCount
+      ) {
+        return new DeleteServiceError("PRECONDITION_FAILED");
+      }
+      return new DeleteServiceError("DATABASE_ERROR");
+    } catch {
+      return new DeleteServiceError("DATABASE_ERROR");
     }
   }
 

@@ -127,11 +127,23 @@ export class D1Publication {
       guards.add(
         this.#db
           .prepare(`
-            INSERT INTO directories (repository_id, path, parent_path, name, created_at)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(repository_id, path) DO NOTHING
+            INSERT INTO directories (repository_id, path, parent_path, name, created_at, revision)
+            VALUES (?, ?, ?, ?, ?, 1)
+            ON CONFLICT(repository_id, path) DO UPDATE SET revision = directories.revision + 1
+            WHERE NOT EXISTS (
+              SELECT 1 FROM transaction_guards g
+              WHERE g.transaction_id = ?
+                AND g.name = 'publication-outcome:identical'
+            )
           `)
-          .bind(operation.repository_id, directoryPath, directoryParent, directoryName, now),
+          .bind(
+            operation.repository_id,
+            directoryPath,
+            directoryParent,
+            directoryName,
+            now,
+            guards.transactionId,
+          ),
       );
     }
 

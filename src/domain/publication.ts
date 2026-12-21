@@ -139,7 +139,12 @@ export interface DirectoryEntry {
   readonly kind: "directory";
   readonly name: string;
   readonly path: CanonicalPath;
+  readonly etag: string;
   readonly updatedAt: number;
+}
+
+export function directoryEtag(revision: number, createdAt: number): string {
+  return `"dir-r${revision}-${createdAt}"`;
 }
 
 export interface FileEntry {

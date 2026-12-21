@@ -103,7 +103,7 @@ function parseTarget(url: string): MavenDeleteTarget {
 }
 
 function mavenError(
-  status: 400 | 401 | 403 | 404 | 405 | 412 | 422 | 428 | 429 | 500 | 503,
+  status: 400 | 401 | 403 | 404 | 405 | 409 | 412 | 422 | 428 | 429 | 500 | 503,
   code: string,
   message: string,
   id: string,
@@ -475,6 +475,8 @@ function mapDeleteError(
       return mavenError(412, error.code, error.message, id);
     case "PRECONDITION_REQUIRED":
       return mavenError(428, error.code, error.message, id);
+    case "DIRECTORY_TOO_LARGE":
+      return mavenError(409, error.code, error.message, id);
     case "DATABASE_ERROR":
       emitDeleteDiagnostic("delete.storage.failure", error.code, id, diagnosticContext);
       return mavenError(503, error.code, error.message, id);

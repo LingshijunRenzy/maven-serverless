@@ -1,4 +1,4 @@
-import type { CatalogEntry, EntryPage } from "../../domain/publication";
+import { type CatalogEntry, directoryEtag, type EntryPage } from "../../domain/publication";
 import type { CanonicalPath } from "../../domain/types";
 import { CatalogError, invalidArgument } from "./errors";
 
@@ -39,6 +39,7 @@ interface DirectoryRow {
   readonly path: string;
   readonly size: number | null;
   readonly etag: string | null;
+  readonly revision: number | null;
   readonly updated_at: number;
 }
 
@@ -290,7 +291,7 @@ export class D1Directories {
 
     const result = await this.#db
       .prepare(`
-      SELECT kind, name, path, size, etag, updated_at
+      SELECT kind, name, path, size, etag, revision, updated_at
       FROM (
         SELECT
           'directory' AS kind,
@@ -298,6 +299,7 @@ export class D1Directories {
           path,
           NULL AS size,
           NULL AS etag,
+          revision,
           created_at AS updated_at
         FROM directories
         WHERE repository_id = ? AND parent_path = ? AND path <> ''
@@ -308,6 +310,7 @@ export class D1Directories {
           path,
           size,
           '"' || sha256 || '"' AS etag,
+          NULL AS revision,
           committed_at AS updated_at
         FROM files
         WHERE repository_id = ? AND parent_path = ?
@@ -323,10 +326,14 @@ export class D1Directories {
     const hasMore = result.results.length > limit;
     const items: CatalogEntry[] = visible.map((row) => {
       if (row.kind === "directory") {
+        if (row.revision === null) {
+          throw new CatalogError("DATABASE_ERROR");
+        }
         return {
           kind: "directory",
           name: row.name,
           path: row.path as CanonicalPath,
+          etag: directoryEtag(row.revision, row.updated_at),
           updatedAt: row.updated_at,
         };
       }

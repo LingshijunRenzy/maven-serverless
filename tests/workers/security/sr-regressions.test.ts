@@ -114,6 +114,7 @@ describe("permanent SR security regressions", { concurrent: false }, () => {
           kind: "directory",
           name: "1.0",
           path: "com/secret/private/1.0",
+          etag: expect.stringMatching(/^"dir-r[1-9][0-9]*-[0-9]+"$/u),
           updatedAt: expect.any(Number),
         },
       ],

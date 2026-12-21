@@ -6,6 +6,7 @@ import { D1Delete } from "../../../src/adapters/d1/delete";
 import { type DeleteCatalogPort, DeleteService } from "../../../src/application/delete";
 import type { ApplicationBindings, TokenMaterial } from "../../../src/application/tokens";
 import { parseDecodedLogicalPath } from "../../../src/domain/path";
+import { directoryEtag } from "../../../src/domain/publication";
 import { createFileDeleteApi } from "../../../src/http/api/delete";
 import { createMavenDeleteRouter } from "../../../src/http/maven-delete";
 import {
@@ -82,6 +83,172 @@ async function apiDelete(
     },
     env,
   );
+}
+
+async function apiDeleteDirectory(
+  application: Hono<{ Bindings: ApplicationBindings }>,
+  repositoryId: string,
+  path: string,
+  token: TokenMaterial,
+  ifMatch: string | null,
+  extraQuery = "",
+): Promise<Response> {
+  const headers = new Headers({ Authorization: bearer(token) });
+  if (ifMatch !== null) {
+    headers.set("If-Match", ifMatch);
+  }
+  return application.request(
+    `${DELETE_ORIGIN}/api/v1/repositories/${repositoryId}/directories?path=${encodeURIComponent(path)}${extraQuery}`,
+    {
+      method: "DELETE",
+      headers,
+    },
+    env,
+  );
+}
+
+async function directoryEtagFromApi(
+  application: Hono<{ Bindings: ApplicationBindings }>,
+  repositoryId: string,
+  directoryPath: string,
+  token: TokenMaterial,
+): Promise<string> {
+  const separator = directoryPath.lastIndexOf("/");
+  const parent = separator < 0 ? "" : directoryPath.slice(0, separator);
+  const response = await application.request(
+    `${DELETE_ORIGIN}/api/v1/repositories/${repositoryId}/entries?prefix=${encodeURIComponent(parent)}&limit=100`,
+    { headers: { Authorization: bearer(token) } },
+    env,
+  );
+  expect(response.status, await response.clone().text()).toBe(200);
+  const body = (await response.json()) as {
+    readonly items: readonly {
+      readonly kind: string;
+      readonly path: string;
+      readonly etag?: string;
+    }[];
+  };
+  const entry = body.items.find((item) => item.kind === "directory" && item.path === directoryPath);
+  if (entry?.etag === undefined) {
+    throw new Error(`Missing directory entry for ${directoryPath}`);
+  }
+  return entry.etag;
+}
+
+async function directoryRows(repositoryId: string): Promise<readonly string[]> {
+  const result = await env.DB.prepare(`
+    SELECT path FROM directories WHERE repository_id = ? ORDER BY path COLLATE BINARY
+  `)
+    .bind(repositoryId)
+    .all<{ readonly path: string }>();
+  return result.results.map((row) => row.path);
+}
+
+async function seedDirectPublishedFiles(
+  repositoryId: string,
+  actorTokenId: string,
+  directoryPath: string,
+  count: number,
+): Promise<void> {
+  const now = Date.now();
+  const segments = directoryPath.split("/");
+  const directoryStatements = segments.map((name, index) => {
+    const path = segments.slice(0, index + 1).join("/");
+    const parent = index === 0 ? "" : segments.slice(0, index).join("/");
+    return env.DB.prepare(`
+      INSERT INTO directories (repository_id, path, parent_path, name, created_at, revision)
+      VALUES (?, ?, ?, ?, ?, 1)
+      ON CONFLICT(repository_id, path) DO NOTHING
+    `).bind(repositoryId, path, parent, name, now);
+  });
+  await env.DB.batch(directoryStatements);
+
+  const md5 = "a".repeat(32);
+  const sha1 = "a".repeat(40);
+  const sha256 = "a".repeat(64);
+  const sha512 = "a".repeat(128);
+  const size = 1;
+  for (let start = 0; start < count; start += 25) {
+    const statements: D1PreparedStatement[] = [];
+    const end = Math.min(count, start + 25);
+    for (let index = start; index < end; index += 1) {
+      const id = crypto.randomUUID();
+      const name = `file-${String(index).padStart(3, "0")}.jar`;
+      const path = `${directoryPath}/${name}`;
+      const objectKey = `budget/${id}`;
+      statements.push(
+        env.DB.prepare(`
+          INSERT INTO upload_operations (
+            id, repository_id, path, object_key, actor_token_id, repository_revision,
+            state, created_at, expires_at, retired_at,
+            stored_size, stored_r2_etag, stored_md5, stored_sha1, stored_sha256, stored_sha512,
+            outcome, outcome_path, outcome_upload_id, outcome_object_key, outcome_size,
+            outcome_md5, outcome_sha1, outcome_sha256, outcome_sha512,
+            outcome_content_type, outcome_committed_at, outcome_revision
+          ) VALUES (
+            ?, ?, ?, ?, ?, 1,
+            'published', ?, ?, NULL,
+            ?, 'r2-budget', ?, ?, ?, ?,
+            'created', ?, ?, ?, ?,
+            ?, ?, ?, ?,
+            'application/octet-stream', ?, 1
+          )
+        `).bind(
+          id,
+          repositoryId,
+          path,
+          objectKey,
+          actorTokenId,
+          now,
+          now + 3_600_000,
+          size,
+          md5,
+          sha1,
+          sha256,
+          sha512,
+          path,
+          id,
+          objectKey,
+          size,
+          md5,
+          sha1,
+          sha256,
+          sha512,
+          now,
+        ),
+        env.DB.prepare(`
+          INSERT INTO files (
+            repository_id, path, upload_id, object_key, parent_path, name, size,
+            md5, sha1, sha256, sha512, content_type, committed_at, revision
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'application/octet-stream', ?, 1)
+        `).bind(
+          repositoryId,
+          path,
+          id,
+          objectKey,
+          directoryPath,
+          name,
+          size,
+          md5,
+          sha1,
+          sha256,
+          sha512,
+          now,
+        ),
+      );
+    }
+    await env.DB.batch(statements);
+  }
+}
+
+async function publishedFilesUnder(repositoryId: string, directoryPath: string): Promise<number> {
+  const row = await env.DB.prepare(`
+    SELECT COUNT(*) AS count FROM files
+    WHERE repository_id = ? AND path >= ? AND path < ?
+  `)
+    .bind(repositoryId, `${directoryPath}/`, `${directoryPath}0`)
+    .first<{ readonly count: number }>();
+  return row?.count ?? -1;
 }
 
 async function pointer(repositoryId: string, path: string) {
@@ -523,6 +690,8 @@ describe("CP08 explicit file deletion", { concurrent: false }, () => {
         await adapter.deleteFile(input);
         throw new Error("simulated lost delete response");
       },
+      findDirectory: (repositoryId, targetPath) => adapter.findDirectory(repositoryId, targetPath),
+      deleteDirectory: (input) => adapter.deleteDirectory(input),
     };
     const application = deleteApiAppWithService(() => new DeleteService({ catalog }));
 
@@ -732,6 +901,8 @@ describe("CP08 explicit file deletion", { concurrent: false }, () => {
           await scenario.mutate(actor.tokenId, fixture.repositoryId, scenario.path);
           return adapter.deleteFile(input);
         },
+        findDirectory: (repositoryId, path) => adapter.findDirectory(repositoryId, path),
+        deleteDirectory: (input) => adapter.deleteDirectory(input),
       };
       const service = new DeleteService({ catalog: guardedCatalog });
 
@@ -758,5 +929,646 @@ describe("CP08 explicit file deletion", { concurrent: false }, () => {
       });
       await cleanupMaven();
     }
+  });
+});
+
+describe("Recursive directory deletion", { concurrent: false }, () => {
+  beforeEach(cleanupMaven);
+  afterEach(cleanupMaven);
+
+  it("recursively deletes a directory tree atomically while retaining sibling prefixes and R2 objects", async () => {
+    const fixture = await seedMaven({ versionPolicy: "mixed", allowRedeploy: true });
+    const application = createApplication();
+    const targetPaths = [
+      "com/acme/tree/1.0/a.jar",
+      "com/acme/tree/1.0/sub/b.jar",
+      "com/acme/tree/maven-metadata.xml",
+    ] as const;
+    const siblingPath = "com/acme/tree-sibling/1.0/sibling.jar";
+    for (const path of [...targetPaths, siblingPath]) {
+      const body = path.endsWith("maven-metadata.xml")
+        ? "<metadata><groupId>com.acme</groupId><artifactId>tree</artifactId></metadata>"
+        : `tree:${path}`;
+      const uploaded = await uploadBytes(
+        application,
+        fixture,
+        path,
+        new TextEncoder().encode(body),
+      );
+      expect(uploaded.status, await uploaded.text()).toBe(201);
+    }
+    const targetPointers = await Promise.all(
+      targetPaths.map((path) => pointer(fixture.repositoryId, path)),
+    );
+    const siblingPointer = await pointer(fixture.repositoryId, siblingPath);
+    const etag = await directoryEtagFromApi(
+      application,
+      fixture.repositoryId,
+      "com/acme/tree",
+      fixture.token,
+    );
+    const readDelete = await addMavenToken(fixture.repositoryId, {
+      capabilities: ["read", "delete"],
+      grantPrefix: "com/acme/tree",
+    });
+
+    const response = await apiDeleteDirectory(
+      application,
+      fixture.repositoryId,
+      "com/acme/tree",
+      readDelete,
+      etag,
+    );
+    const responseClone = response.clone();
+    expect(response.status, await response.text()).toBe(204);
+    expect(await responseClone.text()).toBe("");
+
+    for (const path of targetPaths) {
+      expect(await pointer(fixture.repositoryId, path)).toBeNull();
+    }
+    expect(await pointer(fixture.repositoryId, siblingPath)).toEqual(siblingPointer);
+    for (const target of targetPointers) {
+      const operation = await env.DB.prepare(`
+        SELECT state, retired_at FROM upload_operations WHERE id = ?
+      `)
+        .bind(target?.upload_id ?? "")
+        .first<{ readonly state: string; readonly retired_at: number | null }>();
+      expect(operation).toMatchObject({ state: "retired" });
+      expect(operation?.retired_at).toEqual(expect.any(Number));
+      expect(await env.R2_ARTIFACTS.head(target?.object_key ?? "")).not.toBeNull();
+    }
+
+    const remainingDirectories = await directoryRows(fixture.repositoryId);
+    expect(remainingDirectories).toContain("com/acme");
+    expect(remainingDirectories).toContain("com/acme/tree-sibling");
+    expect(remainingDirectories).toContain("com/acme/tree-sibling/1.0");
+    expect(
+      remainingDirectories.some(
+        (path) => path === "com/acme/tree" || path.startsWith("com/acme/tree/"),
+      ),
+    ).toBe(false);
+
+    const audits = await env.DB.prepare(`
+      SELECT path, action, outcome FROM audit_events
+      WHERE repository_id = ? AND action IN ('delete', 'delete.directory')
+      ORDER BY id
+    `)
+      .bind(fixture.repositoryId)
+      .all<{ readonly path: string; readonly action: string; readonly outcome: string }>();
+    expect(audits.results).toEqual([
+      ...targetPaths.map((path) => ({ path, action: "delete", outcome: "deleted" })),
+      { path: "com/acme/tree", action: "delete.directory", outcome: "deleted" },
+    ]);
+
+    const checksum = await application.request(
+      `${DELETE_ORIGIN}/maven/${fixture.slug}/com/acme/tree/1.0/a.jar.sha256`,
+      { headers: { Authorization: bearer(fixture.token) } },
+      env,
+    );
+    expect(checksum.status).toBe(404);
+    const sibling = await application.request(
+      `${DELETE_ORIGIN}/maven/${fixture.slug}/${siblingPath}`,
+      { headers: { Authorization: bearer(fixture.token) } },
+      env,
+    );
+    expect(sibling.status).toBe(200);
+
+    const retried = await apiDeleteDirectory(
+      application,
+      fixture.repositoryId,
+      "com/acme/tree",
+      readDelete,
+      etag,
+    );
+    expect(retried.status).toBe(404);
+  });
+
+  it("enforces read and delete coverage for the directory and rejects prefix bypasses", async () => {
+    const fixture = await seedMaven({ versionPolicy: "mixed" });
+    const application = createApplication();
+    const paths = {
+      example: "com/example/1.0/a.jar",
+      example2: "com/example2/1.0/b.jar",
+      nested: "com/example/tree/1.0/c.jar",
+    } as const;
+    for (const path of Object.values(paths)) {
+      expect(
+        (await uploadBytes(application, fixture, path, new TextEncoder().encode(path))).status,
+      ).toBe(201);
+    }
+    const exampleEtag = await directoryEtagFromApi(
+      application,
+      fixture.repositoryId,
+      "com/example",
+      fixture.token,
+    );
+    const example2Etag = await directoryEtagFromApi(
+      application,
+      fixture.repositoryId,
+      "com/example2",
+      fixture.token,
+    );
+    const readOnly = await addMavenToken(fixture.repositoryId, {
+      capabilities: ["read"],
+      grantPrefix: "com/example",
+    });
+    const deleteOnly = await addMavenToken(fixture.repositoryId, {
+      capabilities: ["delete"],
+      grantPrefix: "com/example",
+    });
+    const nestedOnly = await addMavenToken(fixture.repositoryId, {
+      capabilities: ["read", "delete"],
+      grantPrefix: "com/example/tree",
+    });
+    const scoped = await addMavenToken(fixture.repositoryId, {
+      capabilities: ["read", "delete"],
+      grantPrefix: "com/example",
+    });
+
+    expect(
+      (
+        await apiDeleteDirectory(
+          application,
+          fixture.repositoryId,
+          "com/example",
+          readOnly,
+          exampleEtag,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await apiDeleteDirectory(
+          application,
+          fixture.repositoryId,
+          "com/example",
+          deleteOnly,
+          exampleEtag,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await apiDeleteDirectory(
+          application,
+          fixture.repositoryId,
+          "com/example",
+          nestedOnly,
+          exampleEtag,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await apiDeleteDirectory(
+          application,
+          fixture.repositoryId,
+          "com/example2",
+          scoped,
+          example2Etag,
+        )
+      ).status,
+    ).toBe(403);
+    const anonymous = await application.request(
+      `${DELETE_ORIGIN}/api/v1/repositories/${fixture.repositoryId}/directories?path=${encodeURIComponent("com/example")}`,
+      { method: "DELETE", headers: { "If-Match": exampleEtag } },
+      env,
+    );
+    expect(anonymous.status).toBe(401);
+    for (const path of Object.values(paths)) {
+      expect(await pointer(fixture.repositoryId, path)).not.toBeNull();
+    }
+
+    const deleted = await apiDeleteDirectory(
+      application,
+      fixture.repositoryId,
+      "com/example",
+      scoped,
+      exampleEtag,
+    );
+    expect(deleted.status, await deleted.text()).toBe(204);
+    expect(await pointer(fixture.repositoryId, paths.example)).toBeNull();
+    expect(await pointer(fixture.repositoryId, paths.nested)).toBeNull();
+    expect(await pointer(fixture.repositoryId, paths.example2)).not.toBeNull();
+
+    const adminDeleted = await apiDeleteDirectory(
+      application,
+      fixture.repositoryId,
+      "com/example2",
+      fixture.token,
+      example2Etag,
+    );
+    expect(adminDeleted.status, await adminDeleted.text()).toBe(204);
+    expect(await pointer(fixture.repositoryId, paths.example2)).toBeNull();
+  });
+
+  it("rejects invalid directory paths, checksum paths, and file targets without mutation", async () => {
+    const fixture = await seedMaven({ versionPolicy: "mixed" });
+    const application = createApplication();
+    const filePath = "com/acme/tree/1.0/a.jar";
+    expect(
+      (await uploadBytes(application, fixture, filePath, new TextEncoder().encode("a"))).status,
+    ).toBe(201);
+    const placeholderTag = '"dir-r1-0"';
+
+    const noPath = await application.request(
+      `${DELETE_ORIGIN}/api/v1/repositories/${fixture.repositoryId}/directories`,
+      {
+        method: "DELETE",
+        headers: { Authorization: bearer(fixture.token), "If-Match": placeholderTag },
+      },
+      env,
+    );
+    expect(noPath.status).toBe(400);
+    expect(
+      (
+        await apiDeleteDirectory(
+          application,
+          fixture.repositoryId,
+          "com/acme/tree",
+          fixture.token,
+          placeholderTag,
+          "&recursive=true",
+        )
+      ).status,
+    ).toBe(400);
+    const invalidPaths = [
+      "",
+      ".",
+      "..",
+      "com/acme/",
+      "/com/acme/tree",
+      "com/acme/../tree",
+      "com/acme/*",
+      "com/acme/tree/1.0/a.jar.sha1",
+      "com/acme/tree/1.0/a.jar.md5",
+    ] as const;
+    for (const path of invalidPaths) {
+      const response = await apiDeleteDirectory(
+        application,
+        fixture.repositoryId,
+        path,
+        fixture.token,
+        placeholderTag,
+      );
+      expect(response.status, path).toBe(400);
+    }
+    expect(
+      (
+        await apiDeleteDirectory(
+          application,
+          "not-a-repository-id",
+          "com/acme/tree",
+          fixture.token,
+          placeholderTag,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await apiDeleteDirectory(
+          application,
+          fixture.repositoryId,
+          filePath,
+          fixture.token,
+          placeholderTag,
+        )
+      ).status,
+    ).toBe(404);
+    for (const invalidTag of [
+      `W/"${"a".repeat(64)}"`,
+      `"${"a".repeat(64)}", "${"b".repeat(64)}"`,
+    ]) {
+      expect(
+        (
+          await apiDeleteDirectory(
+            application,
+            fixture.repositoryId,
+            "com/acme/tree",
+            fixture.token,
+            invalidTag,
+          )
+        ).status,
+      ).toBe(400);
+    }
+    expect(await pointer(fixture.repositoryId, filePath)).not.toBeNull();
+  });
+
+  it("distinguishes missing and existing empty directories and requires a matching precondition", async () => {
+    const fixture = await seedMaven({ versionPolicy: "mixed" });
+    const application = createApplication();
+    const filePath = "com/acme/empty/1.0/a.jar";
+    expect(
+      (await uploadBytes(application, fixture, filePath, new TextEncoder().encode("a"))).status,
+    ).toBe(201);
+    const current = await pointer(fixture.repositoryId, filePath);
+    const single = await application.request(
+      `${DELETE_ORIGIN}/api/v1/repositories/${fixture.repositoryId}/files?path=${encodeURIComponent(filePath)}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: bearer(fixture.token),
+          "If-Match": `"${current?.sha256 ?? ""}"`,
+        },
+      },
+      env,
+    );
+    expect(single.status, await single.text()).toBe(204);
+    const emptyDirectory = "com/acme/empty/1.0";
+    const etag = await directoryEtagFromApi(
+      application,
+      fixture.repositoryId,
+      emptyDirectory,
+      fixture.token,
+    );
+
+    expect(
+      (
+        await apiDeleteDirectory(
+          application,
+          fixture.repositoryId,
+          "com/acme/missing",
+          fixture.token,
+          '"dir-r1-0"',
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await apiDeleteDirectory(
+          application,
+          fixture.repositoryId,
+          emptyDirectory,
+          fixture.token,
+          null,
+        )
+      ).status,
+    ).toBe(428);
+    expect(
+      (
+        await apiDeleteDirectory(
+          application,
+          fixture.repositoryId,
+          emptyDirectory,
+          fixture.token,
+          '"dir-r1-0"',
+        )
+      ).status,
+    ).toBe(412);
+    const deleted = await apiDeleteDirectory(
+      application,
+      fixture.repositoryId,
+      emptyDirectory,
+      fixture.token,
+      etag,
+    );
+    expect(deleted.status, await deleted.text()).toBe(204);
+    expect(await directoryRows(fixture.repositoryId)).not.toContain(emptyDirectory);
+    expect(await directoryRows(fixture.repositoryId)).toContain("com/acme/empty");
+    expect(
+      (
+        await apiDeleteDirectory(
+          application,
+          fixture.repositoryId,
+          emptyDirectory,
+          fixture.token,
+          etag,
+        )
+      ).status,
+    ).toBe(404);
+  });
+
+  it("returns 412 when a directory changes after its ETag snapshot", async () => {
+    const fixture = await seedMaven({ versionPolicy: "mixed", allowRedeploy: true });
+    const application = createApplication();
+    const firstPath = "com/acme/stable/1.0/a.jar";
+    const secondPath = "com/acme/stable/1.0/b.jar";
+    expect(
+      (await uploadBytes(application, fixture, firstPath, new TextEncoder().encode("a"))).status,
+    ).toBe(201);
+    const staleEtag = await directoryEtagFromApi(
+      application,
+      fixture.repositoryId,
+      "com/acme/stable",
+      fixture.token,
+    );
+    expect(
+      (await uploadBytes(application, fixture, secondPath, new TextEncoder().encode("b"))).status,
+    ).toBe(201);
+    const freshEtag = await directoryEtagFromApi(
+      application,
+      fixture.repositoryId,
+      "com/acme/stable",
+      fixture.token,
+    );
+    expect(freshEtag).not.toBe(staleEtag);
+
+    const stale = await apiDeleteDirectory(
+      application,
+      fixture.repositoryId,
+      "com/acme/stable",
+      fixture.token,
+      staleEtag,
+    );
+    expect(stale.status).toBe(412);
+    expect(await pointer(fixture.repositoryId, firstPath)).not.toBeNull();
+    expect(await pointer(fixture.repositoryId, secondPath)).not.toBeNull();
+    expect(
+      await env.DB.prepare(`
+        SELECT COUNT(*) AS count FROM audit_events
+        WHERE repository_id = ? AND action IN ('delete', 'delete.directory')
+      `)
+        .bind(fixture.repositoryId)
+        .first<{ readonly count: number }>(),
+    ).toEqual({ count: 0 });
+
+    const deleted = await apiDeleteDirectory(
+      application,
+      fixture.repositoryId,
+      "com/acme/stable",
+      fixture.token,
+      freshEtag,
+    );
+    expect(deleted.status, await deleted.text()).toBe(204);
+    expect(await pointer(fixture.repositoryId, firstPath)).toBeNull();
+    expect(await pointer(fixture.repositoryId, secondPath)).toBeNull();
+  });
+
+  it("returns 412 when the directory changes between snapshot and commit", async () => {
+    const fixture = await seedMaven({ versionPolicy: "mixed" });
+    const application = createApplication();
+    const filePath = "com/acme/race/1.0/a.jar";
+    expect(
+      (await uploadBytes(application, fixture, filePath, new TextEncoder().encode("a"))).status,
+    ).toBe(201);
+    const actor = await addMavenToken(fixture.repositoryId, {
+      capabilities: ["read", "delete"],
+      grantPrefix: "",
+    });
+    const adapter = new D1Delete(env.DB, { now: () => Date.now() });
+    let mutated = false;
+    const catalog: DeleteCatalogPort = {
+      authorize: (input) => adapter.authorize(input),
+      findFile: (repositoryId, path) => adapter.findFile(repositoryId, path),
+      findRetiredFile: (repositoryId, path, sha256) =>
+        adapter.findRetiredFile(repositoryId, path, sha256),
+      deleteFile: (input) => adapter.deleteFile(input),
+      findDirectory: (repositoryId, path) => adapter.findDirectory(repositoryId, path),
+      deleteDirectory: async (input) => {
+        if (!mutated) {
+          mutated = true;
+          await env.DB.prepare(`
+            UPDATE directories SET revision = revision + 1
+            WHERE repository_id = ? AND path = ?
+          `)
+            .bind(fixture.repositoryId, "com/acme/race")
+            .run();
+        }
+        return adapter.deleteDirectory(input);
+      },
+    };
+    const service = new DeleteService({ catalog });
+    const snapshot = await adapter.findDirectory(
+      fixture.repositoryId,
+      parseDecodedLogicalPath("com/acme/race"),
+    );
+    expect(snapshot).not.toBeNull();
+    if (snapshot === null) {
+      throw new Error("Missing directory snapshot");
+    }
+
+    await expect(
+      service.deleteDirectory({
+        actorTokenId: actor.tokenId,
+        actorRole: "service",
+        repositoryId: fixture.repositoryId,
+        path: parseDecodedLogicalPath("com/acme/race"),
+        ifMatch: directoryEtag(snapshot.revision, snapshot.createdAt),
+        requiredCapabilities: ["read", "delete"],
+        requirePrecondition: true,
+        requestId: "req_directory_race",
+      }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    expect(await pointer(fixture.repositoryId, filePath)).not.toBeNull();
+    expect(await directoryRows(fixture.repositoryId)).toContain("com/acme/race");
+  });
+
+  it("rolls back files, directories, operations, and audit when a late batch statement fails", async () => {
+    const fixture = await seedMaven({ versionPolicy: "mixed", allowRedeploy: true });
+    const application = createApplication();
+    const paths = ["com/acme/rollback-dir/1.0/a.jar", "com/acme/rollback-dir/1.0/sub/b.jar"];
+    for (const path of paths) {
+      expect(
+        (await uploadBytes(application, fixture, path, new TextEncoder().encode(path))).status,
+      ).toBe(201);
+    }
+    const beforeCounts = await counts(fixture.repositoryId);
+    const beforeDirectories = await directoryRows(fixture.repositoryId);
+    const adapter = new D1Delete(env.DB, { now: () => Date.now() });
+    const snapshot = await adapter.findDirectory(
+      fixture.repositoryId,
+      parseDecodedLogicalPath("com/acme/rollback-dir"),
+    );
+    if (snapshot === null) {
+      throw new Error("Missing directory snapshot");
+    }
+
+    await expect(
+      adapter.deleteDirectory({
+        actorTokenId: fixture.token.tokenId,
+        actorRole: "admin",
+        repository: {
+          id: fixture.repositoryId,
+          slug: fixture.slug,
+          visibility: "private",
+          versionPolicy: "mixed",
+          allowRedeploy: true,
+          status: "active",
+          revision: 1,
+        },
+        expectedDirectory: snapshot,
+        ifMatch: directoryEtag(snapshot.revision, snapshot.createdAt),
+        requiredCapabilities: ["read", "delete"],
+        requestId: "x".repeat(201),
+      }),
+    ).rejects.toMatchObject({ code: "DATABASE_ERROR" });
+
+    expect(await pointer(fixture.repositoryId, paths[0] ?? "")).not.toBeNull();
+    expect(await pointer(fixture.repositoryId, paths[1] ?? "")).not.toBeNull();
+    expect(await counts(fixture.repositoryId)).toEqual(beforeCounts);
+    expect(await directoryRows(fixture.repositoryId)).toEqual(beforeDirectories);
+    expect(
+      await env.DB.prepare(`
+        SELECT COUNT(*) AS count FROM upload_operations
+        WHERE repository_id = ? AND state = 'published'
+      `)
+        .bind(fixture.repositoryId)
+        .first<{ readonly count: number }>(),
+    ).toEqual({ count: 2 });
+  });
+
+  it("rejects more than 100 files before mutation and allows exactly 100 files", async () => {
+    const fixture = await seedMaven({ versionPolicy: "mixed" });
+    const application = createApplication();
+    await seedDirectPublishedFiles(
+      fixture.repositoryId,
+      fixture.token.tokenId,
+      "com/acme/budget/many",
+      101,
+    );
+    const tooLargeEtag = await directoryEtagFromApi(
+      application,
+      fixture.repositoryId,
+      "com/acme/budget/many",
+      fixture.token,
+    );
+    const tooLarge = await apiDeleteDirectory(
+      application,
+      fixture.repositoryId,
+      "com/acme/budget/many",
+      fixture.token,
+      tooLargeEtag,
+    );
+    expect(tooLarge.status).toBe(409);
+    expect(await tooLarge.json()).toMatchObject({
+      error: { code: "DIRECTORY_TOO_LARGE" },
+    });
+    expect(await publishedFilesUnder(fixture.repositoryId, "com/acme/budget/many")).toBe(101);
+    expect(await directoryRows(fixture.repositoryId)).toContain("com/acme/budget/many");
+
+    await seedDirectPublishedFiles(
+      fixture.repositoryId,
+      fixture.token.tokenId,
+      "com/acme/budget/exact",
+      100,
+    );
+    const exactEtag = await directoryEtagFromApi(
+      application,
+      fixture.repositoryId,
+      "com/acme/budget/exact",
+      fixture.token,
+    );
+    const deleted = await apiDeleteDirectory(
+      application,
+      fixture.repositoryId,
+      "com/acme/budget/exact",
+      fixture.token,
+      exactEtag,
+    );
+    expect(deleted.status, await deleted.text()).toBe(204);
+    expect(await publishedFilesUnder(fixture.repositoryId, "com/acme/budget/exact")).toBe(0);
+    expect(await directoryRows(fixture.repositoryId)).not.toContain("com/acme/budget/exact");
+    expect(await publishedFilesUnder(fixture.repositoryId, "com/acme/budget/many")).toBe(101);
+    expect(
+      await env.DB.prepare(`
+        SELECT
+          SUM(CASE WHEN action = 'delete' THEN 1 ELSE 0 END) AS file_deletes,
+          SUM(CASE WHEN action = 'delete.directory' THEN 1 ELSE 0 END) AS directory_deletes
+        FROM audit_events
+        WHERE repository_id = ? AND path LIKE 'com/acme/budget/exact%'
+      `)
+        .bind(fixture.repositoryId)
+        .first<{ readonly file_deletes: number; readonly directory_deletes: number }>(),
+    ).toEqual({ file_deletes: 100, directory_deletes: 1 });
   });
 });

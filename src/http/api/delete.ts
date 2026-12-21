@@ -51,7 +51,7 @@ function emitDeleteApiDiagnostic(
 function failure(
   context: ApiContext,
   id: string,
-  status: 400 | 401 | 403 | 404 | 412 | 428 | 500 | 503,
+  status: 400 | 401 | 403 | 404 | 409 | 412 | 428 | 500 | 503,
   code: string,
   message: string,
 ): Response {
@@ -105,6 +105,8 @@ function mapFailure(
       return failure(context, id, 412, error.code, error.message);
     case "PRECONDITION_REQUIRED":
       return failure(context, id, 428, error.code, error.message);
+    case "DIRECTORY_TOO_LARGE":
+      return failure(context, id, 409, error.code, error.message);
     case "DATABASE_ERROR":
       emitDeleteApiDiagnostic("delete.storage.failure", error.code, id, diagnosticContext);
       return failure(context, id, 503, error.code, error.message);
@@ -135,6 +137,52 @@ export function createFileDeleteApi(options: DeleteApiOptions): Hono<ApiEnv> {
       const parsedPath = parseExactFilePath(context.req.url);
       path = parsedPath;
       const result = await (options.service?.(context.env) ?? defaultService(context.env)).delete({
+        actorTokenId: principal.tokenId,
+        actorRole: principal.role,
+        repositoryId,
+        path: parsedPath,
+        ifMatch: context.req.header("If-Match") ?? null,
+        requiredCapabilities: ["read", "delete"],
+        requirePrecondition: true,
+        requestId: id,
+      });
+      if (result.kind === "missing") {
+        throw new DeleteServiceError("NOT_FOUND");
+      }
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "Cache-Control": "no-store",
+          "X-Request-ID": id,
+        },
+      });
+    } catch (error) {
+      if (error instanceof DomainError) {
+        return failure(context, id, 400, "INVALID_INPUT", "Delete request is invalid");
+      }
+      return mapFailure(context, id, error, diagnosticContext());
+    }
+  });
+
+  router.delete("/repositories/:id/directories", async (context) => {
+    const id = requestId();
+    let repositoryId: string | null = null;
+    let path: CanonicalPath | null = null;
+    const diagnosticContext = (): DeleteApiDiagnosticContext => ({ repositoryId, path });
+    try {
+      repositoryId = context.req.param("id");
+      if (!REPOSITORY_ID_PATTERN.test(repositoryId)) {
+        throw new DeleteServiceError("INVALID_INPUT");
+      }
+      const principal = await options.resolvePrincipal(context);
+      if (principal.kind === "anonymous") {
+        throw new DeleteServiceError("AUTHENTICATION_REQUIRED");
+      }
+      const parsedPath = parseExactFilePath(context.req.url);
+      path = parsedPath;
+      const result = await (
+        options.service?.(context.env) ?? defaultService(context.env)
+      ).deleteDirectory({
         actorTokenId: principal.tokenId,
         actorRole: principal.role,
         repositoryId,

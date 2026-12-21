@@ -222,7 +222,15 @@ describe("CP07 browse projection and audit pagination", { concurrent: false }, (
     expect(rootResponse.status).toBe(200);
     expect(rootResponse.headers.get("Cache-Control")).toBe("no-store");
     expect(await page(rootResponse)).toEqual({
-      items: [{ kind: "directory", name: "com", path: "com", updatedAt: expect.any(Number) }],
+      items: [
+        {
+          kind: "directory",
+          name: "com",
+          path: "com",
+          etag: expect.stringMatching(/^"dir-r[1-9][0-9]*-[0-9]+"$/u),
+          updatedAt: expect.any(Number),
+        },
+      ],
       nextCursor: null,
     });
 
@@ -231,7 +239,13 @@ describe("CP07 browse projection and audit pagination", { concurrent: false }, (
       { Authorization: reader.header },
     );
     expect((await page(comResponse)).items).toEqual([
-      { kind: "directory", name: "acme", path: "com/acme", updatedAt: expect.any(Number) },
+      {
+        kind: "directory",
+        name: "acme",
+        path: "com/acme",
+        etag: expect.stringMatching(/^"dir-r[1-9][0-9]*-[0-9]+"$/u),
+        updatedAt: expect.any(Number),
+      },
     ]);
 
     const first = await browseRequest(
@@ -295,7 +309,13 @@ describe("CP07 browse projection and audit pagination", { concurrent: false }, (
     );
     expect(await page(ancestor)).toEqual({
       items: [
-        { kind: "directory", name: "1.0", path: parentPrefix, updatedAt: expect.any(Number) },
+        {
+          kind: "directory",
+          name: "1.0",
+          path: parentPrefix,
+          etag: expect.stringMatching(/^"dir-r[1-9][0-9]*-[0-9]+"$/u),
+          updatedAt: expect.any(Number),
+        },
       ],
       nextCursor: null,
     });
@@ -394,7 +414,15 @@ describe("CP07 browse projection and audit pagination", { concurrent: false }, (
     const boundaryBody = await boundary.text();
     expect(boundary.status, boundaryBody).toBe(200);
     expect(JSON.parse(boundaryBody) as BrowsePage).toEqual({
-      items: [{ kind: "directory", name: "acme", path: "com/acme", updatedAt: expect.any(Number) }],
+      items: [
+        {
+          kind: "directory",
+          name: "acme",
+          path: "com/acme",
+          etag: expect.stringMatching(/^"dir-r[1-9][0-9]*-[0-9]+"$/u),
+          updatedAt: expect.any(Number),
+        },
+      ],
       nextCursor: null,
     });
     expect(boundaryBody).not.toContain("acmecorp");
@@ -406,7 +434,13 @@ describe("CP07 browse projection and audit pagination", { concurrent: false }, (
     );
     expect(await page(caseAndSegmentBoundary)).toEqual({
       items: [
-        { kind: "directory", name: "demo", path: "com/acme/demo", updatedAt: expect.any(Number) },
+        {
+          kind: "directory",
+          name: "demo",
+          path: "com/acme/demo",
+          etag: expect.stringMatching(/^"dir-r[1-9][0-9]*-[0-9]+"$/u),
+          updatedAt: expect.any(Number),
+        },
       ],
       nextCursor: null,
     });

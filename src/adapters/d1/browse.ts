@@ -4,7 +4,7 @@ import type {
   BrowseRepositoryPort,
   VisibleFileInfo,
 } from "../../application/browse";
-import type { EntryPage, TokenRole } from "../../domain/publication";
+import { directoryEtag, type EntryPage, type TokenRole } from "../../domain/publication";
 import type { CanonicalPath } from "../../domain/types";
 import {
   D1CursorSigningKeyStore,
@@ -364,7 +364,7 @@ export class D1Browse implements BrowseRepositoryPort {
             NULL AS sha512,
             NULL AS content_type,
             d.created_at AS committed_at,
-            NULL AS revision
+            d.revision AS revision
           FROM directories d
           JOIN repositories r ON r.id = d.repository_id
           WHERE d.repository_id = ?
@@ -433,10 +433,14 @@ export class D1Browse implements BrowseRepositoryPort {
         throw new CatalogError("DATABASE_ERROR");
       }
       if (row.kind === "directory") {
+        if (row.revision === null) {
+          throw new CatalogError("DATABASE_ERROR");
+        }
         return {
           kind: "directory" as const,
           name: row.name,
           path: row.path as CanonicalPath,
+          etag: directoryEtag(row.revision, row.committed_at),
           updatedAt: row.committed_at,
         };
       }
