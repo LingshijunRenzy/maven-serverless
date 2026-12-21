@@ -55,7 +55,7 @@ function resolvePointer(document: unknown, reference: string): unknown {
   return current;
 }
 
-describe("published API documentation", { concurrent: false }, () => {
+describe("published OpenAPI specification", { concurrent: false }, () => {
   it("serves the OpenAPI 3.1 specification unauthenticated with the right headers", async () => {
     const response = await request("/openapi.json");
     expect(response.status).toBe(200);
@@ -72,6 +72,9 @@ describe("published API documentation", { concurrent: false }, () => {
     expect(document.tags.map((tag) => tag.name)).toEqual(
       expect.arrayContaining(["System", "Management API", "Maven"]),
     );
+    expect(Object.keys(document.paths)).toContain("/api/v1/repositories");
+    expect(Object.keys(document.paths)).toContain("/maven/{slug}/{path}");
+    expect(Object.keys(document.paths)).not.toContain("/api-docs");
   });
 
   it("documents the real management, Maven, and system endpoints and operations", async () => {
@@ -80,7 +83,6 @@ describe("published API documentation", { concurrent: false }, () => {
     const expectedOperations: Readonly<Record<string, readonly string[]>> = {
       "/healthz": ["get"],
       "/openapi.json": ["get"],
-      "/api-docs": ["get"],
       "/api/v1/bootstrap": ["post"],
       "/api/v1/session": ["post", "get", "delete"],
       "/api/v1/repositories": ["get", "post"],
@@ -175,55 +177,19 @@ describe("published API documentation", { concurrent: false }, () => {
     expect(directoriesDelete.description).toContain("atomic");
   });
 
-  it("serves a CSP-compatible, self-hosted API docs page and its assets unauthenticated", async () => {
-    const page = await request("/api-docs");
-    expect(page.status).toBe(200);
-    expect(page.headers.get("Content-Type")).toMatch(/^text\/html\b/iu);
-    expect(page.headers.get("Cache-Control")).toBe("no-store");
-    expect(page.headers.get("X-Content-Type-Options")).toBe("nosniff");
-    const csp = page.headers.get("Content-Security-Policy") ?? "";
-    expect(csp).toContain("default-src 'self'");
-    expect(csp).toContain("script-src 'self'");
-    expect(csp).toContain("style-src 'self'");
-    expect(csp).not.toContain("unsafe-inline");
-
-    const html = await page.text();
-    expect(html).toContain('href="/assets/api-docs.css"');
-    expect(html).toContain('src="/assets/api-docs.js"');
-    expect(html).toContain('data-openapi-url="/openapi.json"');
-    expect(html).toContain("Loading API specification");
-    expect(html).not.toMatch(/<script(?![^>]*\bsrc=)/iu);
-    expect(html).not.toMatch(/\sstyle\s*=/iu);
-    expect(html).not.toContain("https://");
-    expect(html).not.toContain("http://");
-
-    for (const [asset, contentType] of [
-      ["/assets/api-docs.js", /^text\/javascript\b|^application\/javascript\b/iu],
-      ["/assets/api-docs.css", /^text\/css\b/iu],
-    ] as const) {
-      const response = await request(asset);
-      expect(response.status, asset).toBe(200);
-      expect(response.headers.get("Content-Type") ?? "", asset).toMatch(contentType);
-      expect(response.headers.get("Cache-Control"), asset).toBe("no-store");
-      const body = await response.text();
-      expect(body.length, asset).toBeGreaterThan(0);
-      expect(body, asset).not.toContain("http://");
-      expect(body, asset).not.toContain("https://");
-      expect(body, asset).not.toContain("//cdn");
+  it("returns 404 for the withdrawn API docs page and its static assets", async () => {
+    for (const path of ["/api-docs", "/api-docs/", "/assets/api-docs.js", "/assets/api-docs.css"]) {
+      const response = await request(path);
+      expect(response.status, path).toBe(404);
     }
-
-    const script = await (await request("/assets/api-docs.js")).text();
-    expect(script).toContain("/openapi.json");
-    expect(script).not.toContain("innerHTML");
-    expect(script).not.toContain("eval(");
   });
 
-  it("links to the API documentation page from the web UI navigation", async () => {
+  it("does not link to the API documentation page from the web UI navigation", async () => {
     const home = await request("/");
     expect(home.status).toBe(200);
     const html = await home.text();
     expect(html).toContain('class="workspace-navigation"');
-    expect(html).toContain('href="/api-docs"');
-    expect(html).toContain("API documentation");
+    expect(html).not.toContain('href="/api-docs"');
+    expect(html).not.toContain("API documentation");
   });
 });

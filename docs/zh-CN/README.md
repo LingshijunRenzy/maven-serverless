@@ -13,7 +13,7 @@
 | [模板更新](template-updates.md) | 更新 PR、保留实例配置与处理冲突 |
 | [Maven 和 Gradle](maven.md) | 仓库地址、客户端凭据、制品发布与下载 |
 | [配置](configuration.md) | Wrangler 绑定、origin、运行时参数与资源预算 |
-| [API](api.md) | 鉴权、仓库与 token 管理、浏览、`/openapi.json` OpenAPI 规格及 `/api-docs` 文档页 |
+| [API](api.md) | 鉴权、仓库与 token 管理、浏览及 `/openapi.json` OpenAPI 规格 |
 | [运维](operations.md) | 监控、清理、备份、恢复及部署更新 |
 | [开发](development.md) | 工具链、构建、本地测试与项目结构 |
 | [安全](security.md) | token 保管、权限边界与运维防护 |

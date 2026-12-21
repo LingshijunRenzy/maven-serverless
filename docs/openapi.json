@@ -3,7 +3,7 @@
   "info": {
     "title": "maven-serverless HTTP API",
     "version": "0.1.0",
-    "description": "HTTP API for a maven-serverless instance: repository and token management under `/api/v1`, the Maven repository endpoint under `/maven/{slug}/{path}`, and system endpoints. All application responses include `Cache-Control: no-store`; correlate failures with `X-Request-ID`. Deployed environments require HTTPS and return `400 HTTPS_REQUIRED` for untrusted plaintext requests. Management API errors use JSON `{\"error\":{\"code\",\"message\",\"requestId\"}}`; Maven errors use plain text `CODE: message request=...` (HEAD has no body, and `401` advertises Basic authentication through `WWW-Authenticate`).\n\nAuthentication: send `Authorization: Basic <base64(tokenId:secret)>` or `Authorization: Bearer tokenId.secret`. Invalid Authorization credentials fail even when a public repository would allow anonymous reads. Browser sessions use an HttpOnly cookie (`__Host-maven_session` on deployed HTTPS environments, `maven_session_dev` locally); login sets it and returns `csrfToken`. Authorization headers take precedence over cookies. Unsafe requests authenticated by session require an exact `Origin: <APP_ORIGIN>` and `X-CSRF-Token`; unsafe requests authenticated by Authorization may omit Origin but a supplied Origin must match `APP_ORIGIN`. Both mechanisms reject `Sec-Fetch-Site: cross-site`. Browser login (`POST /session`) requires Origin and has no prior CSRF token. `DELETE /session` requires session authentication, so omit Authorization when logging out.\n\nPagination lists default to 50 items and accept `limit` 1-100. Follow `nextCursor` until `null`, keeping the same query scope. Cursors are opaque and bound to their query/access context. Repository and token management use repository IDs; Maven URLs use repository slugs. Repository, browse, and token creation inputs are strict: unknown fields are rejected, JSON bodies require `Content-Type: application/json` (optional `charset=utf-8`), and non-identity `Content-Encoding` is rejected.\n\n`/maven` directory requests do not list entries (they return `404 NOT_FOUND`); browse directories through the `/browse` UI or `GET /api/v1/repositories/{id}/entries`. Maven storage paths use the `group/artifact/version/file` layout for artifacts; metadata paths (`maven-metadata.xml` and its `.asc`) are replaceable; `.md5`, `.sha1`, `.sha256`, and `.sha512` suffixes are virtual checksum views of the current parent file, not stored sidecars. Maven `PUT` accepts `If-Match` or create-only `If-None-Match: *` (do not combine them). Maven `DELETE` targets one exact stored file; recursive directory deletion is only available through `DELETE /api/v1/repositories/{id}/directories` or the `/browse` UI.\n\nThe authoritative OpenAPI document is the static file `docs/openapi.json`, served unauthenticated at `GET /openapi.json`. A self-hosted, CSP-compatible browsable renderer is available unauthenticated at `GET /api-docs` (no external CDN assets)."
+    "description": "HTTP API for a maven-serverless instance: repository and token management under `/api/v1`, the Maven repository endpoint under `/maven/{slug}/{path}`, and system endpoints. All application responses include `Cache-Control: no-store`; correlate failures with `X-Request-ID`. Deployed environments require HTTPS and return `400 HTTPS_REQUIRED` for untrusted plaintext requests. Management API errors use JSON `{\"error\":{\"code\",\"message\",\"requestId\"}}`; Maven errors use plain text `CODE: message request=...` (HEAD has no body, and `401` advertises Basic authentication through `WWW-Authenticate`).\n\nAuthentication: send `Authorization: Basic <base64(tokenId:secret)>` or `Authorization: Bearer tokenId.secret`. Invalid Authorization credentials fail even when a public repository would allow anonymous reads. Browser sessions use an HttpOnly cookie (`__Host-maven_session` on deployed HTTPS environments, `maven_session_dev` locally); login sets it and returns `csrfToken`. Authorization headers take precedence over cookies. Unsafe requests authenticated by session require an exact `Origin: <APP_ORIGIN>` and `X-CSRF-Token`; unsafe requests authenticated by Authorization may omit Origin but a supplied Origin must match `APP_ORIGIN`. Both mechanisms reject `Sec-Fetch-Site: cross-site`. Browser login (`POST /session`) requires Origin and has no prior CSRF token. `DELETE /session` requires session authentication, so omit Authorization when logging out.\n\nPagination lists default to 50 items and accept `limit` 1-100. Follow `nextCursor` until `null`, keeping the same query scope. Cursors are opaque and bound to their query/access context. Repository and token management use repository IDs; Maven URLs use repository slugs. Repository, browse, and token creation inputs are strict: unknown fields are rejected, JSON bodies require `Content-Type: application/json` (optional `charset=utf-8`), and non-identity `Content-Encoding` is rejected.\n\n`/maven` directory requests do not list entries (they return `404 NOT_FOUND`); browse directories through the `/browse` UI or `GET /api/v1/repositories/{id}/entries`. Maven storage paths use the `group/artifact/version/file` layout for artifacts; metadata paths (`maven-metadata.xml` and its `.asc`) are replaceable; `.md5`, `.sha1`, `.sha256`, and `.sha512` suffixes are virtual checksum views of the current parent file, not stored sidecars. Maven `PUT` accepts `If-Match` or create-only `If-None-Match: *` (do not combine them). Maven `DELETE` targets one exact stored file; recursive directory deletion is only available through `DELETE /api/v1/repositories/{id}/directories` or the `/browse` UI.\n\nThe authoritative OpenAPI document is the static file `docs/openapi.json`, served unauthenticated at `GET /openapi.json`."
   },
   "servers": [
     {
@@ -14,7 +14,7 @@
   "tags": [
     {
       "name": "System",
-      "description": "Health, OpenAPI specification, and documentation endpoints."
+      "description": "Health and OpenAPI specification endpoints."
     },
     {
       "name": "Management API",
@@ -70,7 +70,7 @@
         "tags": ["System"],
         "operationId": "getOpenApiDocument",
         "summary": "Get the OpenAPI specification",
-        "description": "Serves the static OpenAPI 3.1 JSON document (`docs/openapi.json`) without authentication. The same document is also used by `/api-docs`.",
+        "description": "Serves the static OpenAPI 3.1 JSON document (`docs/openapi.json`) without authentication.",
         "security": [],
         "responses": {
           "200": {
@@ -88,30 +88,6 @@
                   "description": "An OpenAPI 3.1 document describing this API."
                 }
               }
-            }
-          },
-          "400": {
-            "description": "Untrusted plaintext request in a non-local environment (`HTTPS_REQUIRED`).",
-            "content": {
-              "text/plain": { "schema": { "type": "string" } }
-            }
-          },
-          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
-        }
-      }
-    },
-    "/api-docs": {
-      "get": {
-        "tags": ["System"],
-        "operationId": "getApiDocsPage",
-        "summary": "Browse the API documentation",
-        "description": "Self-hosted HTML documentation renderer. It fetches `/openapi.json` and renders operations in the browser using only same-origin assets under a strict Content-Security-Policy (no CDN scripts or styles). No authentication is required.",
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "HTML documentation page.",
-            "content": {
-              "text/html": { "schema": { "type": "string" } }
             }
           },
           "400": {

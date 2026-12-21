@@ -13,7 +13,7 @@ Create your repository with **[Use this template](https://github.com/LingshijunR
 | [Template updates](template-updates.md) | Update pull requests, preservation of instance settings, and conflict handling |
 | [Maven and Gradle](maven.md) | Repository URLs, client credentials, publishing, and resolution |
 | [Configuration](configuration.md) | Wrangler bindings, origins, runtime settings, and resource budgets |
-| [API](api.md) | Authentication, repository and token management, browsing, OpenAPI at `/openapi.json`, and browsable docs at `/api-docs` |
+| [API](api.md) | Authentication, repository and token management, browsing, and OpenAPI at `/openapi.json` |
 | [Operations](operations.md) | Monitoring, cleanup, backups, recovery, and deployment updates |
 | [Development](development.md) | Toolchain, builds, local testing, and project structure |
 | [Security](security.md) | Token handling, permission boundaries, and operational safeguards |

@@ -4,14 +4,11 @@
 
 管理端点统一位于 `/api/v1`。仓库管理使用仓库 **ID**，制品 URL 使用仓库 **slug**。应用响应均为 `Cache-Control: no-store`，排查错误时使用 `X-Request-ID` 关联日志。
 
-## API 文档与 OpenAPI
+## OpenAPI 规格
 
-每个实例都在自己的 origin 上提供无需认证的 API 文档：
+每个实例都在自己的 origin 上提供无需认证的机器可读 OpenAPI 3.1 规格：`https://<host>/openapi.json`（`Content-Type: application/json; charset=utf-8`）。权威静态源文件为 [docs/openapi.json](../openapi.json)，按 System、Management API、Maven 标签组织，包含 `basicAuth`、`bearerAuth`、`sessionCookie` 安全方案、管理 JSON 错误体、Maven 纯文本错误、游标分页及虚拟校验和语义。
 
-- 可浏览 API 文档：`https://<host>/api-docs`，仅使用自托管脚本和样式在浏览器中渲染 OpenAPI 文档（不依赖外部 CDN），与站点 Content-Security-Policy 相容。
-- 机器可读 OpenAPI 3.1 规格：`https://<host>/openapi.json`（`Content-Type: application/json; charset=utf-8`）。权威静态源文件为 [docs/openapi.json](../openapi.json)，按 System、Management API、Maven 标签组织，包含 `basicAuth`、`bearerAuth`、`sessionCookie` 安全方案、管理 JSON 错误体、Maven 纯文本错误、游标分页及虚拟校验和语义。
-
-修改路由、参数、响应、状态码或错误码时请同步更新该静态规格；worker 测试会验证 `/openapi.json` 与 `/api-docs` 无需认证即可访问，并检查关键路径。
+修改路由、参数、响应、状态码或错误码时请同步更新该静态规格；worker 测试会验证 `/openapi.json` 无需认证即可访问，并检查关键路径。
 
 ## 认证
 

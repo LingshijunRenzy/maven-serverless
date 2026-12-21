@@ -4,7 +4,7 @@
 
 An MIT-licensed GitHub template for hosting your own Maven repository on Cloudflare Workers, R2, and D1.
 
-Each instance publishes browsable API documentation at `/api-docs` and a machine-readable OpenAPI 3.1 specification at `/openapi.json`; the authoritative specification source is [docs/openapi.json](docs/openapi.json).
+Each instance publishes a machine-readable OpenAPI 3.1 specification at `/openapi.json`; the authoritative specification source is [docs/openapi.json](docs/openapi.json).
 
 **[Use this template](https://github.com/LingshijunRenzy/maven-serverless/generate)** to create a repository under your account, then follow [getting started](docs/en/getting-started.md) or the [deployment guide](docs/en/deployment.md).
 

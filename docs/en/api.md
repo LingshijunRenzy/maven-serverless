@@ -4,14 +4,11 @@
 
 Management endpoints are under `/api/v1`. Repository management uses the repository **ID**; artifact URLs use the repository **slug**. All application responses are `Cache-Control: no-store`; correlate failures with `X-Request-ID`.
 
-## API documentation and OpenAPI
+## OpenAPI specification
 
-Each instance serves unauthenticated API documentation on its own origin:
+Each instance serves the machine-readable OpenAPI 3.1 specification unauthenticated at `https://<host>/openapi.json` (`Content-Type: application/json; charset=utf-8`). Its authoritative static source is [docs/openapi.json](../openapi.json), organized into System, Management API, and Maven tags with `basicAuth`, `bearerAuth`, and `sessionCookie` security schemes, management JSON error bodies, Maven plain-text errors, cursor pagination, and virtual checksum behavior.
 
-- Browsable API documentation: `https://<host>/api-docs` renders the OpenAPI document in the browser using self-hosted scripts and styles only (no external CDN), compatible with the site Content-Security-Policy.
-- Machine-readable OpenAPI 3.1 specification: `https://<host>/openapi.json` (`Content-Type: application/json; charset=utf-8`). Its authoritative static source is [docs/openapi.json](../openapi.json), organized into System, Management API, and Maven tags with `basicAuth`, `bearerAuth`, and `sessionCookie` security schemes, management JSON error bodies, Maven plain-text errors, cursor pagination, and virtual checksum behavior.
-
-Update the static specification together with any route, parameter, response, status, or error-code change; the worker tests verify that `/openapi.json` and `/api-docs` are served without authentication and that key paths are present.
+Update the static specification together with any route, parameter, response, status, or error-code change; the worker tests verify that `/openapi.json` is served without authentication and that key paths are present.
 
 ## Authentication
 
