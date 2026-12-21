@@ -134,7 +134,7 @@ async function canDeleteExactFile(
   }
 }
 
-async function deleteEligibleFilePaths(
+async function deleteEligibleEntryPaths(
   bindings: ApplicationBindings,
   principal: Principal,
   repositoryId: string,
@@ -143,7 +143,7 @@ async function deleteEligibleFilePaths(
   if (principal.kind === "anonymous") {
     return new Set<CanonicalPath>();
   }
-  const paths = entries.filter((entry) => entry.kind === "file").map((entry) => entry.path);
+  const paths = entries.map((entry) => entry.path);
   if (paths.length === 0) {
     return new Set<CanonicalPath>();
   }
@@ -428,7 +428,7 @@ async function renderBrowse(context: UiContext) {
       (await uploadRepositoryService(context.env).canUploadUnder(principal, repository.id, prefix))
         ? Promise.resolve([repository])
         : Promise.resolve([]),
-      deleteEligibleFilePaths(context.env, principal, repository.id, entries.items),
+      deleteEligibleEntryPaths(context.env, principal, repository.id, entries.items),
     ]);
     const repositoryItems = repositoriesPage.items.some(
       (candidate) => candidate.id === repository.id,

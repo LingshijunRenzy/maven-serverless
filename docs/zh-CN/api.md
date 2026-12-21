@@ -28,9 +28,10 @@
 | `POST /repositories` | admin | 仓库创建 JSON；`201`、Location、ETag、仓库文档 |
 | `GET /repositories/:id` | 仓库可见性 / read 授权，或 admin | `200` 仓库文档含 `etag`，同时返回 ETag header |
 | `PATCH /repositories/:id` | admin，必须 If-Match | 可编辑字段；`200` 更新后的文档与 ETag |
-| `GET /repositories/:id/entries` | 公开匿名读取或授权 read | `prefix`、`cursor`、`limit`；直接子项 `{ items, nextCursor }` |
+| `GET /repositories/:id/entries` | 公开匿名读取或授权 read | `prefix`、`cursor`、`limit`；直接子项 `{ items, nextCursor }`；目录条目含 `etag` |
 | `GET /repositories/:id/files` | 公开匿名读取或对应路径 read | 必填 `path`；`200` 文件信息含大小、digests、etag |
 | `DELETE /repositories/:id/files` | admin，或同时具备 read 与 delete | 精确 `path` 和 If-Match 必填；`204`；文件不存在返回 `404` |
+| `DELETE /repositories/:id/directories` | admin，或覆盖该目录的 read 与 delete | 必填非根规范目录 `path` 与 If-Match 目录 ETag；`204`；目录不存在返回 `404`；超过 100 个文件返回 `409 DIRECTORY_TOO_LARGE` |
 | `GET /tokens` | admin | `{ items }`，含状态和授权，不含秘密 |
 | `POST /tokens` | admin | 令牌创建 JSON；`201` 返回 `{ token, secret }` |
 | `POST /tokens/:id/revoke` | admin | 无需请求体；`204`；不能撤销最后一个当前有效管理员 |
@@ -41,6 +42,8 @@
 令牌创建字段为必填的 `tag`、`role`（`admin`、`service`）、可选 `tokenId`、可选的 `expiresIn` 与 `expiresUnit`（`hour`、`day`、`week`、`month`、`year`），以及最多 32 条可选 `grants`。自定义 `tokenId` 必须以 `t_` 开头，可包含字母、数字、`_` 或 `-`，总长度不得超过 32 个字符，不另设最短长度。过期字段必须同时提供或同时省略；省略时使用角色默认时长。一个 month 按 30 天计算，year 按 365 天计算，最长有限期限为 365 天。在界面把 `Expires in` 留空或填写 0，并保留单位，即可签发永久令牌。授权格式为 `{ repositoryId, prefix, capability }`；路径区分大小写、按完整段匹配，`""` 覆盖全仓库。admin 不能携带授权规则；service 可无授权，此时没有私有仓库操作权限。admin 默认 365 天、service 默认 90 天。修改凭据或权限应创建替代令牌再撤销旧令牌；没有令牌编辑端点。时间戳均为 Unix 毫秒，永久令牌的响应中 `expiresAt` 为 `null`。
 
 仓库、浏览、审计分页默认 50 条，最多 100 条；保持查询范围，沿 `nextCursor` 读取至 null。游标不可自行构造，绑定对应查询与访问上下文。浏览 prefix 默认根目录 `""`；path 是无前导斜线的仓库逻辑路径，query 值需 URL 编码。
+
+`GET /repositories/:id/entries` 返回的目录条目带有不透明的带引号 `etag`，当该目录下任何文件被发布、替换或删除时都会变化。`DELETE /repositories/:id/directories` 是目录递归删除端点，要求 `path` 为唯一查询参数且是非根规范目录路径，并携带与当前目录 ETag 匹配的 `If-Match`。admin，或同时具备覆盖该目录路径的 `read` 与 `delete` 授权的 service 令牌（此类授权前缀覆盖全部后代文件）可调用；服务端还会在事务内逐个核验后代文件权限。删除是原子的：移除所有后代文件、虚拟校验和视图与子树目录行，将各文件的 upload_operation 标记为 retired 交给后台 GC（不内联删除 R2 对象），并为每个文件写入一条 `delete` 审计事件以及一条 `delete.directory` 事件。前缀相似的兄弟目录、该目录之外的元数据和仓库行不受影响。已存在的空目录携带匹配 ETag 可成功删除；目录不存在返回 `404`，成功删除后重试也返回 `404`。缺少 `If-Match` 返回 `428`，快照后并发变更导致过期返回 `412`，目录包含超过 100 个文件会在任何修改前返回 `409 DIRECTORY_TOO_LARGE`。仓库根目录、`.`/`..`、绝对路径或尾部分隔符、`*`、非法规范路径以及校验和后缀虚拟路径返回 `400`；精确文件路径不是目录（`404`）。仓库仍只支持归档，不支持批量删除。`/browse` UI 只向有权限删除该目录的身份显示文件夹删除入口，并展示包含目录路径与当前目录 ETag 的确认弹窗。
 
 ## 初始化与管理流程
 
@@ -95,7 +98,7 @@ api "$APP_URL/api/v1/tokens/$TOKEN_ID_TO_REVOKE/revoke" --request POST
 | `DELETE` | 精确存储文件路径；`204`；无 If-Match 时不存在也返回 `204` | delete；If-Match 可选 |
 | `GET` | `/healthz`；`{ "status": "ok" }` | 无需认证，但仍执行配置与传输校验 |
 
-`/maven` 目录请求不列出条目，应使用 `/browse` UI 或管理 entries API。`/browse` 目录列表只对同时拥有 `read` 和 `delete` 权限的身份（或管理员）显示逐文件删除入口，文件详情页保留相同的显式 ETag 确认。删除始终只针对单个精确文件；版本目录、制品目录和仓库不支持批量删除，归档仓库也不会移除制品。校验和不能单独删除（`405`），删除父文件会使虚拟校验和消失。Maven DELETE 只要求 `delete`；管理 API 删除要求 `read`、`delete` 和条件匹配。Maven PUT 接受 `If-Match` 或仅创建的 `If-None-Match: *`，不要同时使用。读取支持 ETag 和日期条件；无效或不可满足的区间可返回 `416`。不可变性与元数据并发规则见[客户端](maven.md)。
+`/maven` 目录请求不列出条目，应使用 `/browse` UI 或管理 entries API。`/browse` 目录列表只对同时拥有 `read` 和 `delete` 权限的身份（或管理员）显示逐文件与逐目录删除入口，文件详情页保留相同的显式 ETag 确认。Maven DELETE 始终只针对单个精确文件；目录递归删除仅通过管理 API `/repositories/:id/directories` 与 `/browse` 文件夹操作提供，仓库本身不支持批量删除，归档仓库也不会移除制品。校验和不能单独删除（`405`），删除父文件会使虚拟校验和消失。Maven DELETE 只要求 `delete`；管理 API 删除要求 `read`、`delete` 和条件匹配。Maven PUT 接受 `If-Match` 或仅创建的 `If-None-Match: *`，不要同时使用。读取支持 ETag 和日期条件；无效或不可满足的区间可返回 `416`。不可变性与元数据并发规则见[客户端](maven.md)。
 
 ## 错误
 
@@ -115,7 +118,7 @@ Maven 错误是含稳定错误码和请求 ID 的纯文本，HEAD 无响应体�
 | `404` | NOT_FOUND、TOKEN_NOT_FOUND | 检查身份、有效仓库和路径；不可见资源可能隐藏 |
 | `405` | METHOD_NOT_ALLOWED | 遵守 Allow；不支持单独删除校验和 |
 | `408` | BODY_READ_TIMEOUT、BODY_TIMEOUT | 受限请求体读取超过截止时间 |
-| `409` | ALREADY_INITIALIZED、SLUG_CONFLICT、LAST_ADMIN、WRITE_CONFLICT、OPERATION_EXPIRED | 解决初始化、身份、生命周期或发布冲突 |
+| `409` | ALREADY_INITIALIZED、SLUG_CONFLICT、LAST_ADMIN、WRITE_CONFLICT、OPERATION_EXPIRED、DIRECTORY_TOO_LARGE | 解决初始化、身份、生命周期、发布或目录规模冲突 |
 | `412` | PRECONDITION_FAILED、REPOSITORY_REVISION_MISMATCH | 先读取当前状态，再决定是否重试 |
 | `413` | BODY_TOO_LARGE、METADATA_TOO_LARGE | 缩小请求到配置上限以内 |
 | `416` | 不可满足或不支持的区间 | 请求支持的区间或完整文件 |

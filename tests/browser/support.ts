@@ -24,6 +24,10 @@ export const directoryDeleteFileBody = Buffer.from(`maven-serverless directory d
 export const directoryDeleteFileSha256 = createHash("sha256")
   .update(directoryDeleteFileBody)
   .digest("hex");
+export const recursiveDeleteDirectoryPath = "com/acme/recursive-only/child";
+export const recursiveDeleteFilePath = `${recursiveDeleteDirectoryPath}/1.0.0/child-1.0.0.jar`;
+export const recursiveDeleteSecondFilePath = `${recursiveDeleteDirectoryPath}/1.0.0/child-1.0.0-sources.jar`;
+export const recursiveDeleteFileBody = Buffer.from(`maven-serverless recursive delete ${nonce}`);
 export const fileBody = Buffer.from(
   `maven-serverless browser fixture ${nonce}\u0000${"artifact-byte,".repeat(128)}`,
 );
@@ -55,6 +59,9 @@ export interface SeededState {
   readonly deleteFileSha256: string;
   readonly directoryDeleteFilePath: string;
   readonly directoryDeleteFileSha256: string;
+  readonly recursiveDeleteDirectoryPath: string;
+  readonly recursiveDeleteFilePath: string;
+  readonly recursiveDeleteSecondFilePath: string;
   readonly siblingPath: string;
   readonly crossOriginImagePath: string;
   readonly fileSha256: string;
@@ -239,6 +246,16 @@ export async function seedBrowserState(
         body: directoryDeleteFileBody,
         contentType: "application/octet-stream",
       },
+      {
+        path: recursiveDeleteFilePath,
+        body: recursiveDeleteFileBody,
+        contentType: "application/octet-stream",
+      },
+      {
+        path: recursiveDeleteSecondFilePath,
+        body: recursiveDeleteFileBody,
+        contentType: "application/octet-stream",
+      },
       { path: crossOriginImagePath, body: crossOriginImageBody, contentType: "image/png" },
     ].map(({ path, body }) =>
       adminPage.request.put(`${origin}/maven/${repositorySlug}/${path}`, {
@@ -305,6 +322,9 @@ export async function seedBrowserState(
     deleteFileSha256,
     directoryDeleteFilePath,
     directoryDeleteFileSha256,
+    recursiveDeleteDirectoryPath,
+    recursiveDeleteFilePath,
+    recursiveDeleteSecondFilePath,
     siblingPath,
     crossOriginImagePath,
     fileSha256,

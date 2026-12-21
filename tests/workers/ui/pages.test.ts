@@ -111,6 +111,38 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
       { Authorization: `Bearer ${readOnly.tokenId}.${readOnly.secret}` },
       false,
     );
+
+    const folderUrl = `https://maven.test/browse/${fixture.slug}/com/acme/demo/`;
+    const expectFolderDeleteControl = async (
+      headers: Readonly<Record<string, string>>,
+      expected: boolean,
+    ): Promise<void> => {
+      const response = await requestUrl(app, folderUrl, { headers });
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      expect(html).toContain("1.0.0");
+      if (expected) {
+        expect(html).toContain("data-delete-directory");
+        expect(html).toContain('aria-label="Delete folder 1.0.0"');
+        expect(html).toContain('data-delete-directory-path="com/acme/demo/1.0.0"');
+        expect(html).toMatch(/data-delete-directory-etag="&quot;dir-r[1-9][0-9]*-[0-9]+&quot;"/u);
+        expect(html).toContain("Delete this directory and all of its contents?");
+        expect(html).toContain('<th scope="col">Actions</th>');
+      } else {
+        expect(html).not.toContain("data-delete-directory");
+        expect(html).not.toContain('<th scope="col">Actions</th>');
+      }
+    };
+
+    await expectFolderDeleteControl({ Authorization: authorization(fixture) }, true);
+    await expectFolderDeleteControl(
+      { Authorization: `Bearer ${readDelete.tokenId}.${readDelete.secret}` },
+      true,
+    );
+    await expectFolderDeleteControl(
+      { Authorization: `Bearer ${readOnly.tokenId}.${readOnly.secret}` },
+      false,
+    );
   });
 
   it("renders visible repositories, file details, base-version snippets, and hashed assets", async () => {
@@ -225,6 +257,7 @@ describe("CP09 server-rendered browse pages", { concurrent: false }, () => {
     expect(directoryHtml).not.toContain("No credentials are required");
     expect(directoryHtml).toContain('<th scope="col">Last Changed</th>');
     expect(directoryHtml).not.toContain("data-delete-entry");
+    expect(directoryHtml).not.toContain("data-delete-directory");
     expect(directoryHtml).not.toContain('<th scope="col">Actions</th>');
     expect(directoryHtml).toContain("data-local-time=");
     expect(directoryHtml).toMatch(/>\s*\.\.\s*<\/a>/u);

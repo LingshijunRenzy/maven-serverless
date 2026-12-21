@@ -1347,6 +1347,94 @@ test("directory listing deletes exact files with confirmation and refreshes the 
   await context.close();
 });
 
+test("directory listing deletes folders recursively with confirmation and refreshes the empty state", async ({
+  browser,
+}) => {
+  const { context, page } = await contextWithState(browser, seeded.adminStorageState);
+  const parentUrl = `${origin}/browse/${seeded.repositorySlug}/com/acme/recursive-only/`;
+  await page.goto(parentUrl);
+  const row = page.locator("tr[data-directory-entry]").filter({ hasText: "child" });
+  await expect(row).toBeVisible();
+  const trigger = row.getByRole("button", { name: "Delete folder child" });
+  await expect(trigger).toBeVisible();
+  expect(await page.locator("[data-delete-entry]").count()).toBe(0);
+
+  await trigger.click();
+  const dialog = page.locator("#directory-entry-delete-dialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("[data-directory-delete-path]")).toHaveText(
+    seeded.recursiveDeleteDirectoryPath,
+  );
+  await expect(dialog.locator("[data-directory-delete-etag]")).toHaveText(
+    /^"dir-r[1-9][0-9]*-[0-9]+"$/u,
+  );
+  await expect(dialog.getByRole("heading")).toHaveText(
+    "Delete this directory and all of its contents?",
+  );
+  await expect(dialog.locator("#directory-entry-delete-description")).toContainText(
+    /recursively deletes the directory/i,
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  expect(
+    (
+      await page.request.get(
+        `${origin}${mavenPath(seeded.repositorySlug, seeded.recursiveDeleteFilePath)}`,
+      )
+    ).status(),
+  ).toBe(200);
+
+  let interceptedDelete = false;
+  await page.route("**/api/v1/repositories/*/directories**", async (route) => {
+    if (route.request().method() === "DELETE") {
+      interceptedDelete = true;
+      await route.fulfill({
+        status: 412,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "PRECONDITION_FAILED",
+            message: "The current resource does not match If-Match",
+            requestId: "req_browser_stale",
+          },
+        }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await trigger.click();
+  await dialog.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(dialog.locator("[data-directory-delete-dialog-status]")).toContainText(
+    /changed after this page loaded/i,
+  );
+  expect(interceptedDelete).toBe(true);
+  await expect(dialog).toBeVisible();
+  await expect(row).toBeVisible();
+  expect(
+    (
+      await page.request.get(
+        `${origin}${mavenPath(seeded.repositorySlug, seeded.recursiveDeleteFilePath)}`,
+      )
+    ).status(),
+  ).toBe(200);
+  await page.unroute("**/api/v1/repositories/*/directories**");
+
+  await dialog.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row).toHaveCount(0);
+  await expect(page.locator("[data-directory-delete-status]")).toContainText(
+    `Deleted directory ${seeded.recursiveDeleteDirectoryPath}.`,
+  );
+  await expect(page.locator("[data-directory-empty-row]")).toContainText("No visible entries");
+  for (const path of [seeded.recursiveDeleteFilePath, seeded.recursiveDeleteSecondFilePath]) {
+    expect(
+      (await page.request.get(`${origin}${mavenPath(seeded.repositorySlug, path)}`)).status(),
+    ).toBe(404);
+  }
+  await context.close();
+});
+
 test("read and deploy service tokens do not see directory delete controls", async ({ browser }) => {
   const admin = await contextWithState(browser, seeded.adminStorageState);
   await admin.page.goto(`${origin}/admin/repositories`);
@@ -1356,6 +1444,14 @@ test("read and deploy service tokens do not see directory delete controls", asyn
   await expect(
     service.page.locator("tr[data-directory-entry]").filter({ hasText: "demo-1.0.0.jar" }),
   ).toBeVisible();
+  await expect(service.page.locator("[data-delete-entry]")).toHaveCount(0);
+  await expect(service.page.locator("[data-delete-directory]")).toHaveCount(0);
+  await expect(service.page.getByRole("columnheader", { name: "Actions" })).toHaveCount(0);
+  await service.page.goto(`${origin}/browse/${seeded.repositorySlug}/com/acme/`);
+  await expect(
+    service.page.locator('tr[data-directory-entry][data-entry-path="com/acme/demo"]'),
+  ).toBeVisible();
+  await expect(service.page.locator("[data-delete-directory]")).toHaveCount(0);
   await expect(service.page.locator("[data-delete-entry]")).toHaveCount(0);
   await expect(service.page.getByRole("columnheader", { name: "Actions" })).toHaveCount(0);
   await service.context.close();

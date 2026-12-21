@@ -276,9 +276,13 @@ function ImportCard({
 function RepositoryDirectory({ selection }: { readonly selection: RepositoryDirectorySelection }) {
   const { repository, prefix, entries, uploadRepositories, deletablePaths } = selection;
   const deletable = deletablePaths ?? new Set<CanonicalPath>();
-  const hasEntryActions = entries.items.some(
+  const hasFileActions = entries.items.some(
     (entry) => entry.kind === "file" && deletable.has(entry.path),
   );
+  const hasDirectoryActions = entries.items.some(
+    (entry) => entry.kind === "directory" && deletable.has(entry.path),
+  );
+  const hasEntryActions = hasFileActions || hasDirectoryActions;
   const columnCount = hasEntryActions ? 5 : 4;
   const parent = parentCanonicalPath(prefix);
   const parentHref = prefix === "" ? "/" : currentBrowsePath(repository.slug, parent);
@@ -404,6 +408,20 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
                         >
                           <LucideIcon icon={Trash2} />
                         </button>
+                      ) : entry.kind === "directory" && deletable.has(entry.path) ? (
+                        <button
+                          class="entry-action-button"
+                          type="button"
+                          data-delete-directory
+                          data-delete-directory-path={entry.path}
+                          data-delete-directory-etag={entry.etag}
+                          aria-label={`Delete folder ${entry.name}`}
+                          title={`Delete folder ${entry.name}`}
+                          aria-haspopup="dialog"
+                          aria-controls="directory-entry-delete-dialog"
+                        >
+                          <LucideIcon icon={Trash2} />
+                        </button>
                       ) : (
                         <span class="muted" aria-hidden="true">
                           —
@@ -418,7 +436,7 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
         </table>
       </section>
       <p class="directory-status" data-directory-delete-status role="status" aria-live="polite"></p>
-      {hasEntryActions ? (
+      {hasFileActions ? (
         <dialog
           id="directory-delete-dialog"
           class="panel delete-dialog"
@@ -458,6 +476,60 @@ function RepositoryDirectory({ selection }: { readonly selection: RepositoryDire
             </button>
           </div>
           <p data-delete-status role="status" aria-live="polite" aria-atomic="true"></p>
+        </dialog>
+      ) : null}
+      {hasDirectoryActions ? (
+        <dialog
+          id="directory-entry-delete-dialog"
+          class="panel delete-dialog"
+          data-directory-delete-dialog
+          data-delete-repository-id={repository.id}
+          aria-labelledby="directory-entry-delete-heading"
+          aria-describedby="directory-entry-delete-description"
+        >
+          <div class="panel-heading">
+            <h2 id="directory-entry-delete-heading">
+              Delete this directory and all of its contents?
+            </h2>
+          </div>
+          <p id="directory-entry-delete-description">
+            This recursively deletes the directory shown below, every file and subdirectory inside
+            it, its directory listing, and the checksum sidecars for those files. Deletion cannot be
+            undone from the browser; metadata outside this directory is left unchanged.
+          </p>
+          <dl class="detail-list">
+            <div>
+              <dt>Repository path</dt>
+              <dd>
+                <code data-directory-delete-path></code>
+              </dd>
+            </div>
+            <div>
+              <dt>Directory ETag</dt>
+              <dd>
+                <code data-directory-delete-etag></code>
+              </dd>
+            </div>
+          </dl>
+          <div class="dialog-actions">
+            <button
+              class="button button-secondary"
+              type="button"
+              data-cancel-directory-delete
+              autofocus
+            >
+              Cancel
+            </button>
+            <button class="button button-error" type="button" data-confirm-directory-delete>
+              Confirm delete
+            </button>
+          </div>
+          <p
+            data-directory-delete-dialog-status
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          ></p>
         </dialog>
       ) : null}
       {nextHref === null ? null : (
