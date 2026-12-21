@@ -1,0 +1,2012 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "maven-serverless HTTP API",
+    "version": "0.1.0",
+    "description": "HTTP API for a maven-serverless instance: repository and token management under `/api/v1`, the Maven repository endpoint under `/maven/{slug}/{path}`, and system endpoints. All application responses include `Cache-Control: no-store`; correlate failures with `X-Request-ID`. Deployed environments require HTTPS and return `400 HTTPS_REQUIRED` for untrusted plaintext requests. Management API errors use JSON `{\"error\":{\"code\",\"message\",\"requestId\"}}`; Maven errors use plain text `CODE: message request=...` (HEAD has no body, and `401` advertises Basic authentication through `WWW-Authenticate`).\n\nAuthentication: send `Authorization: Basic <base64(tokenId:secret)>` or `Authorization: Bearer tokenId.secret`. Invalid Authorization credentials fail even when a public repository would allow anonymous reads. Browser sessions use an HttpOnly cookie (`__Host-maven_session` on deployed HTTPS environments, `maven_session_dev` locally); login sets it and returns `csrfToken`. Authorization headers take precedence over cookies. Unsafe requests authenticated by session require an exact `Origin: <APP_ORIGIN>` and `X-CSRF-Token`; unsafe requests authenticated by Authorization may omit Origin but a supplied Origin must match `APP_ORIGIN`. Both mechanisms reject `Sec-Fetch-Site: cross-site`. Browser login (`POST /session`) requires Origin and has no prior CSRF token. `DELETE /session` requires session authentication, so omit Authorization when logging out.\n\nPagination lists default to 50 items and accept `limit` 1-100. Follow `nextCursor` until `null`, keeping the same query scope. Cursors are opaque and bound to their query/access context. Repository and token management use repository IDs; Maven URLs use repository slugs. Repository, browse, and token creation inputs are strict: unknown fields are rejected, JSON bodies require `Content-Type: application/json` (optional `charset=utf-8`), and non-identity `Content-Encoding` is rejected.\n\n`/maven` directory requests do not list entries (they return `404 NOT_FOUND`); browse directories through the `/browse` UI or `GET /api/v1/repositories/{id}/entries`. Maven storage paths use the `group/artifact/version/file` layout for artifacts; metadata paths (`maven-metadata.xml` and its `.asc`) are replaceable; `.md5`, `.sha1`, `.sha256`, and `.sha512` suffixes are virtual checksum views of the current parent file, not stored sidecars. Maven `PUT` accepts `If-Match` or create-only `If-None-Match: *` (do not combine them). Maven `DELETE` targets one exact stored file; recursive directory deletion is only available through `DELETE /api/v1/repositories/{id}/directories` or the `/browse` UI.\n\nThe authoritative OpenAPI document is the static file `docs/openapi.json`, served unauthenticated at `GET /openapi.json`. A self-hosted, CSP-compatible browsable renderer is available unauthenticated at `GET /api-docs` (no external CDN assets)."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Current instance origin."
+    }
+  ],
+  "tags": [
+    {
+      "name": "System",
+      "description": "Health, OpenAPI specification, and documentation endpoints."
+    },
+    {
+      "name": "Management API",
+      "description": "Repository, token, session, bootstrap, and audit endpoints under /api/v1."
+    },
+    {
+      "name": "Maven",
+      "description": "Maven repository artifact, metadata, and virtual checksum endpoints under /maven/{slug}."
+    }
+  ],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": ["System"],
+        "operationId": "getHealth",
+        "summary": "Health check",
+        "description": "Returns a small JSON health response. No authentication is required. Non-local deployments still reject untrusted plaintext requests with `400 HTTPS_REQUIRED` before routing.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service is healthy.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Request correlation identifier.",
+                "schema": { "type": "string", "pattern": "^req_" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["status"],
+                  "properties": {
+                    "status": { "const": "ok" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Untrusted plaintext request in a non-local environment (`HTTPS_REQUIRED`).",
+            "content": {
+              "text/plain": { "schema": { "type": "string" } }
+            }
+          },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "tags": ["System"],
+        "operationId": "getOpenApiDocument",
+        "summary": "Get the OpenAPI specification",
+        "description": "Serves the static OpenAPI 3.1 JSON document (`docs/openapi.json`) without authentication. The same document is also used by `/api-docs`.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1 document.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Request correlation identifier.",
+                "schema": { "type": "string", "pattern": "^req_" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "An OpenAPI 3.1 document describing this API."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Untrusted plaintext request in a non-local environment (`HTTPS_REQUIRED`).",
+            "content": {
+              "text/plain": { "schema": { "type": "string" } }
+            }
+          },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      }
+    },
+    "/api-docs": {
+      "get": {
+        "tags": ["System"],
+        "operationId": "getApiDocsPage",
+        "summary": "Browse the API documentation",
+        "description": "Self-hosted HTML documentation renderer. It fetches `/openapi.json` and renders operations in the browser using only same-origin assets under a strict Content-Security-Policy (no CDN scripts or styles). No authentication is required.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "HTML documentation page.",
+            "content": {
+              "text/html": { "schema": { "type": "string" } }
+            }
+          },
+          "400": {
+            "description": "Untrusted plaintext request in a non-local environment (`HTTPS_REQUIRED`).",
+            "content": {
+              "text/plain": { "schema": { "type": "string" } }
+            }
+          },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      }
+    },
+    "/api/v1/bootstrap": {
+      "post": {
+        "tags": ["Management API"],
+        "operationId": "bootstrapInstallation",
+        "summary": "Initialize the installation and issue the first administrator token",
+        "description": "One-time bootstrap authenticated by the `BOOTSTRAP_SECRET` value in the JSON body. It creates the private `releases`, `snapshots`, and `private` repositories and returns the first administrator token secret once. An already initialized installation returns `409 ALREADY_INITIALIZED`. Invalid secrets are rate limited (`429 AUTHENTICATION_RATE_LIMITED`).",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/BootstrapRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Installation initialized; the administrator secret is returned only in this response.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BootstrapResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ApiBadRequest" },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "409": { "$ref": "#/components/responses/ApiConflict" },
+          "413": { "$ref": "#/components/responses/ApiPayloadTooLarge" },
+          "429": { "$ref": "#/components/responses/ApiTooManyRequests" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      }
+    },
+    "/api/v1/session": {
+      "post": {
+        "tags": ["Management API"],
+        "operationId": "createSession",
+        "summary": "Sign in and create a browser session",
+        "description": "Validates `tokenId` and `secret` and creates an HttpOnly session cookie (`__Host-maven_session; Secure; Path=/; SameSite=Lax` on deployed HTTPS environments; `maven_session_dev` locally). This unsafe request requires an exact `Origin` matching `APP_ORIGIN` and rejects `Sec-Fetch-Site: cross-site`; login has no prior CSRF token. The response returns `identity`, `csrfToken`, and `expiresAt`. The token may hit `429 ACTIVE_SESSION_LIMIT` or `429 SESSION_CREATE_RATE_LIMITED`.",
+        "security": [],
+        "parameters": [
+          { "$ref": "#/components/parameters/OriginRequired" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/LoginRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Session created. The session cookie is set through `Set-Cookie`.",
+            "headers": {
+              "Set-Cookie": {
+                "description": "HttpOnly session cookie (`__Host-maven_session` on deployed HTTPS environments, `maven_session_dev` locally).",
+                "schema": { "type": "string" }
+              },
+              "X-Request-ID": {
+                "description": "Request correlation identifier.",
+                "schema": { "type": "string", "pattern": "^req_" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ApiBadRequest" },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "408": { "$ref": "#/components/responses/ApiRequestTimeout" },
+          "413": { "$ref": "#/components/responses/ApiPayloadTooLarge" },
+          "429": { "$ref": "#/components/responses/ApiTooManyRequests" },
+          "500": { "$ref": "#/components/responses/ApiInternalError" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      },
+      "get": {
+        "tags": ["Management API"],
+        "operationId": "getSession",
+        "summary": "Read the current authentication context",
+        "description": "Returns the authenticated `identity`. For authorization-header authentication, `csrfToken` and `expiresAt` are `null`. For a browser session, `csrfToken` is the token to send in `X-CSRF-Token` on unsafe requests and `expiresAt` is the session expiry in Unix milliseconds.",
+        "security": [
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authentication context.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Request correlation identifier.",
+                "schema": { "type": "string", "pattern": "^req_" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SessionResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "429": { "$ref": "#/components/responses/ApiTooManyRequests" },
+          "500": { "$ref": "#/components/responses/ApiInternalError" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      },
+      "delete": {
+        "tags": ["Management API"],
+        "operationId": "deleteSession",
+        "summary": "Sign out the current browser session",
+        "description": "Requires session-cookie authentication (`403 SESSION_REQUIRED` for Authorization-only requests), an exact `Origin` matching `APP_ORIGIN`, and the session `X-CSRF-Token`. Deletes the current session and expires the cookie. Omit any `Authorization` header when logging out.",
+        "security": [
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/OriginRequired" },
+          { "$ref": "#/components/parameters/CsrfTokenRequired" }
+        ],
+        "responses": {
+          "204": {
+            "description": "Session deleted; the cookie is expired."
+          },
+          "400": { "$ref": "#/components/responses/ApiBadRequest" },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "500": { "$ref": "#/components/responses/ApiInternalError" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      }
+    },
+    "/api/v1/repositories": {
+      "get": {
+        "tags": ["Management API"],
+        "operationId": "listRepositories",
+        "summary": "List visible repositories",
+        "description": "Anonymous callers see public repositories; service tokens see visible private repositories they can read; administrators see all repositories. `includeInactive=true` is administrator-only and otherwise returns `403 FORBIDDEN`. Query keys are strict (unknown or duplicate keys return `400 INVALID_INPUT`). Default limit is 50, maximum 100.",
+        "security": [
+          {},
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/RepositoryCursor" },
+          { "$ref": "#/components/parameters/Limit" },
+          {
+            "name": "includeInactive",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["true", "false"] },
+            "description": "Include disabled and archived repositories. Allowed only for administrators."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visible repositories page.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Request correlation identifier.",
+                "schema": { "type": "string", "pattern": "^req_" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RepositoryPage" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ApiBadRequest" },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "408": { "$ref": "#/components/responses/ApiRequestTimeout" },
+          "429": { "$ref": "#/components/responses/ApiTooManyRequests" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      },
+      "post": {
+        "tags": ["Management API"],
+        "operationId": "createRepository",
+        "summary": "Create a repository",
+        "description": "Administrator-only. Creates an active repository at revision 1. `slug` matches `[a-z0-9][a-z0-9-]{0,62}` and cannot be changed later; `visibility` defaults to `private`. Returns `201` with a `Location` header and the repository document, including its quoted `ETag` (`\"repo-r<revision>\"`).",
+        "security": [
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/OriginOptional" },
+          { "$ref": "#/components/parameters/CsrfTokenOptional" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateRepositoryRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Repository created.",
+            "headers": {
+              "Location": {
+                "description": "Path of the created repository resource.",
+                "schema": { "type": "string", "example": "/api/v1/repositories/00000000-0000-4000-8000-000000000000" }
+              },
+              "ETag": {
+                "description": "Quoted repository revision ETag.",
+                "schema": { "type": "string", "pattern": "^\"repo-r[1-9][0-9]*\"$" }
+              },
+              "X-Request-ID": {
+                "description": "Request correlation identifier.",
+                "schema": { "type": "string", "pattern": "^req_" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RepositoryDocument" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ApiBadRequest" },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "408": { "$ref": "#/components/responses/ApiRequestTimeout" },
+          "409": { "$ref": "#/components/responses/ApiConflict" },
+          "413": { "$ref": "#/components/responses/ApiPayloadTooLarge" },
+          "429": { "$ref": "#/components/responses/ApiTooManyRequests" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      }
+    },
+    "/api/v1/repositories/{id}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/RepositoryId" }
+      ],
+      "get": {
+        "tags": ["Management API"],
+        "operationId": "getRepository",
+        "summary": "Get a repository",
+        "description": "Visible public repositories can be read anonymously; private repositories require read access; administrators can read all visible records. Returns the repository document with its `etag` field and matching `ETag` response header.",
+        "security": [
+          {},
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "responses": {
+          "200": {
+            "description": "Repository document.",
+            "headers": {
+              "ETag": {
+                "description": "Quoted repository revision ETag.",
+                "schema": { "type": "string", "pattern": "^\"repo-r[1-9][0-9]*\"$" }
+              },
+              "X-Request-ID": {
+                "description": "Request correlation identifier.",
+                "schema": { "type": "string", "pattern": "^req_" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RepositoryDocument" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ApiBadRequest" },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "404": { "$ref": "#/components/responses/ApiNotFound" },
+          "408": { "$ref": "#/components/responses/ApiRequestTimeout" },
+          "429": { "$ref": "#/components/responses/ApiTooManyRequests" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      },
+      "patch": {
+        "tags": ["Management API"],
+        "operationId": "updateRepository",
+        "summary": "Update a repository",
+        "description": "Administrator-only. Accepts a non-empty strict selection of `displayName`, `visibility`, `versionPolicy`, `allowRedeploy`, and `status` (`active`, `disabled`, `archived`). Requires `If-Match` with the current quoted repository ETag: missing returns `428 PRECONDITION_REQUIRED`, stale returns `412 PRECONDITION_FAILED`. Slugs cannot be changed; archiving does not delete artifacts.",
+        "security": [
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/IfMatchRequired" },
+          { "$ref": "#/components/parameters/OriginOptional" },
+          { "$ref": "#/components/parameters/CsrfTokenOptional" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateRepositoryRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Repository updated.",
+            "headers": {
+              "ETag": {
+                "description": "Quoted repository revision ETag.",
+                "schema": { "type": "string", "pattern": "^\"repo-r[1-9][0-9]*\"$" }
+              },
+              "X-Request-ID": {
+                "description": "Request correlation identifier.",
+                "schema": { "type": "string", "pattern": "^req_" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RepositoryDocument" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ApiBadRequest" },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "404": { "$ref": "#/components/responses/ApiNotFound" },
+          "408": { "$ref": "#/components/responses/ApiRequestTimeout" },
+          "412": { "$ref": "#/components/responses/ApiPreconditionFailed" },
+          "413": { "$ref": "#/components/responses/ApiPayloadTooLarge" },
+          "428": { "$ref": "#/components/responses/ApiPreconditionRequired" },
+          "429": { "$ref": "#/components/responses/ApiTooManyRequests" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      }
+    },
+    "/api/v1/repositories/{id}/entries": {
+      "get": {
+        "tags": ["Management API"],
+        "operationId": "listRepositoryEntries",
+        "summary": "List immediate child entries of a directory",
+        "description": "Visible public repositories can be browsed anonymously; private repositories require read access. `prefix` is a canonical logical path without a leading slash and defaults to the repository root (`\"\"`); a trailing slash is normalized. Returns immediate child directory and file entries. Directory entries include an opaque quoted `etag` that changes when any descendant file is published, replaced, or deleted; file entries include `size` and a quoted `etag`. Result does not include inactive repositories (they return `404 NOT_FOUND`).",
+        "security": [
+          {},
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/RepositoryId" },
+          { "$ref": "#/components/parameters/Prefix" },
+          { "$ref": "#/components/parameters/PageCursor" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Immediate entries page.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Request correlation identifier.",
+                "schema": { "type": "string", "pattern": "^req_" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/EntryPage" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ApiBadRequest" },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "404": { "$ref": "#/components/responses/ApiNotFound" },
+          "429": { "$ref": "#/components/responses/ApiTooManyRequests" },
+          "500": { "$ref": "#/components/responses/ApiInternalError" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      }
+    },
+    "/api/v1/repositories/{id}/files": {
+      "get": {
+        "tags": ["Management API"],
+        "operationId": "getRepositoryFile",
+        "summary": "Get metadata for one stored file",
+        "description": "Visible public repositories can be read anonymously; private repositories require read access on the exact path. `path` is required and uses a canonical logical path (for example `com/acme/app/1.0/app-1.0.jar`). Returns size, digests, content type, committed timestamp, revision, and quoted ETag.",
+        "security": [
+          {},
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/RepositoryId" },
+          { "$ref": "#/components/parameters/ExactPathQuery" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stored file metadata.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Request correlation identifier.",
+                "schema": { "type": "string", "pattern": "^req_" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FileInfo" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ApiBadRequest" },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "404": { "$ref": "#/components/responses/ApiNotFound" },
+          "429": { "$ref": "#/components/responses/ApiTooManyRequests" },
+          "500": { "$ref": "#/components/responses/ApiInternalError" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      },
+      "delete": {
+        "tags": ["Management API"],
+        "operationId": "deleteRepositoryFile",
+        "summary": "Delete one exact stored file",
+        "description": "Requires an administrator or a token with both `read` and `delete` grants covering the exact path. `path` and `If-Match` are required; `If-Match` must be the current quoted file ETag (`428 PRECONDITION_REQUIRED` when missing, `412 PRECONDITION_FAILED` when stale or mismatched). Missing files return `404 NOT_FOUND`. Unlike Maven DELETE, management deletion always requires a precondition. Returns `204`.",
+        "security": [
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/RepositoryId" },
+          { "$ref": "#/components/parameters/ExactPathQuery" },
+          { "$ref": "#/components/parameters/IfMatchRequired" },
+          { "$ref": "#/components/parameters/OriginOptional" },
+          { "$ref": "#/components/parameters/CsrfTokenOptional" }
+        ],
+        "responses": {
+          "204": {
+            "description": "File deleted."
+          },
+          "400": { "$ref": "#/components/responses/ApiBadRequest" },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "404": { "$ref": "#/components/responses/ApiNotFound" },
+          "412": { "$ref": "#/components/responses/ApiPreconditionFailed" },
+          "428": { "$ref": "#/components/responses/ApiPreconditionRequired" },
+          "429": { "$ref": "#/components/responses/ApiTooManyRequests" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      }
+    },
+    "/api/v1/repositories/{id}/directories": {
+      "delete": {
+        "tags": ["Management API"],
+        "operationId": "deleteRepositoryDirectory",
+        "summary": "Recursively delete a directory",
+        "description": "Administrator or a token with both `read` and `delete` grants covering the directory path (the server also verifies every descendant file inside the transaction). `path` is the only accepted query parameter and must be a non-root canonical directory path (no leading slash, no trailing slash, no `.`/`..`, no `*`, no checksum suffix). `If-Match` is required and must match the directory's current quoted ETag. Deletion is atomic: removes all descendant files, their virtual checksum views and directory rows, retires upload operations for background GC without deleting R2 objects inline, and records one `delete` audit event per file plus a `delete.directory` event. Sibling directories, metadata outside the directory, and repository rows are untouched. An existing empty directory with a matching ETag succeeds; a missing directory returns `404 NOT_FOUND`. More than 100 descendant files returns `409 DIRECTORY_TOO_LARGE` before any change. An exact file path is not a directory (`404`). Root, dot segments, absolute/trailing-slash paths, `*`, checksum paths, and non-canonical paths return `400`.",
+        "security": [
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/RepositoryId" },
+          { "$ref": "#/components/parameters/DirectoryPathQuery" },
+          { "$ref": "#/components/parameters/IfMatchRequired" },
+          { "$ref": "#/components/parameters/OriginOptional" },
+          { "$ref": "#/components/parameters/CsrfTokenOptional" }
+        ],
+        "responses": {
+          "204": {
+            "description": "Directory and all descendants deleted."
+          },
+          "400": { "$ref": "#/components/responses/ApiBadRequest" },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "404": { "$ref": "#/components/responses/ApiNotFound" },
+          "409": { "$ref": "#/components/responses/ApiConflict" },
+          "412": { "$ref": "#/components/responses/ApiPreconditionFailed" },
+          "428": { "$ref": "#/components/responses/ApiPreconditionRequired" },
+          "429": { "$ref": "#/components/responses/ApiTooManyRequests" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      }
+    },
+    "/api/v1/tokens": {
+      "get": {
+        "tags": ["Management API"],
+        "operationId": "listTokens",
+        "summary": "List tokens",
+        "description": "Administrator-only. Returns token metadata including status (`active`, `revoked`, `expired`) and grants, never secrets.",
+        "security": [
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tokens list.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Request correlation identifier.",
+                "schema": { "type": "string", "pattern": "^req_" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["items"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Token" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "429": { "$ref": "#/components/responses/ApiTooManyRequests" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      },
+      "post": {
+        "tags": ["Management API"],
+        "operationId": "createToken",
+        "summary": "Issue a token",
+        "description": "Administrator-only. `tag` and `role` (`admin` or `service`) are required. A custom `tokenId` must start with `t_`, use only letters, numbers, `_`, or `-`, and be at most 32 characters total. Provide both `expiresIn` and `expiresUnit` or neither (role defaults: 365 days admin, 90 days service); `expiresIn: 0` with a unit issues a permanent token (`expiresAt: null`); month is 30 days, year 365 days, maximum finite expiry 365 days. `grants` has at most 32 rules of `{ repositoryId, prefix, capability }`, where prefix `\"\"` covers the repository and capabilities are `read`, `deploy`, and `delete`. Admin tokens must not carry grants; service tokens may have no grants (no private repository capabilities). There is no token-edit endpoint; issue a replacement and revoke the old token. Returns `201 { token, secret }`; the secret is only shown once.",
+        "security": [
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/OriginOptional" },
+          { "$ref": "#/components/parameters/CsrfTokenOptional" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateTokenRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Token issued; the secret is returned only once.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Request correlation identifier.",
+                "schema": { "type": "string", "pattern": "^req_" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/IssuedToken" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ApiBadRequest" },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "408": { "$ref": "#/components/responses/ApiRequestTimeout" },
+          "409": { "$ref": "#/components/responses/ApiConflict" },
+          "413": { "$ref": "#/components/responses/ApiPayloadTooLarge" },
+          "429": { "$ref": "#/components/responses/ApiTooManyRequests" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      }
+    },
+    "/api/v1/tokens/{id}/revoke": {
+      "post": {
+        "tags": ["Management API"],
+        "operationId": "revokeToken",
+        "summary": "Revoke a token",
+        "description": "Administrator-only; no request body is required. The last current valid administrator token cannot be revoked (`409 LAST_ADMIN`). Missing tokens return `404 TOKEN_NOT_FOUND`. Returns `204`.",
+        "security": [
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/TokenIdPath" },
+          { "$ref": "#/components/parameters/OriginOptional" },
+          { "$ref": "#/components/parameters/CsrfTokenOptional" }
+        ],
+        "responses": {
+          "204": {
+            "description": "Token revoked."
+          },
+          "400": { "$ref": "#/components/responses/ApiBadRequest" },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "404": { "$ref": "#/components/responses/ApiNotFound" },
+          "409": { "$ref": "#/components/responses/ApiConflict" },
+          "429": { "$ref": "#/components/responses/ApiTooManyRequests" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      }
+    },
+    "/api/v1/audit": {
+      "get": {
+        "tags": ["Management API"],
+        "operationId": "listAuditEvents",
+        "summary": "List audit events",
+        "description": "Administrator-only. Query keys are strict: only `cursor` and `limit` are accepted. Default limit is 50, maximum 100. Returns sanitized audit records (`id`, `actorId`, `repositoryId`, `path`, `action`, `outcome`, `requestId`, `createdAt`) and `nextCursor`.",
+        "security": [
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/PageCursor" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Audit events page.",
+            "headers": {
+              "X-Request-ID": {
+                "description": "Request correlation identifier.",
+                "schema": { "type": "string", "pattern": "^req_" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuditPage" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/ApiBadRequest" },
+          "401": { "$ref": "#/components/responses/ApiUnauthorized" },
+          "403": { "$ref": "#/components/responses/ApiForbidden" },
+          "503": { "$ref": "#/components/responses/ApiServiceUnavailable" }
+        }
+      }
+    },
+    "/maven/{slug}/{path}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/MavenSlug" },
+        { "$ref": "#/components/parameters/MavenPath" }
+      ],
+      "get": {
+        "tags": ["Maven"],
+        "operationId": "downloadMavenPath",
+        "summary": "Download an artifact or read a virtual checksum",
+        "description": "Requires `read` on a private repository; public repositories allow anonymous reads. Invalid Authorization credentials fail closed even on public repositories. For a stored file path (artifact, metadata, metadata signature, or signature attachment), returns the committed bytes with the stored Content-Type, `Content-Disposition: attachment`, `Accept-Ranges: bytes`, a quoted SHA-256 `ETag`, and `Last-Modified`. Read preconditions are supported: `If-Match`/`If-Unmodified-Since` mismatch returns `412 PRECONDITION_FAILED`; `If-None-Match`/`If-Modified-Since` match returns `304` (date conditions apply only when the representation is immutable, i.e. non-artifact paths or `allowRedeploy=true`). A single `Range` request returns `206` with `Content-Range`; `If-Range` is supported; an unsatisfiable range returns `416 RANGE_NOT_SATISFIABLE` with `Content-Range: bytes */<size>`. For paths ending in `.md5`, `.sha1`, `.sha256`, or `.sha512`, returns a virtual checksum view (`<hex digest>\\n`, `text/plain; charset=utf-8`) derived from the current parent file without a stored sidecar; a missing parent returns `404 NOT_FOUND`. Directory requests (`/maven/{slug}` or trailing slash) return `404 NOT_FOUND` and never list directories; use `/browse` or the management entries API. Errors are plain text; HEAD responses have no body.",
+        "security": [
+          {},
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/RangeHeader" },
+          { "$ref": "#/components/parameters/IfMatchReadHeader" },
+          { "$ref": "#/components/parameters/IfNoneMatchReadHeader" },
+          { "$ref": "#/components/parameters/IfModifiedSinceHeader" },
+          { "$ref": "#/components/parameters/IfUnmodifiedSinceHeader" },
+          { "$ref": "#/components/parameters/IfRangeHeader" }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/MavenFileResponse" },
+          "206": { "$ref": "#/components/responses/MavenPartialContent" },
+          "304": { "$ref": "#/components/responses/MavenNotModified" },
+          "400": { "$ref": "#/components/responses/MavenBadRequest" },
+          "401": { "$ref": "#/components/responses/MavenUnauthorized" },
+          "403": { "$ref": "#/components/responses/MavenForbidden" },
+          "404": { "$ref": "#/components/responses/MavenNotFound" },
+          "405": { "$ref": "#/components/responses/MavenMethodNotAllowed" },
+          "408": { "$ref": "#/components/responses/MavenRequestTimeout" },
+          "412": { "$ref": "#/components/responses/MavenPreconditionFailed" },
+          "416": { "$ref": "#/components/responses/MavenRangeNotSatisfiable" },
+          "422": { "$ref": "#/components/responses/MavenUnprocessable" },
+          "429": { "$ref": "#/components/responses/MavenTooManyRequests" },
+          "500": { "$ref": "#/components/responses/MavenInternalError" },
+          "503": { "$ref": "#/components/responses/MavenServiceUnavailable" }
+        }
+      },
+      "head": {
+        "tags": ["Maven"],
+        "operationId": "headMavenPath",
+        "summary": "Read artifact or virtual checksum headers",
+        "description": "Same authentication, path rules, ETag/Last-Modified headers, and conditional `304`/`412` behavior as GET, but always returns no response body. HEAD does not serve byte ranges (`206`/`416`). Virtual checksums are supported. Directory requests return `404 NOT_FOUND`. Errors are plain text without a body on HEAD.",
+        "security": [
+          {},
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/IfMatchReadHeader" },
+          { "$ref": "#/components/parameters/IfNoneMatchReadHeader" },
+          { "$ref": "#/components/parameters/IfModifiedSinceHeader" },
+          { "$ref": "#/components/parameters/IfUnmodifiedSinceHeader" }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/MavenHeadResponse" },
+          "304": { "$ref": "#/components/responses/MavenNotModified" },
+          "400": { "$ref": "#/components/responses/MavenBadRequest" },
+          "401": { "$ref": "#/components/responses/MavenUnauthorized" },
+          "403": { "$ref": "#/components/responses/MavenForbidden" },
+          "404": { "$ref": "#/components/responses/MavenNotFound" },
+          "405": { "$ref": "#/components/responses/MavenMethodNotAllowed" },
+          "408": { "$ref": "#/components/responses/MavenRequestTimeout" },
+          "412": { "$ref": "#/components/responses/MavenPreconditionFailed" },
+          "422": { "$ref": "#/components/responses/MavenUnprocessable" },
+          "429": { "$ref": "#/components/responses/MavenTooManyRequests" },
+          "500": { "$ref": "#/components/responses/MavenInternalError" },
+          "503": { "$ref": "#/components/responses/MavenServiceUnavailable" }
+        }
+      },
+      "put": {
+        "tags": ["Maven"],
+        "operationId": "uploadMavenPath",
+        "summary": "Deploy an artifact or metadata, or verify a virtual checksum",
+        "description": "Requires `deploy` capability (admin or service token grant covering the path). For a stored file path, accepts raw artifact/metadata bytes up to the configured artifact limit (64 MiB default) or metadata limit (1 MiB default). Returns `201` when a new path is created, `204` for an idempotent identical artifact or a replaced metadata path (`maven-metadata.xml` and its `.asc` are replaceable regardless of `allowRedeploy`), and `409 WRITE_CONFLICT` when an immutable artifact path (`allowRedeploy=false`) exists with different bytes. Metadata is validated as bounded UTF-8 XML and stored as original bytes; invalid metadata returns `422 INVALID_METADATA`, oversized metadata returns `413 METADATA_TOO_LARGE`. Artifact paths must follow `group/artifact/version/file`; invalid layout returns `422 INVALID_MAVEN_LAYOUT`; release/snapshot policy violations return `422 VERSION_POLICY_VIOLATION`. Supports `If-Match` with the quoted current file ETag (mismatch returns `412 PRECONDITION_FAILED`) or `*` (requires an existing path; differing immutable bytes still return `409 WRITE_CONFLICT`), or create-only `If-None-Match: *` (an existing path returns `412 PRECONDITION_FAILED`); do not combine them. For checksum suffix paths (`.md5`, `.sha1`, `.sha256`, `.sha512`), reads the bounded checksum body (max 4 KiB; accepts either bare hex or `<hex>  <filename>` matching the parent name), verifies it against the current parent file's digest, returns `204` without storing a sidecar; a missing parent returns `404 NOT_FOUND`, and a mismatch returns `409 CHECKSUM_MISMATCH`. Upload size/write quotas can return `429 UPLOAD_*_EXCEEDED` with `Retry-After`, and GC backlog pressure can return `429 GC_BACKLOG_LIMIT_EXCEEDED`.",
+        "security": [
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/IfMatchHeaderOptional" },
+          { "$ref": "#/components/parameters/IfNoneMatchStarHeader" },
+          { "$ref": "#/components/parameters/OriginOptional" },
+          { "$ref": "#/components/parameters/CsrfTokenOptional" }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Raw artifact or metadata bytes, or checksum text for checksum suffix paths.",
+          "content": {
+            "*/*": {
+              "schema": { "type": "string", "format": "binary" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New stored file created."
+          },
+          "204": {
+            "description": "Idempotent identical artifact, replaced metadata/metadata signature, or verified virtual checksum. No response body."
+          },
+          "400": { "$ref": "#/components/responses/MavenBadRequest" },
+          "401": { "$ref": "#/components/responses/MavenUnauthorized" },
+          "403": { "$ref": "#/components/responses/MavenForbidden" },
+          "404": { "$ref": "#/components/responses/MavenNotFound" },
+          "405": { "$ref": "#/components/responses/MavenMethodNotAllowed" },
+          "408": { "$ref": "#/components/responses/MavenRequestTimeout" },
+          "409": { "$ref": "#/components/responses/MavenConflict" },
+          "412": { "$ref": "#/components/responses/MavenPreconditionFailed" },
+          "413": { "$ref": "#/components/responses/MavenPayloadTooLarge" },
+          "422": { "$ref": "#/components/responses/MavenUnprocessable" },
+          "429": { "$ref": "#/components/responses/MavenTooManyRequests" },
+          "500": { "$ref": "#/components/responses/MavenInternalError" },
+          "503": { "$ref": "#/components/responses/MavenServiceUnavailable" }
+        }
+      },
+      "delete": {
+        "tags": ["Maven"],
+        "operationId": "deleteMavenPath",
+        "summary": "Delete one exact stored file",
+        "description": "Requires `delete` capability on the exact stored-file path (admin or service token grant; `read` is not required for Maven deletion, unlike management API deletion). `If-Match` is optional: when supplied it must match the current quoted file ETag (`412 PRECONDITION_FAILED` on mismatch, including when the file is missing); when omitted, a missing file also returns `204`. Returns `204` on success. Checksum suffix paths are virtual and cannot be deleted independently (`405 METHOD_NOT_ALLOWED` with `Allow: GET, HEAD, PUT`); deleting the parent removes its virtual checksum views. Directory requests return `404 NOT_FOUND`. Repository root requests do not delete repository rows; recurse through the management `/directories` endpoint or `/browse` UI. Errors are plain text.",
+        "security": [
+          { "basicAuth": [] },
+          { "bearerAuth": [] },
+          { "sessionCookie": [] }
+        ],
+        "parameters": [
+          { "$ref": "#/components/parameters/IfMatchHeaderOptional" },
+          { "$ref": "#/components/parameters/OriginOptional" },
+          { "$ref": "#/components/parameters/CsrfTokenOptional" }
+        ],
+        "responses": {
+          "204": {
+            "description": "File deleted, or file already missing when If-Match was not supplied. No response body."
+          },
+          "400": { "$ref": "#/components/responses/MavenBadRequest" },
+          "401": { "$ref": "#/components/responses/MavenUnauthorized" },
+          "403": { "$ref": "#/components/responses/MavenForbidden" },
+          "404": { "$ref": "#/components/responses/MavenNotFound" },
+          "405": { "$ref": "#/components/responses/MavenMethodNotAllowed" },
+          "408": { "$ref": "#/components/responses/MavenRequestTimeout" },
+          "409": { "$ref": "#/components/responses/MavenConflict" },
+          "412": { "$ref": "#/components/responses/MavenPreconditionFailed" },
+          "422": { "$ref": "#/components/responses/MavenUnprocessable" },
+          "428": { "$ref": "#/components/responses/MavenPreconditionRequired" },
+          "429": { "$ref": "#/components/responses/MavenTooManyRequests" },
+          "500": { "$ref": "#/components/responses/MavenInternalError" },
+          "503": { "$ref": "#/components/responses/MavenServiceUnavailable" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "basicAuth": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "HTTP Basic with token ID as username and token secret as password (`tokenId:secret`)."
+      },
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "tokenId.secret",
+        "description": "Bearer credential in the form `tokenId.secret` (a single dot between token ID and secret)."
+      },
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-maven_session",
+        "description": "HttpOnly browser session cookie created by `POST /api/v1/session`. Deployed HTTPS environments use `__Host-maven_session` with `Secure; Path=/; SameSite=Lax`; local development uses `maven_session_dev`. Unsafe requests authenticated by this cookie also require exact `Origin` (matching `APP_ORIGIN`) and `X-CSRF-Token` from login or `GET /api/v1/session`."
+      }
+    },
+    "parameters": {
+      "RepositoryId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "description": "Repository identifier (UUID), not the repository slug."
+      },
+      "TokenIdPath": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "pattern": "^t_[A-Za-z0-9_-]{0,30}$" },
+        "description": "Token identifier."
+      },
+      "MavenSlug": {
+        "name": "slug",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+        "description": "Repository slug."
+      },
+      "MavenPath": {
+        "name": "path",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string" },
+        "description": "Canonical logical path relative to the repository root, without a leading slash, with URL-encoded path segments (the literal path may contain `/`). Stored Maven artifacts use `group/artifact/version/file`; metadata paths are `.../maven-metadata.xml` (and `.asc`); `.md5`, `.sha1`, `.sha256`, `.sha512` suffixes denote virtual checksum views of the parent file. Empty paths or trailing slashes are directory requests and return `404 NOT_FOUND`."
+      },
+      "RepositoryCursor": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "schema": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "description": "Opaque repository pagination cursor (`nextCursor` from a previous page)."
+      },
+      "PageCursor": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "schema": { "type": "string", "minLength": 1, "maxLength": 8192 },
+        "description": "Opaque pagination cursor (`nextCursor` from a previous page), bound to the query and access context."
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 },
+        "description": "Page size from 1 to 100; default 50."
+      },
+      "Prefix": {
+        "name": "prefix",
+        "in": "query",
+        "required": false,
+        "schema": { "type": "string", "default": "" },
+        "description": "Canonical logical directory prefix without a leading slash, URL-encoded; defaults to the repository root (`\"\"`). A trailing slash is normalized."
+      },
+      "ExactPathQuery": {
+        "name": "path",
+        "in": "query",
+        "required": true,
+        "schema": { "type": "string", "minLength": 1 },
+        "description": "Exact canonical logical repository path, without a leading slash, URL-encoded."
+      },
+      "DirectoryPathQuery": {
+        "name": "path",
+        "in": "query",
+        "required": true,
+        "schema": { "type": "string", "minLength": 1 },
+        "description": "Non-root canonical logical directory path, without a leading slash or trailing slash, URL-encoded. Must be the only query parameter; `*`, dot segments, absolute paths, and checksum-suffixed paths are rejected."
+      },
+      "OriginRequired": {
+        "name": "Origin",
+        "in": "header",
+        "required": true,
+        "schema": { "type": "string" },
+        "description": "Must exactly equal the instance `APP_ORIGIN` (for example `https://repo.example.com`)."
+      },
+      "OriginOptional": {
+        "name": "Origin",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string" },
+        "description": "Exact `APP_ORIGIN` is required when the request is authenticated by a browser session; optional for Authorization-header authentication, but if supplied it must equal `APP_ORIGIN`. Requests with `Sec-Fetch-Site: cross-site` are rejected."
+      },
+      "CsrfTokenRequired": {
+        "name": "X-CSRF-Token",
+        "in": "header",
+        "required": true,
+        "schema": { "type": "string" },
+        "description": "CSRF token returned by `POST /api/v1/session` or `GET /api/v1/session` for the current browser session."
+      },
+      "CsrfTokenOptional": {
+        "name": "X-CSRF-Token",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string" },
+        "description": "Required for unsafe requests authenticated by a browser session; equals the session `csrfToken` from login or `GET /api/v1/session`. Not required (and ignored for CSRF when absent) for Authorization-header authentication."
+      },
+      "IfMatchRequired": {
+        "name": "If-Match",
+        "in": "header",
+        "required": true,
+        "schema": { "type": "string" },
+        "description": "Current quoted ETag of the target resource (repository revision ETag or exact file ETag). Missing returns `428 PRECONDITION_REQUIRED`; mismatch returns `412 PRECONDITION_FAILED`."
+      },
+      "IfMatchHeaderOptional": {
+        "name": "If-Match",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string" },
+        "description": "Quoted current ETag (`*` requires any existing file for Maven PUT). Mismatch returns `412 PRECONDITION_FAILED`. Do not combine with `If-None-Match: *` on Maven PUT."
+      },
+      "IfNoneMatchStarHeader": {
+        "name": "If-None-Match",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string", "enum": ["*"] },
+        "description": "Create-only condition on Maven PUT: only `*` is accepted; an existing path returns `412 PRECONDITION_FAILED`. Do not combine with `If-Match`."
+      },
+      "IfMatchReadHeader": {
+        "name": "If-Match",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string" },
+        "description": "Read precondition; mismatch with the current ETag returns `412 PRECONDITION_FAILED`."
+      },
+      "IfNoneMatchReadHeader": {
+        "name": "If-None-Match",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string" },
+        "description": "Read precondition; a matching ETag (or `*`) returns `304`."
+      },
+      "IfModifiedSinceHeader": {
+        "name": "If-Modified-Since",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string" },
+        "description": "HTTP date; returns `304` when the representation is unchanged and date conditions apply (immutable representations only)."
+      },
+      "IfUnmodifiedSinceHeader": {
+        "name": "If-Unmodified-Since",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string" },
+        "description": "HTTP date; returns `412 PRECONDITION_FAILED` when modified and date conditions apply (immutable representations only)."
+      },
+      "IfRangeHeader": {
+        "name": "If-Range",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string" },
+        "description": "ETag or HTTP date; applies the `Range` request only when the current representation matches."
+      },
+      "RangeHeader": {
+        "name": "Range",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string" },
+        "description": "Single byte range (for example `bytes=0-1023`) for stored artifact bytes. Invalid or unsatisfiable ranges return `416 RANGE_NOT_SATISFIABLE`."
+      }
+    },
+    "responses": {
+      "ApiBadRequest": {
+        "description": "Invalid request (`400`): `INVALID_INPUT`, `INVALID_REQUEST`, `INVALID_JSON`, `INVALID_BODY`, `INVALID_CONTENT_TYPE`, `INVALID_CONTENT_ENCODING`, `INVALID_TOKEN_INPUT`, `INVALID_GRANT_REPOSITORY`, `INVALID_CURSOR`, or `INVALID_HEADER` as applicable.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "ApiUnauthorized": {
+        "description": "Missing, invalid, expired, or revoked credentials (`AUTHENTICATION_REQUIRED`, `INVALID_AUTHENTICATION`, `TOKEN_INVALID`), or invalid bootstrap secret (`INVALID_BOOTSTRAP_SECRET`). Invalid Authorization credentials fail closed even for public repositories.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "ApiForbidden": {
+        "description": "Authenticated but not allowed (`403`): `FORBIDDEN`, `ADMIN_REQUIRED`, `SESSION_REQUIRED`, or an Origin/CSRF rejection.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "ApiNotFound": {
+        "description": "Resource is missing or not visible to the caller (`NOT_FOUND`, `TOKEN_NOT_FOUND`). Visibility can hide private or inactive resources.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "ApiConflict": {
+        "description": "State or uniqueness conflict (`409`): `ALREADY_INITIALIZED`, `SLUG_CONFLICT`, `TOKEN_ID_TAKEN`, `LAST_ADMIN`, `DIRECTORY_TOO_LARGE`.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "ApiPreconditionFailed": {
+        "description": "Precondition does not match current state (`PRECONDITION_FAILED`, `REPOSITORY_REVISION_MISMATCH`). Fetch current state before retrying.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "ApiPreconditionRequired": {
+        "description": "Required `If-Match` precondition is missing (`PRECONDITION_REQUIRED`).",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "ApiRequestTimeout": {
+        "description": "Bounded request body read timed out (`408`; `BODY_READ_TIMEOUT`).",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "ApiPayloadTooLarge": {
+        "description": "Request body exceeds the configured limit (`413`; `BODY_TOO_LARGE` or `METADATA_TOO_LARGE`).",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "ApiTooManyRequests": {
+        "description": "Resource or authentication budget exceeded (`429`): `AUTHENTICATION_RATE_LIMITED`, `ACTIVE_SESSION_LIMIT`, `SESSION_CREATE_RATE_LIMITED`, `BODY_ADMISSION_EXCEEDED`, or authentication rate limiting. Respect `Retry-After` when supplied.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait before retrying.",
+            "schema": { "type": "integer", "minimum": 1 }
+          },
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "ApiInternalError": {
+        "description": "Internal or integrity error (`500`; `INTERNAL_ERROR` or an authentication/session integrity error). Use `X-Request-ID` for investigation.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "ApiServiceUnavailable": {
+        "description": "Configuration, authentication, session, token, or storage dependency is unavailable (`503`; for example `CONFIGURATION_UNAVAILABLE`, `AUTHENTICATION_UNAVAILABLE`, `AUTHORIZATION_UNAVAILABLE`, `TOKEN_STORAGE_UNAVAILABLE`, `AUDIT_UNAVAILABLE`, `BROWSE_UNAVAILABLE`, `DATABASE_ERROR`). Retry with backoff after recovery.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+          }
+        }
+      },
+      "MavenBadRequest": {
+        "description": "Invalid Maven request (`400`; plain text): `INVALID_PATH`, `INVALID_HEADER`, `BODY_INVALID`, `BODY_ABORTED`, `INVALID_ARGUMENT`, `LENGTH_MISMATCH`, `READER_ERROR`, `ABORTED`, or `HTTPS_REQUIRED`.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenUnauthorized": {
+        "description": "Missing or invalid Maven credentials (`401`; plain text): `AUTHENTICATION_REQUIRED`, `INVALID_AUTHENTICATION`, `TOKEN_INVALID`, `AUTHENTICATION_UNAVAILABLE`. `WWW-Authenticate` advertises Basic authentication; HEAD responses have no body.",
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Basic authentication challenge.",
+            "schema": { "type": "string" }
+          },
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenForbidden": {
+        "description": "Credentials lack the required capability (`403`; plain text): `FORBIDDEN`, `GRANT_MISSING`, or an Origin/CSRF rejection.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenNotFound": {
+        "description": "Repository, path, checksum parent, or directory is unavailable (`404`; plain text): `NOT_FOUND` or `REPOSITORY_UNAVAILABLE`. Inactive repositories and Maven directory requests return this status; visibility can hide private repositories.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenMethodNotAllowed": {
+        "description": "Method is unsupported for this path (`405`; plain text): `METHOD_NOT_ALLOWED`. Virtual checksum paths cannot be deleted and advertise `Allow: GET, HEAD, PUT`; other file paths advertise `Allow: GET, HEAD, PUT, DELETE`. Follow `Allow`.",
+        "headers": {
+          "Allow": {
+            "description": "Allowed methods for the path.",
+            "schema": { "type": "string" }
+          },
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenRequestTimeout": {
+        "description": "Bounded request body read timed out (`408`; plain text): `BODY_READ_TIMEOUT` or `BODY_TIMEOUT`.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenConflict": {
+        "description": "Conflict (`409`; plain text): `WRITE_CONFLICT` (immutable artifact bytes differ or create-only target exists), `PATH_KIND_CONFLICT`, `CHECKSUM_MISMATCH`, `OPERATION_EXPIRED`, or `INVALID_STATE`.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenPreconditionFailed": {
+        "description": "Conditional header did not match current state (`412`; plain text): `PRECONDITION_FAILED` or `REPOSITORY_REVISION_MISMATCH`.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenPreconditionRequired": {
+        "description": "Required precondition is missing (`428`; plain text): `PRECONDITION_REQUIRED`.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenPayloadTooLarge": {
+        "description": "Artifact, metadata, or request body exceeds its limit (`413`; plain text): `BODY_TOO_LARGE` or `METADATA_TOO_LARGE`.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenRangeNotSatisfiable": {
+        "description": "Range cannot be satisfied (`416`; plain text): `RANGE_NOT_SATISFIABLE`.",
+        "headers": {
+          "Content-Range": {
+            "description": "Complete length indicator, for example `bytes */1024`.",
+            "schema": { "type": "string" }
+          },
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenUnprocessable": {
+        "description": "Content or layout invalid (`422`; plain text): `INVALID_METADATA`, `INVALID_MAVEN_LAYOUT` (artifacts require `group/artifact/version/file`), or `VERSION_POLICY_VIOLATION`.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenTooManyRequests": {
+        "description": "Rate/upload/admission budget exceeded (`429`; plain text): `AUTHENTICATION_RATE_LIMITED`, `BODY_ADMISSION_EXCEEDED`, `METADATA_ADMISSION_EXCEEDED`, `ADMISSION_EXCEEDED`, `UPLOAD_REPOSITORY_BYTES_EXCEEDED`, `UPLOAD_TOKEN_BYTES_EXCEEDED`, `UPLOAD_REPOSITORY_WRITES_EXCEEDED`, `UPLOAD_TOKEN_WRITES_EXCEEDED`, or `GC_BACKLOG_LIMIT_EXCEEDED`. Respect `Retry-After`.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait before retrying.",
+            "schema": { "type": "integer", "minimum": 1 }
+          },
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenInternalError": {
+        "description": "Internal or authorization integrity error (`500`; plain text): `INTERNAL_ERROR`, `AUTHORIZATION_INTEGRITY_ERROR`, `SESSION_INTEGRITY_ERROR`.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenServiceUnavailable": {
+        "description": "Configuration, authentication, authorization, session, storage, or catalog dependency is unavailable (`503`; plain text): `CONFIGURATION_UNAVAILABLE`, `AUTHENTICATION_UNAVAILABLE`, `AUTHORIZATION_UNAVAILABLE`, `SESSION_UNAVAILABLE`, `STORAGE_UNAVAILABLE`, `DATABASE_ERROR`, `R2_OBJECT_MISSING`, `R2_OBJECT_INCONSISTENT`, and related storage errors.",
+        "headers": {
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "text/plain": { "schema": { "type": "string" } }
+        }
+      },
+      "MavenNotModified": {
+        "description": "Representation matches a read precondition (`304`); no response body.",
+        "headers": {
+          "ETag": {
+            "description": "Quoted representation ETag.",
+            "schema": { "type": "string" }
+          },
+          "Last-Modified": {
+            "description": "Committed time rounded to whole seconds.",
+            "schema": { "type": "string" }
+          },
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        }
+      },
+      "MavenFileResponse": {
+        "description": "Stored artifact/metadata bytes with stored Content-Type, or a virtual checksum view (`text/plain; charset=utf-8`) when the path ends in `.md5`, `.sha1`, `.sha256`, or `.sha512`.",
+        "headers": {
+          "ETag": {
+            "description": "Quoted SHA-256 of committed bytes (for checksum views, the SHA-256 of the checksum text).",
+            "schema": { "type": "string" }
+          },
+          "Last-Modified": {
+            "description": "Committed time rounded to whole seconds.",
+            "schema": { "type": "string" }
+          },
+          "Accept-Ranges": {
+            "description": "`bytes` for stored artifacts; not set on checksum views.",
+            "schema": { "type": "string" }
+          },
+          "Content-Disposition": {
+            "description": "Attachment disposition with UTF-8 filename for stored artifacts.",
+            "schema": { "type": "string" }
+          },
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "application/octet-stream": {
+            "schema": { "type": "string", "format": "binary" }
+          },
+          "text/plain": {
+            "description": "Virtual checksum digest followed by a newline.",
+            "schema": { "type": "string" }
+          }
+        }
+      },
+      "MavenHeadResponse": {
+        "description": "Headers only, same as the corresponding GET headers; no response body.",
+        "headers": {
+          "ETag": {
+            "description": "Quoted SHA-256 of committed bytes (for checksum views, the SHA-256 of the checksum text).",
+            "schema": { "type": "string" }
+          },
+          "Last-Modified": {
+            "description": "Committed time rounded to whole seconds.",
+            "schema": { "type": "string" }
+          },
+          "Accept-Ranges": {
+            "description": "`bytes` for stored artifacts; not set on checksum views.",
+            "schema": { "type": "string" }
+          },
+          "Content-Disposition": {
+            "description": "Attachment disposition with UTF-8 filename for stored artifacts.",
+            "schema": { "type": "string" }
+          },
+          "Content-Length": {
+            "description": "Representation length for stored artifacts.",
+            "schema": { "type": "integer" }
+          },
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        }
+      },
+      "MavenPartialContent": {
+        "description": "Single byte range of stored artifact bytes (`206`).",
+        "headers": {
+          "ETag": {
+            "description": "Quoted SHA-256 of committed bytes.",
+            "schema": { "type": "string" }
+          },
+          "Last-Modified": {
+            "description": "Committed time rounded to whole seconds.",
+            "schema": { "type": "string" }
+          },
+          "Accept-Ranges": {
+            "description": "`bytes`.",
+            "schema": { "type": "string" }
+          },
+          "Content-Disposition": {
+            "description": "Attachment disposition with UTF-8 filename.",
+            "schema": { "type": "string" }
+          },
+          "Content-Range": {
+            "description": "Inclusive byte range and full size, for example `bytes 0-1023/4096`.",
+            "schema": { "type": "string" }
+          },
+          "X-Request-ID": {
+            "description": "Request correlation identifier.",
+            "schema": { "type": "string", "pattern": "^req_" }
+          }
+        },
+        "content": {
+          "application/octet-stream": {
+            "schema": { "type": "string", "format": "binary" }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "message", "requestId"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable machine-readable error code, for example `FORBIDDEN`, `ALREADY_INITIALIZED`, or `PRECONDITION_REQUIRED`."
+              },
+              "message": {
+                "type": "string",
+                "description": "Human-readable message; do not branch on its exact wording."
+              },
+              "requestId": {
+                "type": "string",
+                "pattern": "^req_",
+                "description": "Request correlation identifier, also returned in `X-Request-ID`."
+              }
+            }
+          }
+        }
+      },
+      "BootstrapRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["secret"],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Value of the `BOOTSTRAP_SECRET` Worker secret."
+          }
+        }
+      },
+      "BootstrapToken": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tokenId", "secret", "role", "expiresAt"],
+        "properties": {
+          "tokenId": { "type": "string", "pattern": "^t_[A-Za-z0-9_-]{0,30}$" },
+          "secret": { "type": "string", "description": "Administrator token secret, returned only once." },
+          "role": { "const": "admin" },
+          "expiresAt": {
+            "type": ["integer", "null"],
+            "description": "Unix milliseconds; `null` for a permanent token."
+          }
+        }
+      },
+      "BootstrapResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["installed", "installation", "token"],
+        "properties": {
+          "installed": { "const": true },
+          "installation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["initializedAt"],
+            "properties": {
+              "initializedAt": { "type": "integer", "description": "Unix milliseconds." }
+            }
+          },
+          "token": { "$ref": "#/components/schemas/BootstrapToken" }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tokenId", "secret"],
+        "properties": {
+          "tokenId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "secret": { "type": "string", "minLength": 1, "maxLength": 512 }
+        }
+      },
+      "Identity": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tokenId", "role"],
+        "properties": {
+          "tokenId": { "type": "string" },
+          "role": { "type": "string", "enum": ["admin", "service"] }
+        }
+      },
+      "SessionResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["identity", "csrfToken", "expiresAt"],
+        "properties": {
+          "identity": { "$ref": "#/components/schemas/Identity" },
+          "csrfToken": {
+            "type": ["string", "null"],
+            "description": "Session CSRF token; `null` for Authorization-header authentication."
+          },
+          "expiresAt": {
+            "type": ["integer", "null"],
+            "description": "Session expiry in Unix milliseconds; `null` for Authorization-header authentication."
+          }
+        }
+      },
+      "Repository": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "slug",
+          "displayName",
+          "visibility",
+          "versionPolicy",
+          "allowRedeploy",
+          "status",
+          "revision",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+          "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "visibility": { "type": "string", "enum": ["public", "private"] },
+          "versionPolicy": { "type": "string", "enum": ["release", "snapshot", "mixed"] },
+          "allowRedeploy": { "type": "boolean" },
+          "status": { "type": "string", "enum": ["active", "disabled", "archived"] },
+          "revision": { "type": "integer", "minimum": 1 },
+          "createdAt": { "type": "integer", "description": "Unix milliseconds." },
+          "updatedAt": { "type": "integer", "description": "Unix milliseconds." }
+        }
+      },
+      "RepositoryDocument": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Repository" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["etag"],
+            "properties": {
+              "etag": {
+                "type": "string",
+                "pattern": "^\"repo-r[1-9][0-9]*\"$",
+                "description": "Quoted repository revision ETag."
+              }
+            }
+          }
+        ]
+      },
+      "RepositoryPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Repository" }
+          },
+          "nextCursor": { "type": ["string", "null"] }
+        }
+      },
+      "CreateRepositoryRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["slug", "displayName", "versionPolicy", "allowRedeploy"],
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+            "description": "Repository slug; immutable after creation."
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Must not have leading/trailing whitespace or control characters."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": ["public", "private"],
+            "default": "private"
+          },
+          "versionPolicy": { "type": "string", "enum": ["release", "snapshot", "mixed"] },
+          "allowRedeploy": { "type": "boolean" }
+        }
+      },
+      "UpdateRepositoryRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "visibility": { "type": "string", "enum": ["public", "private"] },
+          "versionPolicy": { "type": "string", "enum": ["release", "snapshot", "mixed"] },
+          "allowRedeploy": { "type": "boolean" },
+          "status": { "type": "string", "enum": ["active", "disabled", "archived"] }
+        }
+      },
+      "Digests": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["md5", "sha1", "sha256", "sha512"],
+        "properties": {
+          "md5": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+          "sha1": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "sha512": { "type": "string", "pattern": "^[0-9a-f]{128}$" }
+        }
+      },
+      "DirectoryEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "name", "path", "etag", "updatedAt"],
+        "properties": {
+          "kind": { "const": "directory" },
+          "name": { "type": "string" },
+          "path": { "type": "string" },
+          "etag": {
+            "type": "string",
+            "pattern": "^\"dir-r[1-9][0-9]*-[0-9]+\"$",
+            "description": "Quoted directory ETag; changes when any descendant file is published, replaced, or deleted."
+          },
+          "updatedAt": { "type": "integer", "description": "Unix milliseconds." }
+        }
+      },
+      "FileEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "name", "path", "size", "etag", "updatedAt"],
+        "properties": {
+          "kind": { "const": "file" },
+          "name": { "type": "string" },
+          "path": { "type": "string" },
+          "size": { "type": "integer", "minimum": 0 },
+          "etag": { "type": "string", "description": "Quoted file ETag." },
+          "updatedAt": { "type": "integer", "description": "Unix milliseconds." }
+        }
+      },
+      "EntryPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                { "$ref": "#/components/schemas/DirectoryEntry" },
+                { "$ref": "#/components/schemas/FileEntry" }
+              ]
+            }
+          },
+          "nextCursor": { "type": ["string", "null"] }
+        }
+      },
+      "FileInfo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "name",
+          "path",
+          "size",
+          "etag",
+          "digests",
+          "contentType",
+          "committedAt",
+          "revision"
+        ],
+        "properties": {
+          "kind": { "const": "file" },
+          "name": { "type": "string" },
+          "path": { "type": "string" },
+          "size": { "type": "integer", "minimum": 0 },
+          "etag": { "type": "string", "description": "Quoted file ETag." },
+          "digests": { "$ref": "#/components/schemas/Digests" },
+          "contentType": { "type": "string" },
+          "committedAt": { "type": "integer", "description": "Unix milliseconds." },
+          "revision": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "TokenGrant": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repositoryId", "prefix", "capability"],
+        "properties": {
+          "repositoryId": { "type": "string", "minLength": 16, "maxLength": 128 },
+          "prefix": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "Canonical case-sensitive path segment prefix; `\"\"` covers the repository."
+          },
+          "capability": { "type": "string", "enum": ["read", "deploy", "delete"] }
+        }
+      },
+      "Token": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tokenId",
+          "tag",
+          "role",
+          "expiresAt",
+          "revokedAt",
+          "createdAt",
+          "status",
+          "grants"
+        ],
+        "properties": {
+          "tokenId": { "type": "string", "pattern": "^t_[A-Za-z0-9_-]{0,30}$" },
+          "tag": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "role": { "type": "string", "enum": ["admin", "service"] },
+          "expiresAt": {
+            "type": ["integer", "null"],
+            "description": "Unix milliseconds; `null` for a permanent token."
+          },
+          "revokedAt": {
+            "type": ["integer", "null"],
+            "description": "Unix milliseconds or `null` if not revoked."
+          },
+          "createdAt": { "type": "integer", "description": "Unix milliseconds." },
+          "status": { "type": "string", "enum": ["active", "revoked", "expired"] },
+          "grants": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/TokenGrant" }
+          }
+        }
+      },
+      "CreateTokenRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tag", "role"],
+        "dependentRequired": {
+          "expiresIn": ["expiresUnit"],
+          "expiresUnit": ["expiresIn"]
+        },
+        "properties": {
+          "tokenId": {
+            "type": "string",
+            "pattern": "^t_[A-Za-z0-9_-]{0,30}$",
+            "description": "Optional custom token ID; must start with `t_`, use only letters, numbers, `_`, or `-`, and be at most 32 characters total."
+          },
+          "tag": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "No leading/trailing whitespace or control characters."
+          },
+          "role": { "type": "string", "enum": ["admin", "service"] },
+          "expiresIn": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Expiry quantity; `0` with a unit issues a permanent token. Must be paired with `expiresUnit`. Maximum finite expiry is 365 days; month is 30 days and year 365 days."
+          },
+          "expiresUnit": { "type": "string", "enum": ["hour", "day", "week", "month", "year"] },
+          "grants": {
+            "type": "array",
+            "maxItems": 32,
+            "items": { "$ref": "#/components/schemas/TokenGrant" },
+            "description": "At most 32 rules; admin tokens must not have grants; service tokens may have none."
+          }
+        }
+      },
+      "IssuedToken": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["token", "secret"],
+        "properties": {
+          "token": { "$ref": "#/components/schemas/Token" },
+          "secret": { "type": "string", "description": "Token secret, returned only once at issuance." }
+        }
+      },
+      "AuditRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "actorId",
+          "repositoryId",
+          "path",
+          "action",
+          "outcome",
+          "requestId",
+          "createdAt"
+        ],
+        "properties": {
+          "id": { "type": "integer" },
+          "actorId": { "type": ["string", "null"] },
+          "repositoryId": { "type": ["string", "null"] },
+          "path": { "type": ["string", "null"] },
+          "action": { "type": "string" },
+          "outcome": { "type": "string" },
+          "requestId": { "type": "string" },
+          "createdAt": { "type": "integer", "description": "Unix milliseconds." }
+        }
+      },
+      "AuditPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["items", "nextCursor"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/AuditRecord" }
+          },
+          "nextCursor": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}

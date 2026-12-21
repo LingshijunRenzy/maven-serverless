@@ -8,6 +8,7 @@ import { GarbageCollectionService, type GarbageObjectStore } from "./application
 import type { ApplicationBindings } from "./application/tokens";
 import { isTrustedHttpsRequest, parseRuntimeConfig } from "./env";
 import { createApiRouter } from "./http/api/router";
+import { apiDocsPageHandler, openapiHandler } from "./http/api-docs";
 import { createMavenRouter } from "./http/maven";
 import { createMavenDeleteRouter } from "./http/maven-delete";
 import { requestId } from "./http/middleware/authenticate";
@@ -81,6 +82,9 @@ export function createApplication(options: ApplicationOptions = {}): Hono<Applic
   });
 
   app.get("/healthz", (context) => context.json({ status: "ok" }));
+  app.get("/openapi.json", openapiHandler);
+  app.get("/api-docs", apiDocsPageHandler);
+  app.get("/api-docs/", apiDocsPageHandler);
 
   app.route("/", createUiRouter());
   app.route("/api/v1", createApiRouter());

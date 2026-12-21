@@ -242,7 +242,8 @@ main > * + * {
   font-weight: 600;
 }
 
-.sidebar-administration {
+.sidebar-administration,
+.sidebar-documentation {
   margin-block-start: 0.75rem;
   padding-block-start: 0.5rem;
   border-block-start: 1px solid var(--finder-rule);
@@ -1275,7 +1276,8 @@ select {
     display: none;
   }
 
-  .sidebar-administration {
+  .sidebar-administration,
+  .sidebar-documentation {
     margin: 0;
     padding: 0;
     border: 0;

@@ -156,6 +156,15 @@ export function WorkspaceNavigation({
           Audit
         </a>
       </section>
+      <section
+        class="sidebar-section sidebar-documentation"
+        aria-labelledby="sidebar-documentation-heading"
+      >
+        <h2 id="sidebar-documentation-heading" class="sidebar-heading">
+          Documentation
+        </h2>
+        <a href="/api-docs">API documentation</a>
+      </section>
     </nav>
   );
 }

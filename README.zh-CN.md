@@ -4,6 +4,8 @@
 
 采用 MIT 许可证的 GitHub template，使用 Cloudflare Workers、R2 和 D1 托管自己的 Maven 仓库。
 
+每个实例都在 `/api-docs` 提供可浏览的 API 文档，并在 `/openapi.json` 提供机器可读的 OpenAPI 3.1 规格；权威规格源文件为 [docs/openapi.json](docs/openapi.json)。
+
 点击 **[Use this template](https://github.com/LingshijunRenzy/maven-serverless/generate)**，在自己的账号下创建仓库，然后阅读[快速开始](docs/zh-CN/getting-started.md)或[部署指南](docs/zh-CN/deployment.md)。
 
 ## 功能
